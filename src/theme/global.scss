@@ -1,0 +1,38 @@
+@use '@ionic/angular/css/core.css';
+@use '@ionic/angular/css/normalize.css';
+@use '@ionic/angular/css/structure.css';
+@use '@ionic/angular/css/typography.css';
+@use '@ionic/angular/css/padding.css';
+@use '@ionic/angular/css/display.css';
+
+
+@use './tokens';
+@use './ionic-vars';
+@use './components';
+
+html,
+body {
+  background: var(--nx-bg);
+  color: var(--nx-ink);
+  font-family: var(--nx-font-body);
+}
+
+ion-content {
+  --background: var(--nx-bg);
+}
+
+ion-tab-bar {
+  --border: 0;
+  height: 64px;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-shadow: 0 -4px 18px rgba(23, 21, 58, 0.06);
+}
+
+ion-tab-button {
+  --color-selected: var(--nx-primary);
+  font-size: 11px;
+
+  ion-icon {
+    font-size: 22px;
+  }
+}

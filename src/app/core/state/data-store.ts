@@ -1,0 +1,94 @@
+import { DestroyRef, inject, Injectable } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { debounceTime } from 'rxjs';
+import { TableName } from '../../shared/models/domain';
+import { DataGateway } from '../data/data-gateway';
+import { Collection } from './collection';
+
+/**
+ * One Collection per table. Feature services read these signals and add business rules;
+ * components read feature services. Realtime changes trigger a debounced refresh.
+ */
+@Injectable({ providedIn: 'root' })
+export class DataStore {
+  private readonly gw = inject(DataGateway);
+  private readonly destroyRef = inject(DestroyRef);
+  private realtimeStarted = false;
+
+  readonly messages = new Collection(this.gw, 'messages', { orderBy: 'received_at' });
+  readonly otpCodes = new Collection(this.gw, 'otp_codes', { orderBy: 'received_at' });
+  readonly accounts = new Collection(this.gw, 'connected_accounts');
+  readonly bankAccounts = new Collection(this.gw, 'bank_accounts');
+  readonly categories = new Collection(this.gw, 'transaction_categories', { orderBy: 'name', ascending: true });
+  readonly transactions = new Collection(this.gw, 'transactions', { orderBy: 'txn_at' });
+  readonly bills = new Collection(this.gw, 'bills', { orderBy: 'due_date', ascending: true });
+  readonly billPayments = new Collection(this.gw, 'bill_payments');
+  readonly policies = new Collection(this.gw, 'insurance_policies');
+  readonly loans = new Collection(this.gw, 'loans');
+  readonly subscriptions = new Collection(this.gw, 'subscriptions', { orderBy: 'next_renewal', ascending: true });
+  readonly expenses = new Collection(this.gw, 'expenses', { orderBy: 'spent_on' });
+  readonly budgets = new Collection(this.gw, 'budgets');
+  readonly goals = new Collection(this.gw, 'savings_goals');
+  readonly reminders = new Collection(this.gw, 'reminders', { orderBy: 'remind_at', ascending: true });
+  readonly notifications = new Collection(this.gw, 'notifications', { orderBy: 'sent_at' });
+  readonly documents = new Collection(this.gw, 'documents', { orderBy: 'created_at' });
+
+  private readonly all = [
+    this.messages,
+    this.otpCodes,
+    this.accounts,
+    this.bankAccounts,
+    this.categories,
+    this.transactions,
+    this.bills,
+    this.billPayments,
+    this.policies,
+    this.loans,
+    this.subscriptions,
+    this.expenses,
+    this.budgets,
+    this.goals,
+    this.reminders,
+    this.notifications,
+    this.documents,
+  ] as const;
+
+  /** Loads the tables that the Home dashboard needs. */
+  loadCore(force = false): Promise<unknown> {
+    return Promise.all(
+      [this.transactions, this.bankAccounts, this.bills, this.billPayments, this.policies, this.loans, this.subscriptions, this.expenses, this.notifications].map((c) =>
+        c.load(force),
+      ),
+    );
+  }
+
+  refreshAll(): Promise<unknown> {
+    return Promise.all(this.all.map((c) => c.load(true)));
+  }
+
+  /** Subscribes to Supabase Realtime for tables written by background jobs. */
+  startRealtime(): void {
+    if (this.realtimeStarted) return;
+    this.realtimeStarted = true;
+    const watched: Array<[TableName, Collection<TableName>]> = [
+      ['messages', this.messages as Collection<TableName>],
+      ['transactions', this.transactions as Collection<TableName>],
+      ['bills', this.bills as Collection<TableName>],
+      ['bill_payments', this.billPayments as Collection<TableName>],
+      ['otp_codes', this.otpCodes as Collection<TableName>],
+      ['notifications', this.notifications as Collection<TableName>],
+    ];
+    for (const [table, col] of watched) {
+      this.gw
+        .changes(table)
+        .pipe(debounceTime(400), takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => {
+          if (col.status() !== 'idle') void col.load(true);
+        });
+    }
+  }
+
+  reset(): void {
+    this.all.forEach((c) => c.reset());
+  }
+}

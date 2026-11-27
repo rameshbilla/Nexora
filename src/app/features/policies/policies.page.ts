@@ -1,0 +1,155 @@
+import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
+import { LOAN_TYPES, POLICY_TYPES } from '../../shared/domain/catalog';
+import { InsurancePolicy } from '../../shared/models/domain';
+import { BackHeaderComponent } from '../../shared/ui/back-header.component';
+import { EmptyStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
+import { InrPipe, LongDatePipe, ShortDatePipe } from '../../shared/ui/pipes';
+import { monthlyCost, PoliciesService } from './policies.service';
+
+type Tab = 'insurance' | 'loans' | 'subscriptions';
+
+@Component({
+  selector: 'nx-policies',
+  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, BackHeaderComponent, EmptyStateComponent, SkeletonListComponent, InrPipe, LongDatePipe, ShortDatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <ion-content>
+      <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
+      <nx-back-header title="Policies & Loans" fallback="/tabs/finance">
+        <button class="nx-icon-btn" type="button" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()" aria-label="Add"><ion-icon name="add"></ion-icon></button>
+      </nx-back-header>
+
+      <main class="nx-page">
+        @if (menu()) {
+          <div class="nx-settings-list" role="menu">
+            <a routerLink="/finance/policies/new" role="menuitem"><ion-icon class="lead-icon" name="shield-checkmark-outline"></ion-icon><span>Add insurance policy</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
+            <a routerLink="/finance/loans/new" role="menuitem"><ion-icon class="lead-icon" name="home-outline"></ion-icon><span>Add loan</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
+            <a routerLink="/finance/subscriptions/new" role="menuitem"><ion-icon class="lead-icon" name="repeat-outline"></ion-icon><span>Add subscription</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
+          </div>
+        }
+
+        <div class="nx-segment" role="tablist">
+          <button type="button" role="tab" [class.active]="tab() === 'insurance'" (click)="tab.set('insurance')">Insurance</button>
+          <button type="button" role="tab" [class.active]="tab() === 'loans'" (click)="tab.set('loans')">Loans</button>
+          <button type="button" role="tab" [class.active]="tab() === 'subscriptions'" (click)="tab.set('subscriptions')">Subscriptions</button>
+        </div>
+
+        @if (svc.loading()) {
+          <nx-skeleton-list [count]="3" />
+        } @else {
+          @switch (tab()) {
+            @case ('insurance') {
+              <div class="nx-list">
+                @for (p of svc.policies(); track p.id) {
+                  <article class="nx-card pol">
+                    <div class="top">
+                      <span class="ic"><ion-icon [name]="ptype(p).icon"></ion-icon></span>
+                      <span class="body"><b>{{ p.plan_name }}</b><span class="nx-muted">{{ p.insurer }}</span></span>
+                      @if (p.status === 'suggested') { <span class="nx-pill warn">Check</span> }
+                      @else if (svc.isActive(p)) { <span class="nx-pill ok">Active</span> }
+                      @else { <span class="nx-pill bad">Expired</span> }
+                    </div>
+                    <a class="mid" [routerLink]="['/finance/policies', p.id]">
+                      <span><b class="nx-amount">{{ p.sum_insured | inr }}</b><span class="nx-muted">{{ p.policy_type === 'vehicle' ? 'Sum Insured' : 'Sum Assured' }}</span></span>
+                      <span class="ren"><span class="nx-muted">{{ p.policy_type === 'vehicle' ? 'Expiry' : 'Renewal' }}</span><b>{{ (p.renewal_date ?? p.expiry_date) | longDate }}</b></span>
+                      <ion-icon name="chevron-forward" class="nx-muted"></ion-icon>
+                    </a>
+                    <a class="nx-btn outline" [routerLink]="['/finance/policies', p.id]">View Details</a>
+                  </article>
+                } @empty {
+                  <nx-empty-state icon="shield-checkmark-outline" title="No policies yet" text="Add a policy or upload the policy PDF and Nexora fills in the details for you to check.">
+                    <a class="nx-btn sm" routerLink="/finance/policies/new">Add policy</a>
+                  </nx-empty-state>
+                }
+              </div>
+            }
+            @case ('loans') {
+              <div class="nx-grid-2">
+                <div class="nx-card sm"><span class="nx-muted">Outstanding</span><b class="nx-amount">{{ svc.totalOutstanding() | inr }}</b></div>
+                <div class="nx-card sm"><span class="nx-muted">EMIs / month</span><b class="nx-amount">{{ svc.monthlyEmi() | inr }}</b></div>
+              </div>
+            }
+            @case ('subscriptions') {
+              <div class="nx-grid-2">
+                <div class="nx-card sm"><span class="nx-muted">Per month</span><b class="nx-amount">{{ svc.subscriptionMonthly() | inr }}</b></div>
+                <div class="nx-card sm"><span class="nx-muted">Per year</span><b class="nx-amount">{{ svc.subscriptionYearly() | inr }}</b></div>
+              </div>
+              <div class="nx-list">
+                @for (s of svc.subscriptions(); track s.id) {
+                  <div class="nx-row">
+                    <span class="nx-tile violet"><ion-icon name="repeat-outline"></ion-icon></span>
+                    <span class="body"><span class="title">{{ s.service }}</span><span class="sub">{{ s.cycle }} · renews {{ s.next_renewal | shortDate }}{{ s.active ? '' : ' · inactive' }}</span></span>
+                    <span class="trail">{{ s.amount | inr }}
+                      @if (s.status === 'suggested') { <button class="nx-btn sm" type="button" (click)="confirmSub(s.id)">Confirm</button> }
+                    </span>
+                  </div>
+                } @empty {
+                  <nx-empty-state icon="repeat-outline" title="No subscriptions found" />
+                }
+              </div>
+            }
+          }
+
+          @if (tab() !== 'subscriptions') {
+            <div class="nx-section-head"><h2>My Loans</h2></div>
+            <div class="nx-list">
+              @for (l of svc.loans(); track l.id) {
+                <a class="nx-row" [routerLink]="['/finance/loans', l.id]">
+                  <span class="nx-tile blue"><ion-icon [name]="ltype(l.loan_type).icon"></ion-icon></span>
+                  <span class="body"><span class="title">{{ ltype(l.loan_type).label }}</span><span class="sub">{{ l.lender }}</span></span>
+                  <span class="trail loan"><span class="nx-muted">Outstanding</span>{{ l.outstanding | inr }}<span class="nx-muted">EMI: {{ l.emi_amount | inr }}</span></span>
+                </a>
+              } @empty {
+                <nx-empty-state icon="home-outline" title="No loans" text="Add a loan to track EMIs and the outstanding balance." />
+              }
+            </div>
+          }
+        }
+      </main>
+    </ion-content>
+  `,
+  styles: `
+    .pol { display: flex; flex-direction: column; gap: 14px; }
+    .top { display: flex; gap: 12px; align-items: center; }
+    .ic { font-size: 30px; color: var(--nx-tile-blue); display: grid; }
+    .top .body { flex: 1; display: flex; flex-direction: column; font-size: 15px; }
+    .top .nx-muted { font-size: 12.5px; }
+    .mid { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+    .mid > span { flex: 1; display: flex; flex-direction: column; font-size: 12.5px; }
+    .mid b { font-size: 17px; color: var(--nx-ink); }
+    .ren b { font-size: 14px; }
+    .nx-card.sm { display: flex; flex-direction: column; gap: 4px; padding: 14px; font-size: 13px; }
+    .nx-card.sm b { font-size: 18px; }
+    .loan { display: flex; flex-direction: column; align-items: flex-end; font-size: 14px; }
+    .loan .nx-muted { font-size: 11px; font-weight: 400; font-family: var(--nx-font-body); }
+    .trail .nx-btn { margin-left: 8px; }
+  `,
+})
+export class PoliciesPage implements OnInit {
+  readonly svc = inject(PoliciesService);
+  readonly tab = signal<Tab>('insurance');
+  readonly menu = signal(false);
+  readonly monthly = monthlyCost;
+
+  ngOnInit(): void {
+    void this.svc.load();
+  }
+
+  ptype(p: InsurancePolicy) {
+    return POLICY_TYPES[p.policy_type];
+  }
+  ltype(t: keyof typeof LOAN_TYPES) {
+    return LOAN_TYPES[t];
+  }
+
+  confirmSub(id: string) {
+    return this.svc.updateSubscription(id, { status: 'confirmed' });
+  }
+
+  async refresh(ev: CustomEvent): Promise<void> {
+    await this.svc.load(true);
+    await (ev.target as HTMLIonRefresherElement).complete();
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Nexora",
+  "integrations": { "capacitor": {} },
+  "type": "angular-standalone"
+}

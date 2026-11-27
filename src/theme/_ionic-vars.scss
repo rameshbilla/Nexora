@@ -1,0 +1,24 @@
+// Map Nexora tokens onto Ionic's theming variables.
+:root {
+  --ion-font-family: var(--nx-font-body);
+  --ion-background-color: var(--nx-bg);
+  --ion-text-color: var(--nx-ink);
+  --ion-color-primary: var(--nx-primary);
+  --ion-color-primary-contrast: var(--nx-primary-contrast);
+  --ion-color-primary-shade: var(--nx-primary-strong);
+  --ion-color-primary-tint: var(--nx-hero-b);
+  --ion-color-primary-rgb: 91, 63, 228;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-success: var(--nx-success);
+  --ion-color-danger: var(--nx-danger);
+  --ion-color-warning: var(--nx-warning);
+  --ion-color-medium: var(--nx-muted);
+  --ion-item-background: transparent;
+  --ion-toolbar-background: var(--nx-bg);
+  --ion-tab-bar-background: var(--nx-surface);
+  --ion-tab-bar-color: var(--nx-muted);
+  --ion-tab-bar-color-selected: var(--nx-primary);
+  --ion-border-color: var(--nx-line);
+  --ion-card-background: var(--nx-surface);
+  --ion-placeholder-color: var(--nx-muted);
+}

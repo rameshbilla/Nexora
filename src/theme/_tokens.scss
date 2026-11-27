@@ -1,0 +1,94 @@
+// Nexora design tokens, taken from the reference mockups.
+// Every colour used by the app comes from these custom properties.
+:root {
+  --nx-primary: #5b3fe4;
+  --nx-primary-strong: #4527c9;
+  --nx-primary-soft: #ece8ff;
+  --nx-primary-contrast: #ffffff;
+  --nx-hero-a: #4b2bd6;
+  --nx-hero-b: #7a5cf5;
+  --nx-hero-gradient: linear-gradient(135deg, var(--nx-hero-a) 0%, #5d3ff0 55%, var(--nx-hero-b) 100%);
+
+  --nx-bg: #f6f4ff;
+  --nx-surface: #ffffff;
+  --nx-surface-2: #f1eeff;
+  --nx-ink: #17153a;
+  --nx-muted: #6b6889;
+  --nx-line: #e7e3f8;
+
+  --nx-success: #12a150;
+  --nx-success-soft: #e3f7eb;
+  --nx-danger: #e5383b;
+  --nx-danger-soft: #fdecec;
+  --nx-warning: #f59e0b;
+  --nx-warning-soft: #fff4e0;
+
+  // Category tiles (Messages, Transactions, Calendar)
+  --nx-tile-blue: #2f6bff;
+  --nx-tile-blue-bg: #e8efff;
+  --nx-tile-green: #16a34a;
+  --nx-tile-green-bg: #e3f6ea;
+  --nx-tile-orange: #f97316;
+  --nx-tile-orange-bg: #fff0e4;
+  --nx-tile-red: #ef4444;
+  --nx-tile-red-bg: #fdeaea;
+  --nx-tile-violet: #7c3aed;
+  --nx-tile-violet-bg: #f0e8ff;
+  --nx-tile-amber: #f59e0b;
+  --nx-tile-amber-bg: #fff4dc;
+  --nx-tile-teal: #0d9488;
+  --nx-tile-teal-bg: #def5f2;
+
+  --nx-radius-card: 18px;
+  --nx-radius-hero: 22px;
+  --nx-radius-tile: 12px;
+  --nx-radius-pill: 999px;
+  --nx-shadow-card: 0 6px 20px rgba(75, 43, 214, 0.08);
+  --nx-shadow-hero: 0 14px 30px rgba(75, 43, 214, 0.28);
+
+  --nx-font-display: 'Poppins', 'Inter', system-ui, sans-serif;
+  --nx-font-body: 'Inter', system-ui, sans-serif;
+}
+
+@mixin dark-tokens {
+  --nx-primary: #9b86ff;
+  --nx-primary-strong: #b4a5ff;
+  --nx-primary-soft: #2a2456;
+  --nx-primary-contrast: #140f33;
+  --nx-hero-a: #3a1fb8;
+  --nx-hero-b: #6448e8;
+  --nx-bg: #0f0d1f;
+  --nx-surface: #1a1733;
+  --nx-surface-2: #231f45;
+  --nx-ink: #eeebff;
+  --nx-muted: #a7a3c9;
+  --nx-line: #322c5c;
+  --nx-success: #45d483;
+  --nx-success-soft: #173a29;
+  --nx-danger: #ff6b76;
+  --nx-danger-soft: #3d1c24;
+  --nx-warning: #f5b544;
+  --nx-warning-soft: #3a2d14;
+  --nx-tile-blue-bg: #1d2a52;
+  --nx-tile-green-bg: #153526;
+  --nx-tile-orange-bg: #3b2618;
+  --nx-tile-red-bg: #3d1c22;
+  --nx-tile-violet-bg: #2b1f52;
+  --nx-tile-amber-bg: #3a2d14;
+  --nx-tile-teal-bg: #12332f;
+  --nx-shadow-card: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+// System preference, unless the user picked light explicitly.
+@media (prefers-color-scheme: dark) {
+  :root:not(.nx-light) {
+    @include dark-tokens;
+    color-scheme: dark;
+  }
+}
+
+// User picked dark explicitly in Settings.
+:root.nx-dark {
+  @include dark-tokens;
+  color-scheme: dark;
+}

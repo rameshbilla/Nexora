@@ -1,0 +1,73 @@
+import { computed, signal } from '@angular/core';
+import { NewRow, Row, TableName } from '../../shared/models/domain';
+import { DataGateway, ListOptions } from '../data/data-gateway';
+
+export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+/**
+ * Signal-backed cache of one table for the signed-in user.
+ * Writes update the local signal immediately after the server confirms them.
+ */
+export class Collection<K extends TableName> {
+  private readonly _items = signal<Row<K>[]>([]);
+  private readonly _status = signal<LoadStatus>('idle');
+  private readonly _error = signal<string | null>(null);
+  private inflight: Promise<void> | null = null;
+
+  readonly items = this._items.asReadonly();
+  readonly status = this._status.asReadonly();
+  readonly error = this._error.asReadonly();
+  readonly loading = computed(() => this._status() === 'loading' && this._items().length === 0);
+
+  constructor(
+    private readonly gateway: DataGateway,
+    readonly table: K,
+    private readonly opts: ListOptions = {},
+  ) {}
+
+  /** Loads once; pass `force` to refresh. Concurrent calls share one request. */
+  load(force = false): Promise<void> {
+    if (!force && (this._status() === 'ready' || this.inflight)) return this.inflight ?? Promise.resolve();
+    this._status.set('loading');
+    this._error.set(null);
+    this.inflight = this.gateway
+      .list(this.table, this.opts)
+      .then((rows) => {
+        this._items.set(rows);
+        this._status.set('ready');
+      })
+      .catch((err: unknown) => {
+        this._error.set(err instanceof Error ? err.message : 'Could not load data.');
+        this._status.set('error');
+      })
+      .finally(() => (this.inflight = null));
+    return this.inflight;
+  }
+
+  async add(row: NewRow<K>): Promise<Row<K>> {
+    const saved = await this.gateway.insert(this.table, row);
+    this._items.update((list) => [saved, ...list]);
+    return saved;
+  }
+
+  async patch(id: string, patch: Partial<NewRow<K>>): Promise<Row<K>> {
+    const saved = await this.gateway.update(this.table, id, patch);
+    this._items.update((list) => list.map((r) => ((r as { id: string }).id === id ? saved : r)));
+    return saved;
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.gateway.remove(this.table, id);
+    this._items.update((list) => list.filter((r) => (r as { id: string }).id !== id));
+  }
+
+  byId(id: string): Row<K> | undefined {
+    return this._items().find((r) => (r as { id: string }).id === id);
+  }
+
+  reset(): void {
+    this._items.set([]);
+    this._status.set('idle');
+    this._error.set(null);
+  }
+}
