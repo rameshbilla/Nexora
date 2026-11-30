@@ -1,6 +1,7 @@
 import { Paise, TxnChannel, TxnDirection } from '../models/domain';
 import { parseRupees } from './money';
 import { looksLikeOtp } from './otp';
+import { hasExecutedWording, nonTransactionReason } from './txn-filter';
 
 export interface ParsedBankAlert {
   direction: TxnDirection;
@@ -16,9 +17,16 @@ export interface ParsedBankAlert {
 }
 
 const AMOUNT = /(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i;
+/** SBI-style alerts without a currency word: "A/C X1234 debited by 50.0". */
+const AMOUNT_BARE = /\b(?:debited|credited|deducted)\s+(?:by|for|with)\s+([\d,]+(?:\.\d{1,2})?)\b/i;
 const ACCOUNT = /(?:a\/c|acct|account|card)(?:\s*no\.?)?\s*(?:ending\s*(?:with)?\s*)?[x*\s]*(\d{4})\b/i;
-const DEBIT = /\b(debited|spent|withdrawn|paid|sent|purchase|deducted|dr\b)/i;
-const CREDIT = /\b(credited|received|deposited|refund(?:ed)?|cr\b)/i;
+// Bare "sent"/"received" are not enough ("request received", "OTP sent"): they must be about money.
+const MONEY = String.raw`(?:rs\.?|inr|₹)\s*[\d,]+(?:\.\d{1,2})?`;
+const DEBIT = new RegExp(String.raw`\b(debited|spent|withdrawn|withdrawal|paid|purchase|deducted|dr\b|sent\s+(?:rs\.?|inr|₹))|${MONEY}\s+(?:has\s+been\s+|was\s+)?sent\b`, 'i');
+const CREDIT = new RegExp(
+  String.raw`\b(credited|deposited|refunded|reversed|cr\b|received\s+(?:rs\.?|inr|₹)|you\s+have\s+received|received\s+(?:in|into)\s+your|refund\s+of\s+${MONEY}\s+(?:has\s+been\s+)?(?:credited|processed))|${MONEY}\s+(?:has\s+been\s+|was\s+|is\s+)?received\s+(?:in|into|from)\b`,
+  'i',
+);
 const REF = /(?:ref(?:erence)?\s*(?:no\.?|number|#)?|utr|rrn|txn\s*id)\s*[:.\-]?\s*([a-z0-9]{6,22})/i;
 const VPA = /\b(?:to|from|by|at)\s+(?:vpa\s+)?([a-z0-9.\-_]+@[a-z]+)/i;
 const MERCHANT = /\b(?:at|to|towards|info:?)\s+([A-Za-z][A-Za-z0-9&.\- ]{2,40}?)(?=\s+(?:on|via|ref|upi|avl|bal|\.|$))/;
@@ -71,7 +79,9 @@ function detectChannel(text: string): TxnChannel {
  */
 export function parseBankAlert(text: string): ParsedBankAlert | null {
   if (!text || looksLikeOtp(text)) return null;
-  const amountMatch = AMOUNT.exec(text);
+  // Requests, mandates, blocked amounts, future/failed payments, bills and offers are not transactions.
+  if (nonTransactionReason(text)) return null;
+  const amountMatch = AMOUNT_BARE.exec(text) && !AMOUNT.exec(text) ? AMOUNT_BARE.exec(text) : AMOUNT.exec(text);
   if (!amountMatch) return null;
   const amount = parseRupees(amountMatch[1]);
   if (amount === null || amount === 0) return null;
@@ -103,7 +113,8 @@ export function parseBankAlert(text: string): ParsedBankAlert | null {
   const bank = BANKS.find(([re]) => re.test(text))?.[1] ?? null;
 
   const found = [accountLast4, txnDate, reference, counterparty, bank].filter(Boolean).length;
-  const confidence = Math.min(0.55 + found * 0.08, 0.95);
+  // Without explicit "debited/credited/sent Rs" wording, never auto-confirm: send it to Review.
+  const confidence = hasExecutedWording(text) ? Math.min(0.55 + found * 0.08, 0.95) : Math.min(0.5 + found * 0.05, 0.7);
 
   return { direction, amount, accountLast4, txnDate, reference, channel: detectChannel(text), counterparty, bank, confidence };
 }

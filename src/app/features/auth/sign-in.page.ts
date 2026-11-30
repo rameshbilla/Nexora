@@ -48,12 +48,14 @@ import { errorText } from '../../shared/validators/validators';
         </form>
 
         <p class="switch">New to Nexora? <a routerLink="/auth/sign-up">Create an account</a></p>
+        <p class="switch admin"><a routerLink="/admin/login">Admin login</a></p>
       </main>
     </ion-content>
   `,
   styles: `
     .auth { max-width: 420px; margin: 0 auto; padding: calc(32px + env(safe-area-inset-top, 0px)) 20px 32px; display: flex; flex-direction: column; gap: 20px; }
     .auth p { margin: 4px 0 0; }
+    .admin { text-align: center; font-size: 12.5px; opacity: .8; }
     .pw { position: relative; }
     .pw input { padding-right: 48px; }
     .pw .nx-icon-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--nx-muted); }

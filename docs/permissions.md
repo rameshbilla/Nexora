@@ -10,6 +10,7 @@ Nexora requests the smallest set of permissions it needs. This list matches
 | `USE_BIOMETRIC` | all | Optional app lock | Install time (normal) |
 | `RECEIVE_BOOT_COMPLETED` | all | Re-create scheduled reminders after a reboot | Install time (normal) |
 | `READ_SMS` | `smsEnabled` flavour only | Read bank SMS on the device | Only if Google approves the Permissions Declaration |
+| `READ_CONTACTS` | all | Pick trip members from contacts (Trip Expenses → Add people → From contacts). Contacts are read on the device; only the people the user selects are saved (name plus one phone number or email). The address book is never uploaded. | Only when the user taps **From contacts** |
 
 ## Deliberately not requested
 
@@ -19,7 +20,7 @@ Nexora requests the smallest set of permissions it needs. This list matches
 | `BIND_NOTIFICATION_LISTENER_SERVICE` | Reading other apps' notifications to get SMS content would work around the SMS policy. Not used. |
 | `RECEIVE_SMS`, `SEND_SMS` | Not needed. |
 | Camera / storage / media | Documents come from the system photo picker, document picker and the share sheet, which need no permission. |
-| Contacts, location, phone state | Not needed. |
+| Location, phone state | Not needed. |
 
 ## SMS and Google Play
 
@@ -43,5 +44,8 @@ Settings → Apps → Nexora → ⋮ (top right) → **Allow restricted settings
 
 ### Contacts
 
-Not requested. No feature needs it today. If a feature is added later (for example naming UPI payees
-from contacts), add `READ_CONTACTS`, explain it on the permissions screen, and declare it in Data safety.
+`READ_CONTACTS` is requested only when the user chooses **From contacts** while adding trip members, and
+the screen works without it (members can be typed in or invited by email). Data safety form: declare
+**Contacts** as *collected*, purpose *App functionality*, *not shared*, and *optional*. Only the selected
+contacts' name and one phone number or email leave the device, stored as trip members visible to that
+trip's members.

@@ -9,6 +9,12 @@ import { providerFor } from '../_shared/providers/outlook.ts';
  */
 Deno.serve(
   handler({ name: 'email-connect', schema: z.object({ provider: z.enum(['gmail', 'outlook']) }), perMinute: 5 }, async ({ body, user }) => {
+    // Tell the app plainly when the OAuth client for this provider has not been configured yet.
+    const [idVar, secretVar] = body.provider === 'gmail' ? ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET'] : ['MS_OAUTH_CLIENT_ID', 'MS_OAUTH_CLIENT_SECRET'];
+    if (!Deno.env.get(idVar) || !Deno.env.get(secretVar)) {
+      const name = body.provider === 'gmail' ? 'Gmail' : 'Outlook';
+      return { url: null, message: `${name} connection is not set up on the server yet. Share bank SMS or emails to Nexora in the meantime.` };
+    }
     const provider = await providerFor(body.provider);
     const { verifier, challenge } = await pkce();
     const state = crypto.randomUUID() + crypto.randomUUID().replaceAll('-', '');

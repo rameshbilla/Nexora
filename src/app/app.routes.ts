@@ -1,4 +1,6 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
+import { AdminService } from './features/admin/admin.service';
 import { authGuard, consentGuard, guestGuard, permissionsOnboardedGuard, unlockedGuard } from './core/auth/guards';
 
 const secure = [authGuard, consentGuard, unlockedGuard];
@@ -19,12 +21,21 @@ export const routes: Routes = [
   { path: 'tabs', canActivate: [...secure, permissionsOnboardedGuard], loadChildren: () => import('./features/tabs/tabs.routes').then((m) => m.TABS_ROUTES) },
   { path: 'messages', canActivate: secure, loadChildren: () => import('./features/messages/messages.routes').then((m) => m.MESSAGES_ROUTES) },
   { path: 'finance', canActivate: secure, loadChildren: () => import('./features/finance/finance.routes').then((m) => m.FINANCE_ROUTES) },
+  { path: 'trips', canActivate: secure, loadChildren: () => import('./features/trips/trips.routes').then((m) => m.TRIPS_ROUTES) },
   { path: 'assistant', canActivate: secure, loadComponent: () => import('./features/assistant/assistant.page').then((m) => m.AssistantPage) },
   { path: 'review', canActivate: secure, loadComponent: () => import('./features/review/review.page').then((m) => m.ReviewPage) },
   { path: 'share', canActivate: secure, loadComponent: () => import('./features/finance/share-intake.page').then((m) => m.ShareIntakePage) },
   { path: 'notifications', canActivate: secure, loadComponent: () => import('./features/home/notifications.page').then((m) => m.NotificationsPage) },
   { path: 'documents', canActivate: secure, loadComponent: () => import('./features/documents/documents.page').then((m) => m.DocumentsPage) },
   { path: 'settings', canActivate: secure, loadChildren: () => import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES) },
+
+  // Admin console: its own login (checked by the `admin` Edge Function), independent of user accounts.
+  { path: 'admin/login', loadComponent: () => import('./features/admin/admin-login.page').then((m) => m.AdminLoginPage) },
+  {
+    path: 'admin',
+    canActivate: [() => inject(AdminService).signedIn() || inject(Router).parseUrl('/admin/login')],
+    loadComponent: () => import('./features/admin/admin.page').then((m) => m.AdminPage),
+  },
 
   { path: '**', redirectTo: 'tabs/home' },
 ];

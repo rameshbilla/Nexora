@@ -57,7 +57,7 @@ export const TransactionSchema = z.strictObject({
 
 export const TRANSACTION_PROMPT = `You extract one completed bank or card transaction from an Indian bank alert.
 Rules:
-- If the text is not a completed transaction (a promotion, a payment request, a failed or pending payment, an OTP), set is_transaction false and every other field null (is_self_transfer false).
+- Only money that has ALREADY left or arrived in the user's account is a transaction. If the text is not a completed transaction, set is_transaction false and every other field null (is_self_transfer false). Not transactions: promotions; payment, collect or UPI mandate requests (e.g. IPO/ASBA mandates asking to accept or approve); amounts blocked, on hold, unblocked or released; anything that will be debited or credited later; failed, declined or pending payments; refunds only initiated; bills, dues and statements; acknowledgements of a payment received towards the user's own credit card; OTPs.
 - direction: debit when money left the user's account; credit when money arrived. "Debited from your account and credited to X" is a debit.
 - amount_rupees: the transaction amount in rupees. Never use the available balance.
 - txn_date: YYYY-MM-DD. Indian dates are day-first (22-04-26 is 22 April 2026). Null if absent.

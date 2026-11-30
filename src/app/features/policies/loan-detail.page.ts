@@ -1,7 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
 import { LOAN_TYPES } from '../../shared/domain/catalog';
+import { relativeDue, shortDate } from '../../shared/domain/dates';
+import { installmentsElapsed } from '../../shared/domain/loan-math';
+import { maskNumber } from '../../shared/domain/policy-schedule';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, LongDatePipe } from '../../shared/ui/pipes';
@@ -9,30 +13,70 @@ import { PoliciesService } from './policies.service';
 
 @Component({
   selector: 'nx-loan-detail',
-  imports: [IonContent, IonIcon, BackHeaderComponent, EmptyStateComponent, InrPipe, LongDatePipe],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, LongDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
-      <nx-back-header title="Loan" fallback="/finance/policies" />
+      <nx-back-header title="Loan" fallback="/finance/policies">
+        @if (loan()) { <a class="nx-icon-btn" [routerLink]="['/finance/loans', id(), 'edit']" aria-label="Edit loan"><ion-icon name="create-outline"></ion-icon></a> }
+      </nx-back-header>
       <main class="nx-page">
         @if (loan(); as l) {
           <section class="nx-hero head">
-            <span>{{ meta().label }} · {{ l.lender }}</span>
+            <span>{{ meta().label }} · {{ l.lender }} · {{ mask(l.account_last4) }}</span>
             <span class="nx-amount big">{{ l.outstanding | inr }}</span>
             <span class="small">Outstanding of {{ l.principal | inr }}</span>
             <div class="track" role="progressbar" [attr.aria-valuenow]="info().paidPct" aria-valuemin="0" aria-valuemax="100" aria-label="Loan repaid"><span [style.width.%]="info().paidPct"></span></div>
             <span class="small">{{ info().paidPct }}% repaid</span>
           </section>
+
+          <section class="nx-card emi" aria-label="EMI status">
+            <div class="grid">
+              <div><span>EMIs due so far</span><b>{{ elapsed() }} of {{ l.tenure_months }}</b></div>
+              <div><span>EMIs left</span><b>{{ info().remaining }}</b></div>
+              <div><span>Recorded as paid</span><b>{{ payments().length ? payments().length : '—' }}</b></div>
+              <div><span>Missed / not recorded</span><b [class.nx-out]="missed() > 0">{{ payments().length ? missed() : '—' }}</b></div>
+              <div><span>Next EMI</span><b>{{ info().next ? (info().next | longDate) : 'Loan complete' }}</b>@if (info().next) { <small>{{ due(info().next!) }}</small> }</div>
+              <div><span>EMI</span><b>{{ l.emi_amount | inr }}</b></div>
+            </div>
+          </section>
+
           <dl class="nx-card nx-kv">
-            <dt>EMI</dt><dd>{{ l.emi_amount | inr }}</dd>
-            <dt>Next EMI</dt><dd>{{ info().next ? (info().next | longDate) : 'Loan complete' }}</dd>
-            <dt>EMIs left</dt><dd>{{ info().remaining }} of {{ l.tenure_months }}</dd>
+            <dt>Account</dt><dd>{{ mask(l.account_last4) }}</dd>
             <dt>Interest</dt><dd>{{ l.interest_rate_bps / 100 }}% p.a.</dd>
             <dt>Started</dt><dd>{{ l.start_date | longDate }}</dd>
-            <dt>Account</dt><dd>{{ l.account_last4 ? '••' + l.account_last4 : '—' }}</dd>
+            <dt>EMI day</dt><dd>{{ l.emi_day }} of each month</dd>
           </dl>
+
+          <div class="nx-section-head"><h2>EMI payments</h2><span class="nx-muted total">{{ paidTotal() | inr }} paid</span></div>
+          <div class="nx-list">
+            @for (t of payments(); track t.id) {
+              <div class="nx-row">
+                <span class="nx-tile red"><ion-icon name="arrow-up"></ion-icon></span>
+                <a class="body" [routerLink]="['/finance/transactions', t.id]"><span class="title">{{ t.counterparty }}</span><span class="sub">{{ date(t.txn_at) }}</span></a>
+                <span class="trail"><b class="nx-amount nx-out">−{{ t.amount | inr }}</b><button class="unlink" type="button" (click)="unlink(t.id)">Remove</button></span>
+              </div>
+            } @empty {
+              <nx-empty-state icon="receipt-outline" title="No EMI payments linked yet" text="EMI debits for this loan appear here. Only expenses are shown." />
+            }
+          </div>
+
+          @if (suggestions().length) {
+            <section class="nx-card sugg" aria-label="Possible EMI payments">
+              <div class="sh"><h2>Possible EMI payments</h2>
+                @if (suggestions().length > 1) { <button class="nx-btn sm" type="button" (click)="linkAll()" [disabled]="busy()">Add all {{ suggestions().length }}</button> }</div>
+              @for (c of suggestions(); track c.transaction.id) {
+                <div class="cand">
+                  <span class="body"><b>{{ c.transaction.counterparty }}</b><small class="nx-muted">{{ date(c.transaction.txn_at) }} · {{ c.reasons.join(', ') }}</small></span>
+                  <b class="nx-amount">{{ c.transaction.amount | inr }}</b>
+                  <button class="nx-btn sm outline" type="button" (click)="link(c.transaction.id)" [disabled]="busy()">Add</button>
+                </div>
+              }
+            </section>
+          }
+
           @if (confirmDelete()) {
-            <div class="nx-card" role="alertdialog"><p>Delete this loan and its EMI reminders?</p>
+            <div class="nx-card" role="alertdialog"><p>Delete this loan and its EMI reminders? Linked payments stay in your transactions.</p>
               <div class="nx-grid-2"><button class="nx-btn danger" type="button" (click)="remove()">Delete</button><button class="nx-btn outline" type="button" (click)="confirmDelete.set(false)">Cancel</button></div></div>
           } @else {
             <button class="nx-btn danger" type="button" (click)="confirmDelete.set(true)"><ion-icon name="trash-outline"></ion-icon> Delete loan</button>
@@ -49,20 +93,80 @@ import { PoliciesService } from './policies.service';
     .small { font-size: 12.5px; opacity: .85; }
     .track { height: 8px; border-radius: 999px; background: rgba(255,255,255,.25); margin-top: 12px; overflow: hidden; }
     .track span { display: block; height: 100%; background: #3cf0a0; border-radius: inherit; }
+    h2 { font: 600 15px var(--nx-font-display); margin: 0; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid div { background: var(--nx-surface-2); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .grid span { font-size: 11px; color: var(--nx-muted); }
+    .grid b { font-size: 14px; font-variant-numeric: tabular-nums; }
+    .grid small { font-size: 11px; color: var(--nx-muted); }
+    .total { font-size: 13px; }
+    .nx-row .body { text-decoration: none; color: inherit; }
+    .trail { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+    .unlink { background: none; border: 0; padding: 0; color: var(--nx-muted); font: 12px var(--nx-font-body); cursor: pointer; text-decoration: underline; }
+    .sugg { display: flex; flex-direction: column; gap: 10px; border: 1.5px dashed color-mix(in srgb, var(--nx-primary) 40%, transparent); }
+    .sh { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .cand { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
+    .cand .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13.5px; }
+    .cand small { font-size: 11.5px; }
   `,
 })
 export class LoanDetailPage implements OnInit {
-  private readonly svc = inject(PoliciesService);
+  readonly svc = inject(PoliciesService);
   private readonly toast = inject(ToastService);
   private readonly nav = inject(NavController);
   readonly id = input.required<string>();
   readonly loan = computed(() => this.svc.loans().find((l) => l.id === this.id()));
   readonly meta = computed(() => LOAN_TYPES[this.loan()?.loan_type ?? 'other']);
   readonly info = computed(() => (this.loan() ? this.svc.loanInfo(this.loan()!) : { next: null, remaining: 0, paidPct: 0 }));
+  readonly elapsed = computed(() => (this.loan() ? installmentsElapsed(this.loan()!) : 0));
+  readonly payments = computed(() => this.svc.loanPayments(this.id()));
+  readonly paidTotal = computed(() => this.payments().reduce((s, t) => s + t.amount, 0));
+  readonly missed = computed(() => Math.max(0, this.elapsed() - this.payments().length));
+  readonly suggestions = computed(() => (this.loan() ? this.svc.loanSuggestions(this.loan()!) : []));
   readonly confirmDelete = signal(false);
+  readonly busy = signal(false);
 
   ngOnInit(): void {
     void this.svc.load();
+  }
+
+  mask(v: string | null) {
+    return maskNumber(v);
+  }
+
+  due(iso: string) {
+    return relativeDue(iso);
+  }
+
+  date(iso: string) {
+    return `${shortDate(iso)} ${new Date(iso).getFullYear()}`;
+  }
+
+  private async run(fn: () => Promise<unknown>, done: string) {
+    this.busy.set(true);
+    try {
+      await fn();
+      await this.toast.show(done, 'success');
+    } catch (e) {
+      await this.toast.error(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  link(txnId: string) {
+    return this.run(() => this.svc.linkPayment(txnId, { loanId: this.id() }), 'Payment added to this loan');
+  }
+
+  linkAll() {
+    const ids = this.suggestions().map((c) => c.transaction.id);
+    return this.run(async () => {
+      for (const id of ids) await this.svc.linkPayment(id, { loanId: this.id() });
+    }, `${ids.length} payments added`);
+  }
+
+  unlink(txnId: string) {
+    return this.run(() => this.svc.unlinkPayment(txnId), 'Removed from this loan');
   }
 
   async remove() {

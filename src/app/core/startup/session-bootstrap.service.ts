@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { CalendarService } from '../../features/calendar/calendar.service';
+import { FinanceService } from '../../features/finance/finance.service';
 import { SmsImportService } from '../../features/messages/sms-import.service';
 import { DataGateway } from '../data/data-gateway';
 import { SupabaseGateway } from '../data/supabase.gateway';
@@ -30,6 +31,7 @@ export class SessionBootstrapService {
   private readonly zone = inject(NgZone);
   private readonly push = inject(PushRegistrationService);
   private readonly sms = inject(SmsImportService);
+  private readonly finance = inject(FinanceService);
   private started = false;
 
   async start(): Promise<void> {
@@ -43,6 +45,8 @@ export class SessionBootstrapService {
     window.addEventListener('online', () => void this.flush());
     void this.flush();
     void this.local.purgeExpiredOtps();
+    // Remove alerts that were never real money movement (IPO/mandate requests etc.) from totals.
+    void this.finance.revalidateImported().catch(() => undefined);
 
     if (isNative()) {
       await ShareIntake.addListener('shared', (p) => this.zone.run(() => this.openShared(p)));

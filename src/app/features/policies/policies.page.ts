@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@ang
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { LOAN_TYPES, POLICY_TYPES } from '../../shared/domain/catalog';
+import { PolicyStatus } from '../../shared/domain/policy-schedule';
 import { InsurancePolicy } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
@@ -46,11 +47,20 @@ type Tab = 'insurance' | 'loans' | 'subscriptions';
                   <article class="nx-card pol">
                     <div class="top">
                       <span class="ic"><ion-icon [name]="ptype(p).icon"></ion-icon></span>
-                      <span class="body"><b>{{ p.plan_name }}</b><span class="nx-muted">{{ p.insurer }}</span></span>
+                      <span class="body"><b>{{ p.plan_name }}</b><span class="nx-muted">{{ p.insurer }}{{ p.policy_no_last4 ? ' · •••• ' + p.policy_no_last4 : '' }}</span></span>
                       @if (p.status === 'suggested') { <span class="nx-pill warn">Check</span> }
+                      @else if (svc.schedule(p); as sc) {
+                        <span class="nx-pill" [class.ok]="sc.status === 'active' || sc.status === 'premiums_complete' || sc.status === 'matured'" [class.bad]="sc.status === 'overdue' || sc.status === 'expired'">{{ shortStatus(sc.status) }}</span>
+                      }
                       @else if (svc.isActive(p)) { <span class="nx-pill ok">Active</span> }
                       @else { <span class="nx-pill bad">Expired</span> }
                     </div>
+                    @if (svc.schedule(p); as sc) {
+                      <div class="prog">
+                        <div class="bar" role="progressbar" [attr.aria-valuenow]="sc.progressPct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="sc.dueSoFar + ' of ' + sc.total + ' premiums due'"><i [style.width.%]="sc.progressPct"></i></div>
+                        <span class="nx-muted">Premiums {{ sc.dueSoFar }} of {{ sc.total }} · {{ sc.remaining }} pending{{ sc.nextDue ? ' · next ' + (sc.nextDue | shortDate) : '' }}</span>
+                      </div>
+                    }
                     <a class="mid" [routerLink]="['/finance/policies', p.id]">
                       <span><b class="nx-amount">{{ p.sum_insured | inr }}</b><span class="nx-muted">{{ p.policy_type === 'vehicle' ? 'Sum Insured' : 'Sum Assured' }}</span></span>
                       <span class="ren"><span class="nx-muted">{{ p.policy_type === 'vehicle' ? 'Expiry' : 'Renewal' }}</span><b>{{ (p.renewal_date ?? p.expiry_date) | longDate }}</b></span>
@@ -98,7 +108,7 @@ type Tab = 'insurance' | 'loans' | 'subscriptions';
               @for (l of svc.loans(); track l.id) {
                 <a class="nx-row" [routerLink]="['/finance/loans', l.id]">
                   <span class="nx-tile blue"><ion-icon [name]="ltype(l.loan_type).icon"></ion-icon></span>
-                  <span class="body"><span class="title">{{ ltype(l.loan_type).label }}</span><span class="sub">{{ l.lender }}</span></span>
+                  <span class="body"><span class="title">{{ ltype(l.loan_type).label }}</span><span class="sub">{{ l.lender }}{{ l.account_last4 ? ' · •••• ' + l.account_last4 : '' }}</span></span>
                   <span class="trail loan"><span class="nx-muted">Outstanding</span>{{ l.outstanding | inr }}<span class="nx-muted">EMI: {{ l.emi_amount | inr }}</span></span>
                 </a>
               } @empty {
@@ -125,6 +135,9 @@ type Tab = 'insurance' | 'loans' | 'subscriptions';
     .loan { display: flex; flex-direction: column; align-items: flex-end; font-size: 14px; }
     .loan .nx-muted { font-size: 11px; font-weight: 400; font-family: var(--nx-font-body); }
     .trail .nx-btn { margin-left: 8px; }
+    .prog { display: flex; flex-direction: column; gap: 6px; font-size: 12px; margin-top: -4px; }
+    .prog .bar { height: 6px; border-radius: 3px; background: var(--nx-surface-2); overflow: hidden; }
+    .prog .bar i { display: block; height: 100%; background: var(--nx-primary); border-radius: 3px; }
   `,
 })
 export class PoliciesPage implements OnInit {
@@ -142,6 +155,10 @@ export class PoliciesPage implements OnInit {
   }
   ltype(t: keyof typeof LOAN_TYPES) {
     return LOAN_TYPES[t];
+  }
+
+  shortStatus(s: PolicyStatus) {
+    return { active: 'Active', premiums_complete: 'Paid up', matured: 'Matured', expired: 'Expired', overdue: 'Overdue', renewal_due: 'Renewal due' }[s];
   }
 
   confirmSub(id: string) {

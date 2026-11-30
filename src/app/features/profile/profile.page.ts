@@ -72,6 +72,7 @@ export class ProfilePage {
     { icon: 'settings-outline', label: 'App Settings', link: '/settings/app' },
     { icon: 'help-circle-outline', label: 'Help & Support', link: '/settings/help' },
     { icon: 'information-circle-outline', label: 'About Nexora', link: '/settings/about' },
+    { icon: 'shield-checkmark-outline', label: 'Admin Console', link: '/admin' },
   ];
 
   async signOut(): Promise<void> {

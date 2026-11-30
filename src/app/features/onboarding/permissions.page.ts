@@ -44,7 +44,7 @@ type Status = 'idle' | 'on' | 'off' | 'unavailable';
           @switch (sms()) {
             @case ('granted') { <span class="nx-pill ok"><ion-icon name="checkmark-circle"></ion-icon> Allowed</span> }
             @case ('unavailable') { <span class="nx-muted small">This version of the app can't read SMS. Share any bank SMS to Nexora from your messages app instead.</span> }
-            @case ('denied') { <span class="nx-muted small">Blocked. To allow it, open Android Settings → Apps → Nexora → Permissions → SMS.</span> }
+            @case ('denied') { <span class="nx-muted small">Blocked. Open Android Settings → Apps → Nexora. If SMS shows "Restricted setting", tap ⋮ (top right) → Allow restricted settings first, then Permissions → SMS → Allow.</span> }
             @default { <button class="nx-btn sm" type="button" (click)="allowSms()">Allow SMS</button> }
           }
         </section>

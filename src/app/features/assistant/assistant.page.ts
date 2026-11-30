@@ -5,7 +5,13 @@ import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { InrPipe } from '../../shared/ui/pipes';
 import { AssistantService, MAX_QUESTION_LENGTH } from './assistant.service';
 
-const STARTERS = ['What are my pending bills this month?', 'How much did I spend this month?', 'Which EMI is due next?', 'What is my total subscription expense?'];
+const STARTERS = [
+  'How much did I pay for internet bills in the last 6 months?',
+  'Category-wise spending this month',
+  'How much did I spend on Swiggy this year?',
+  'What are my pending bills?',
+  'Which EMI is due next?',
+];
 
 @Component({
   selector: 'nx-assistant',
@@ -19,13 +25,13 @@ const STARTERS = ['What are my pending bills this month?', 'How much did I spend
 
       <main class="chat" aria-live="polite">
         @if (aiOff()) {
-          <div class="nx-banner warn"><ion-icon name="information-circle-outline"></ion-icon><span>AI processing is turned off in Privacy settings, so the assistant can't answer.</span></div>
+          <div class="nx-banner warn"><ion-icon name="information-circle-outline"></ion-icon><span>AI processing is off in Privacy settings. Answers are worked out on this phone only.</span></div>
         }
         @if (svc.turns().length === 0) {
           <div class="intro">
             <span class="bot big" aria-hidden="true"><ion-icon name="sparkles"></ion-icon></span>
             <h2>Ask about your money</h2>
-            <p class="nx-muted">Answers use only your Nexora data, calculated exactly. The assistant can't make payments.</p>
+            <p class="nx-muted">Ask about any bill, payee, category or period. Answers are calculated exactly from your transactions and messages. The assistant can't make payments.</p>
             <div class="starters">
               @for (s of starters; track s) { <button type="button" (click)="ask(s)">{{ s }}</button> }
             </div>
@@ -71,8 +77,8 @@ const STARTERS = ['What are my pending bills this month?', 'How much did I spend
           @for (s of chips(); track s) { <button type="button" (click)="ask(s)" [disabled]="svc.busy()">{{ s }}</button> }
         </div>
         <form class="send" (submit)="$event.preventDefault(); ask(draft())">
-          <input type="text" placeholder="Ask anything..." [value]="draft()" (input)="draft.set($any($event.target).value)" [attr.maxlength]="max" aria-label="Ask the assistant" [disabled]="aiOff()" />
-          <button type="submit" [disabled]="!draft().trim() || svc.busy() || aiOff()" aria-label="Send"><ion-icon name="send"></ion-icon></button>
+          <input type="text" placeholder="Ask anything..." [value]="draft()" (input)="draft.set($any($event.target).value)" [attr.maxlength]="max" aria-label="Ask the assistant" />
+          <button type="submit" [disabled]="!draft().trim() || svc.busy()" aria-label="Send"><ion-icon name="send"></ion-icon></button>
         </form>
       </div>
     </ion-footer>
@@ -126,13 +132,12 @@ export class AssistantPage implements AfterViewChecked {
 
   chips(): string[] {
     const last = [...this.svc.turns()].reverse().find((t) => t.reply);
-    return last?.reply?.suggestions.length ? last.reply.suggestions : ['Show my expenses', 'Next EMI?', 'My savings'];
+    return last?.reply?.suggestions.length ? last.reply.suggestions : ['Category-wise spending this month', 'Internet bill this year', 'Pending bills'];
   }
 
   ask(q: string): void {
-    if (this.aiOff()) return;
     this.draft.set('');
-    void this.svc.ask(q);
+    void this.svc.ask(q, !this.aiOff());
   }
 
   ngAfterViewChecked(): void {

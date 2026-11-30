@@ -26,10 +26,13 @@ import { DashboardService } from './dashboard.service';
             <p>Here's your financial overview</p>
           </div>
         </div>
-        <a class="nx-icon-btn" routerLink="/notifications" [attr.aria-label]="'Notifications, ' + dash.unreadNotifications() + ' unread'">
-          <ion-icon name="notifications-outline"></ion-icon>
-          @if (dash.unreadNotifications() > 0) { <span class="dot"></span> }
-        </a>
+        <div class="actions">
+          <a class="nx-icon-btn ai" routerLink="/assistant" aria-label="Ask the AI assistant"><ion-icon name="sparkles"></ion-icon></a>
+          <a class="nx-icon-btn" routerLink="/notifications" [attr.aria-label]="'Notifications, ' + dash.unreadNotifications() + ' unread'">
+            <ion-icon name="notifications-outline"></ion-icon>
+            @if (dash.unreadNotifications() > 0) { <span class="dot"></span> }
+          </a>
+        </div>
       </header>
 
       <main class="nx-page">
@@ -110,6 +113,7 @@ import { DashboardService } from './dashboard.service';
   `,
   styles: `
     .greet { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
+    .ai { background: var(--nx-hero-gradient); color: #fff; box-shadow: 0 6px 14px rgba(91, 63, 228, 0.3); }
     .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .who h1 { font-family: var(--nx-font-display); font-size: 20px; font-weight: 600; margin: 0; }
     .who p { margin: 2px 0 0; color: var(--nx-muted); font-size: 13px; }

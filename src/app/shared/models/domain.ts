@@ -149,6 +149,9 @@ export interface Transaction extends Owned {
   source_message_id: Uuid | null;
   status: RecordStatus;
   dedupe_key: string;
+  /** Policy or loan this payment was for (debits only; set by the user). */
+  linked_policy_id?: Uuid | null;
+  linked_loan_id?: Uuid | null;
 }
 
 export type BillType =
@@ -196,7 +199,10 @@ export interface InsurancePolicy extends Owned {
   insurer: string;
   policy_type: PolicyType;
   plan_name: string;
+  /** Last 4 characters of the policy number (derived from `policy_number` on the server). */
   policy_no_last4: string | null;
+  /** Full policy number. Shown masked; only the last 4 are displayed. */
+  policy_number?: string | null;
   sum_insured: Paise;
   premium: Paise;
   premium_frequency: PremiumFrequency;
@@ -204,6 +210,8 @@ export interface InsurancePolicy extends Owned {
   expiry_date: IsoDate | null;
   renewal_date: IsoDate | null;
   maturity_date: IsoDate | null;
+  /** When premiums stop (savings plans often pay for fewer years than the policy runs). */
+  premium_end_date?: IsoDate | null;
   nominee_name: string | null;
   status: RecordStatus;
 }
@@ -214,6 +222,8 @@ export interface Loan extends Owned {
   lender: string;
   loan_type: LoanType;
   account_last4: string | null;
+  /** Full loan account number. Shown masked; only the last 4 are displayed. */
+  account_number?: string | null;
   principal: Paise;
   /** Annual rate in basis points: 8.5% = 850. */
   interest_rate_bps: number;

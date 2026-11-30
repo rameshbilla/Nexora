@@ -97,7 +97,7 @@ export class BankAccountsPage implements OnInit {
     const v = this.form.getRawValue();
     this.busy.set(true);
     try {
-      await this.svc.addBankAccount({
+      const { linked } = await this.svc.addBankAccount({
         bank_name: v.bank_name.trim(),
         account_type: v.account_type,
         last4: v.last4,
@@ -108,7 +108,7 @@ export class BankAccountsPage implements OnInit {
       });
       this.form.reset();
       this.adding.set(false);
-      await this.toast.show('Account added', 'success');
+      await this.toast.show(linked ? `Account added. ${linked} earlier transaction${linked === 1 ? '' : 's'} linked to it.` : 'Account added', 'success');
     } catch (err) {
       await this.toast.error(err);
     } finally {

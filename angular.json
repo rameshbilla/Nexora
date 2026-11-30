@@ -33,7 +33,10 @@
             "inlineStyleLanguage": "scss",
             "optimization": {
               "scripts": true,
-              "styles": { "minify": true, "inlineCritical": false },
+              "styles": {
+                "minify": true,
+                "inlineCritical": false
+              },
               "fonts": true
             },
             "assets": [
@@ -55,6 +58,14 @@
               "node_modules/@fontsource/inter/500.css",
               "node_modules/@fontsource/inter/600.css",
               "src/theme/global.scss"
+            ],
+            "allowedCommonJsDependencies": [
+              "html2canvas",
+              "canvg",
+              "core-js",
+              "raf",
+              "rgbcolor",
+              "dompurify"
             ]
           },
           "configurations": {

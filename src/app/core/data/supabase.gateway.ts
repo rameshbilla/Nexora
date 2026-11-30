@@ -4,12 +4,17 @@ import { Observable } from 'rxjs';
 import { NewRow, Row, TableName } from '../../shared/models/domain';
 import { LocalDbService } from '../db/local-db.service';
 import { SUPABASE } from '../supabase/supabase.client';
-import { DataError, DataGateway, ListOptions, StorageBucket } from './data-gateway';
+import { DataError, DataGateway, ListOptions, QueuedResult, RpcOptions, SelectOptions, StorageBucket, SyncIssue } from './data-gateway';
 
 function toDataError(err: PostgrestError | Error | unknown, fallback = 'Something went wrong. Please try again.'): DataError {
   if (err instanceof DataError) return err;
   const e = err as Partial<PostgrestError> & { status?: number; message?: string };
   if (typeof navigator !== 'undefined' && !navigator.onLine) return new DataError('You are offline. Changes will sync when you reconnect.', 'offline', err);
+  // Trip functions raise PT4xx codes with messages written for users.
+  if (e.code === 'PT403') return new DataError(e.message ?? 'You cannot do this.', 'unauthorized', err);
+  if (e.code === 'PT404') return new DataError(e.message ?? 'That item no longer exists.', 'not_found', err);
+  if (e.code === 'PT409') return new DataError(e.message ?? 'Someone else changed this. Reload and try again.', 'conflict', err);
+  if (e.code === 'PT422') return new DataError(e.message ?? 'Some details are not valid.', 'validation', err);
   if (e.code === '23505') return new DataError('This item already exists.', 'conflict', err);
   if (e.code === '42501') return new DataError('The server refused this change (permission denied, error 42501). Please contact support.', 'unauthorized', err);
   if (e.code === 'PGRST301' || e.status === 401) return new DataError('Your session expired. Please sign in again.', 'unauthorized', err);
@@ -118,14 +123,18 @@ export class SupabaseGateway extends DataGateway {
       if (error instanceof FunctionsHttpError) {
         const status = error.context.status as number;
         let message = 'The request failed. Please try again.';
+        let fromFunction = false;
         try {
           const parsed = (await error.context.json()) as { error?: { message?: string } };
+          fromFunction = !!parsed.error?.message;
           message = parsed.error?.message ?? message;
         } catch {
           /* non-JSON body */
         }
+        if (status === 404) throw new DataError('This feature is not set up on the server yet. Please try again later.', 'server', error);
         if (status === 429) throw new DataError(message, 'rate_limited', error);
-        if (status === 401) throw new DataError('Your session expired. Please sign in again.', 'unauthorized', error);
+        // Our functions send a specific message (e.g. the admin console's "Wrong username or password").
+        if (status === 401) throw new DataError(fromFunction ? message : 'Your session expired. Please sign in again.', 'unauthorized', error);
         if (status === 400) throw new DataError(message, 'validation', error);
         throw new DataError(message, 'server', error);
       }
@@ -157,13 +166,91 @@ export class SupabaseGateway extends DataGateway {
     });
   }
 
+  async select<T>(table: string, opts: SelectOptions = {}): Promise<T[]> {
+    try {
+      let q = this.sb.from(table).select(opts.columns ?? '*');
+      if (opts.excludeDeleted) q = q.is('deleted_at', null);
+      for (const [col, val] of Object.entries(opts.eq ?? {})) q = val === null ? q.is(col, null) : q.eq(col, val);
+      if (opts.orderBy) q = q.order(opts.orderBy, { ascending: opts.ascending ?? false });
+      if (opts.limit) q = q.limit(opts.limit);
+      const { data, error } = await q;
+      if (error) throw error;
+      const rows = (data ?? []) as unknown as T[];
+      if (opts.cacheKey) await this.local.cacheRows(opts.cacheKey, rows as unknown as Array<{ id: string }>).catch(() => undefined);
+      return rows;
+    } catch (err) {
+      if (isNetworkFailure(err) && opts.cacheKey) return this.local.cachedRows<T>(opts.cacheKey);
+      throw toDataError(err, 'Could not load this.');
+    }
+  }
+
+  async insertRow<T>(table: string, row: Record<string, unknown>): Promise<T> {
+    const { data, error } = await this.sb.from(table).insert(row as never).select('*').single();
+    if (error) throw toDataError(error, 'Could not save. Please try again.');
+    return data as T;
+  }
+
+  async updateRow<T>(table: string, id: string, patch: Record<string, unknown>): Promise<T> {
+    const { data, error } = await this.sb.from(table).update(patch as never).eq('id', id).select('*').single();
+    if (error) throw toDataError(error, 'Could not update. Please try again.');
+    return data as T;
+  }
+
+  async deleteRow(table: string, id: string): Promise<void> {
+    const { error } = await this.sb.from(table).delete().eq('id', id);
+    if (error) throw toDataError(error, 'Could not delete. Please try again.');
+  }
+
+  async rpc<T>(fn: string, args: Record<string, unknown> = {}, opts: RpcOptions = {}): Promise<T | QueuedResult> {
+    try {
+      const { data, error } = await this.sb.rpc(fn, args);
+      if (error) throw error;
+      return data as T;
+    } catch (err) {
+      if (isNetworkFailure(err) && opts.offline === 'queue') {
+        await this.local.enqueue('rpc', fn, null, args);
+        return { queued: true };
+      }
+      throw toDataError(err, 'Could not save. Please try again.');
+    }
+  }
+
+  watch(tables: string[], filter?: string): Observable<void> {
+    return new Observable<void>((sub) => {
+      let channel = this.sb.channel(`rt:${tables.join(',')}:${crypto.randomUUID()}`);
+      for (const table of tables) channel = channel.on('postgres_changes', { event: '*', schema: 'public', table, ...(filter ? { filter } : {}) }, () => sub.next());
+      channel.subscribe();
+      return () => {
+        void this.sb.removeChannel(channel);
+      };
+    });
+  }
+
+  private readonly issues: SyncIssue[] = [];
+
+  syncIssues(): SyncIssue[] {
+    return [...this.issues];
+  }
+
   /** Replays queued offline writes in order. Called by SyncService. */
   async flushOutbox(): Promise<number> {
     let flushed = 0;
     for (const entry of await this.local.pendingOutbox()) {
       const payload = JSON.parse(entry.payload) as Record<string, unknown>;
       try {
-        if (entry.op === 'insert') {
+        if (entry.op === 'rpc') {
+          // Trip functions are idempotent: a replay of an already-applied call returns the stored result.
+          const { error } = await this.sb.rpc(entry.table_name, payload);
+          if (error) {
+            if (/^PT4\d\d$/.test(error.code ?? '')) {
+              // Refused for a business reason (conflict, removed, archived): keep it visible, do not retry.
+              this.issues.push({ fn: entry.table_name, message: error.message, at: new Date().toISOString() });
+              await this.local.ackOutbox(entry.seq);
+              continue;
+            }
+            throw error;
+          }
+        } else if (entry.op === 'insert') {
           const { error } = await this.sb.from(entry.table_name).upsert(payload as never, { onConflict: 'id', ignoreDuplicates: true });
           if (error) throw error;
         } else if (entry.op === 'update') {

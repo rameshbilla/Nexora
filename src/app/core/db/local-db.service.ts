@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS otp_local (
 
 export interface OutboxEntry {
   seq: number;
-  op: 'insert' | 'update' | 'delete';
+  op: 'insert' | 'update' | 'delete' | 'rpc';
   table_name: string;
   row_id: string | null;
   payload: string;

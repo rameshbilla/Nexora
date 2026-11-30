@@ -56,6 +56,11 @@ skip_nonce_check = false
 enabled = true
 policy = "per_worker"
 
+[functions.admin]
+# The admin console is not a Supabase user; the function checks its own credentials and
+# HMAC-signed session token (see supabase/functions/admin/index.ts).
+verify_jwt = false
+
 [functions.oauth-callback]
 # Called by Google/Microsoft redirects, which carry no Supabase JWT. The function
 # validates the signed, single-use `state` instead.

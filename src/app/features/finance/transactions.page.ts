@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } 
 import { RouterLink } from '@angular/router';
 import { IonContent, IonFab, IonFabButton, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { monthLabel, shortDate } from '../../shared/domain/dates';
-import { Transaction } from '../../shared/models/domain';
+import { Transaction, TxnChannel } from '../../shared/models/domain';
 import { BarChartComponent } from '../../shared/ui/bar-chart.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
-import { FinanceService } from './finance.service';
+import { FinanceService, TxnTypeFilter } from './finance.service';
 
 @Component({
   selector: 'nx-transactions',
@@ -19,7 +19,10 @@ import { FinanceService } from './finance.service';
         <h1 class="nx-title">Transactions</h1>
         <div class="actions">
           <button class="nx-icon-btn" type="button" (click)="searching.set(!searching())" aria-label="Search transactions"><ion-icon name="search-outline"></ion-icon></button>
-          <a class="nx-icon-btn" routerLink="/finance/accounts" aria-label="Bank accounts"><ion-icon name="calendar-outline"></ion-icon></a>
+          <button class="nx-icon-btn" type="button" (click)="filtering.set(!filtering())" [attr.aria-expanded]="filtering()" aria-label="Filter transactions">
+            <ion-icon name="filter-outline"></ion-icon>
+            @if (svc.filtersActive()) { <span class="dot"></span> }
+          </button>
         </div>
       </header>
 
@@ -41,18 +44,72 @@ import { FinanceService } from './finance.service';
           <a routerLink="/finance/bills"><span class="nx-tile red"><ion-icon name="receipt-outline"></ion-icon></span>Bills</a>
           <a routerLink="/finance/policies"><span class="nx-tile violet"><ion-icon name="shield-checkmark-outline"></ion-icon></span>Policies</a>
           <a routerLink="/finance/budgets"><span class="nx-tile green"><ion-icon name="pie-chart-outline"></ion-icon></span>Budgets</a>
+          <a routerLink="/trips"><span class="nx-tile teal"><ion-icon name="airplane-outline"></ion-icon></span>Trips</a>
+          <a routerLink="/finance/cards"><span class="nx-tile amber"><ion-icon name="card-outline"></ion-icon></span>Cards</a>
           <a routerLink="/finance/accounts"><span class="nx-tile blue"><ion-icon name="business-outline"></ion-icon></span>Banks</a>
         </nav>
 
+        @if (svc.revalidation(); as r) {
+          <div class="nx-banner info recheck" role="status">
+            <ion-icon name="checkmark-done-circle-outline"></ion-icon>
+            <span>
+              @if (r.rejected.length) { Removed {{ r.rejected.length }} message{{ r.rejected.length === 1 ? '' : 's' }} that {{ r.rejected.length === 1 ? 'was' : 'were' }} not a real credit or debit (for example IPO or mandate requests, blocked amounts, collect requests) from your totals. }
+              @if (r.fixed) { Corrected {{ r.fixed }} alert{{ r.fixed === 1 ? '' : 's' }} recorded as the wrong type. }
+              <span class="acts">
+                @if (r.rejected.length) { <button type="button" (click)="svc.undoRevalidation()">Undo</button> }
+                <button type="button" (click)="svc.revalidation.set(null)">Dismiss</button>
+              </span>
+            </span>
+          </div>
+        }
+
+        <div class="nx-segment types" role="tablist" aria-label="Transaction type">
+          @for (o of typeOptions; track o.value) {
+            <button type="button" role="tab" [class.active]="svc.filters().type === o.value" [attr.aria-selected]="svc.filters().type === o.value" (click)="svc.setFilter('type', o.value)">{{ o.label }}</button>
+          }
+        </div>
+
+        @if (filtering()) {
+          <section class="nx-card filters" aria-label="More filters">
+            <div class="nx-field">
+              <label for="f-mode">Payment mode</label>
+              <select id="f-mode" (change)="svc.setFilter('channel', $any($event.target).value)">
+                @for (o of channelOptions; track o.value) { <option [value]="o.value" [selected]="svc.filters().channel === o.value">{{ o.label }}</option> }
+              </select>
+            </div>
+            <div class="nx-field">
+              <label for="f-cat">Category</label>
+              <select id="f-cat" (change)="svc.setFilter('categoryId', $any($event.target).value)">
+                <option value="all" [selected]="svc.filters().categoryId === 'all'">All categories</option>
+                <option value="none" [selected]="svc.filters().categoryId === 'none'">Uncategorized</option>
+                @for (c of svc.categories(); track c.id) { <option [value]="c.id" [selected]="svc.filters().categoryId === c.id">{{ c.name }}</option> }
+              </select>
+            </div>
+            <div class="nx-field">
+              <label for="f-acc">Account or card</label>
+              <select id="f-acc" (change)="svc.setFilter('accountId', $any($event.target).value)">
+                <option value="all" [selected]="svc.filters().accountId === 'all'">All accounts</option>
+                @for (a of svc.accounts(); track a.id) { <option [value]="a.id" [selected]="svc.filters().accountId === a.id">{{ a.bank_name }} ••{{ a.last4 }}</option> }
+                <option value="none" [selected]="svc.filters().accountId === 'none'">Cash / not linked</option>
+              </select>
+            </div>
+            @if (svc.filtersActive()) { <button class="nx-btn sm outline" type="button" (click)="svc.clearFilters()">Clear filters</button> }
+          </section>
+        }
+
         @if (searching()) {
-          <div class="nx-field"><input type="search" placeholder="Search payee, bank or note" [value]="term()" (input)="term.set($any($event.target).value)" aria-label="Search transactions" /></div>
+          <div class="nx-field"><input type="search" placeholder="Search payee, bank, reference or note" [value]="term()" (input)="term.set($any($event.target).value)" aria-label="Search transactions" /></div>
         }
 
         @if (svc.error(); as e) { <nx-error-state [message]="e"><button class="nx-btn sm" type="button" (click)="svc.load(true)">Retry</button></nx-error-state> }
 
         <div class="nx-section-head">
-          <h2>Recent Transactions</h2>
-          <button class="link" type="button" (click)="showAll.set(!showAll())">{{ showAll() ? 'Show less' : 'See All' }} <ion-icon name="arrow-forward"></ion-icon></button>
+          <h2>{{ narrowed() ? matched().length + ' matching' : 'Recent Transactions' }}</h2>
+          @if (narrowed()) {
+            <span class="nx-muted sum">In {{ matchedTotals().in | inr }} · Out {{ matchedTotals().out | inr }}</span>
+          } @else {
+            <button class="link" type="button" (click)="showAll.set(!showAll())">{{ showAll() ? 'Show less' : 'See All' }} <ion-icon name="arrow-forward"></ion-icon></button>
+          }
         </div>
 
         @if (svc.loading()) {
@@ -64,7 +121,7 @@ import { FinanceService } from './finance.service';
                 <span [class]="'nx-tile ' + tile(t).color"><ion-icon [name]="tile(t).icon"></ion-icon></span>
                 <span class="body">
                   <span class="title">{{ t.counterparty }}</span>
-                  <span class="sub">{{ svc.accountLabel(t.bank_account_id) }} • {{ date(t.txn_at) }}
+                  <span class="sub">{{ svc.accountLabel(t.bank_account_id) }} • {{ t.channel.toUpperCase() }} • {{ date(t.txn_at) }}
                     @if (t.status === 'suggested') { <span class="nx-pill warn">Check</span> }
                     @if (t.is_self_transfer) { <span class="nx-pill info">Transfer</span> }
                   </span>
@@ -74,9 +131,15 @@ import { FinanceService } from './finance.service';
                 </span>
               </a>
             } @empty {
-              <nx-empty-state icon="wallet-outline" title="No transactions this month" text="Connect email, share a bank SMS, or add one yourself.">
-                <a class="nx-btn sm" routerLink="/finance/transactions/new">Add transaction</a>
-              </nx-empty-state>
+              @if (narrowed()) {
+                <nx-empty-state icon="filter-outline" title="Nothing matches" text="Try another type, filter or month.">
+                  <button class="nx-btn sm" type="button" (click)="svc.clearFilters(); term.set('')">Clear filters</button>
+                </nx-empty-state>
+              } @else {
+                <nx-empty-state icon="wallet-outline" title="No transactions this month" text="Connect email, share a bank SMS, or add one yourself.">
+                  <a class="nx-btn sm" routerLink="/finance/transactions/new">Add transaction</a>
+                </nx-empty-state>
+              }
             }
           </div>
         }
@@ -98,8 +161,16 @@ import { FinanceService } from './finance.service';
     .v { font-size: 22px; display: inline-flex; align-items: center; gap: 4px; }
     .k { font-size: 13px; opacity: .9; display: inline-flex; align-items: center; gap: 4px; }
     .up { color: #3cf0a0; } .down { color: #ff7d93; font-size: 18px; }
-    .hub { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-    .hub a { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--nx-ink); text-decoration: none; }
+    .hub { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+    @media (max-width: 380px) { .hub { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; } }
+    .hub a { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; color: var(--nx-ink); text-decoration: none; }
+    .types button { flex: 0 0 auto; padding: 7px 14px; font-size: 13px; }
+    .recheck span { font-size: 13px; }
+    .recheck .acts { display: flex; gap: 14px; margin-top: 6px; }
+    .recheck .acts button { background: none; border: 0; padding: 0; color: var(--nx-primary); font: 600 13px var(--nx-font-body); cursor: pointer; }
+    .filters { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+    .filters .nx-btn { align-self: flex-start; }
+    .sum { font-size: 12.5px; }
     .nx-section-head .link { display: inline-flex; align-items: center; gap: 4px; }
     .sub .nx-pill { margin-left: 4px; padding: 1px 7px; font-size: 10.5px; }
     .trail { display: inline-flex; align-items: center; gap: 2px; }
@@ -110,19 +181,44 @@ export class TransactionsPage implements OnInit {
   readonly svc = inject(FinanceService);
   readonly showAll = signal(false);
   readonly searching = signal(false);
+  readonly filtering = signal(false);
   readonly term = signal('');
+  readonly typeOptions: { value: TxnTypeFilter; label: string }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'income', label: 'Income' },
+    { value: 'expense', label: 'Expenses' },
+    { value: 'transfer', label: 'Transfers' },
+    { value: 'review', label: 'To review' },
+  ];
+  readonly channelOptions: { value: TxnChannel | 'all'; label: string }[] = [
+    { value: 'all', label: 'All modes' },
+    { value: 'upi', label: 'UPI' },
+    { value: 'card', label: 'Card' },
+    { value: 'netbanking', label: 'Net banking' },
+    { value: 'neft', label: 'NEFT' },
+    { value: 'imps', label: 'IMPS' },
+    { value: 'rtgs', label: 'RTGS' },
+    { value: 'atm', label: 'ATM' },
+    { value: 'cheque', label: 'Cheque' },
+    { value: 'cash', label: 'Cash' },
+    { value: 'other', label: 'Other' },
+  ];
   readonly label = computed(() => monthLabel(this.svc.month()));
   readonly isThisMonth = computed(() => {
     const m = this.svc.month();
     const n = new Date();
     return m.getFullYear() === n.getFullYear() && m.getMonth() === n.getMonth();
   });
-  readonly shown = computed(() => {
+  readonly narrowed = computed(() => this.svc.filtersActive() || this.term().trim().length > 0);
+  readonly matched = computed(() => {
     const t = this.term().trim().toLowerCase();
-    let list = this.svc.monthTransactions();
-    if (t) list = list.filter((x) => `${x.counterparty} ${x.description} ${this.svc.accountLabel(x.bank_account_id)}`.toLowerCase().includes(t));
-    return this.showAll() || t ? list : list.slice(0, 6);
+    const list = this.svc.filteredMonthTransactions();
+    return t ? list.filter((x) => `${x.counterparty} ${x.description} ${x.reference ?? ''} ${this.svc.accountLabel(x.bank_account_id)}`.toLowerCase().includes(t)) : list;
   });
+  readonly matchedTotals = computed(() =>
+    this.matched().reduce((s, x) => (x.direction === 'credit' ? { ...s, in: s.in + x.amount } : { ...s, out: s.out + x.amount }), { in: 0, out: 0 }),
+  );
+  readonly shown = computed(() => (this.showAll() || this.narrowed() ? this.matched() : this.matched().slice(0, 6)));
 
   ngOnInit(): void {
     void this.svc.load();

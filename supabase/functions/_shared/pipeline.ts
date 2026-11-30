@@ -3,6 +3,7 @@ import { aiAllowed, callStructured } from './ai/claude.ts';
 import { BILL_PROMPT, BillSchema, CLASSIFY_PROMPT, ClassifySchema, toPaise, TRANSACTION_PROMPT, TransactionSchema } from './ai/tasks.ts';
 import { HttpError } from './http.ts';
 import { extractOtp, isOtpMessage, redactForAi } from './redact.ts';
+import { nonTransactionReason } from './txn-filter.ts';
 
 /**
  * Message processing shared by email-sync and the per-message functions.
@@ -26,6 +27,8 @@ const FINANCIAL = new Set(['banking', 'transactions', 'income', 'expenses', 'ref
 export function ruleCategory(text: string): string {
   const t = text.toLowerCase();
   if (/(lottery|you have won|claim your (prize|reward)|congratulations.*winner)/.test(t)) return 'spam';
+  // Requests / mandates / blocked amounts / dues are notices, never transactions or income.
+  if (nonTransactionReason(text) && /\b(rs\.?|inr|₹)/.test(t)) return /\b(bill|amount due|due date|statement)\b/.test(t) ? 'bills' : 'banking';
   if (/\b(debited|credited|a\/c|account)\b.*\b(rs\.?|inr|₹)/.test(t)) return 'banking';
   if (/\b(upi|paid to|payment successful|received from)\b/.test(t)) return 'transactions';
   if (/\b(bill|amount due|due date)\b/.test(t)) return 'bills';
@@ -88,7 +91,9 @@ export async function processMessage(db: SupabaseClient, msg: IncomingMessage, f
 
   // 3. Extract structured records.
   try {
-    if (FINANCIAL.has(category)) {
+    // Mandate/IPO requests, blocked amounts, collect requests, future or failed payments are
+    // never transactions: decided by rules before (and regardless of) the AI.
+    if (FINANCIAL.has(category) && !nonTransactionReason(text)) {
       const id = await extractTransaction(db, msg, redacted);
       if (id) created.push(`transaction:${id}`);
     } else if (category === 'bills') {
@@ -104,6 +109,7 @@ export async function processMessage(db: SupabaseClient, msg: IncomingMessage, f
 export async function extractTransaction(db: SupabaseClient, msg: IncomingMessage, redacted: string): Promise<string | null> {
   const { value: v, config } = await callStructured({ task: 'extract-transaction', userId: msg.user_id, system: TRANSACTION_PROMPT, input: redacted, schema: TransactionSchema, entity: { type: 'message', id: msg.id } });
   if (!v.is_transaction || !v.direction || !v.amount_rupees) return null;
+  if (nonTransactionReason(redacted)) return null;
   const amount = toPaise(v.amount_rupees)!;
   if (amount <= 0) return null;
 

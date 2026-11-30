@@ -3,7 +3,8 @@ import { DataGateway } from '../../core/data/data-gateway';
 import { DataStore } from '../../core/state/data-store';
 import { daysBetween, fromIsoDate } from '../../shared/domain/dates';
 import { nextEmiDate, paidPercent, remainingInstallments } from '../../shared/domain/loan-math';
-import { InsurancePolicy, Loan, NewRow, Paise, Subscription } from '../../shared/models/domain';
+import { findPaymentCandidates, loanTarget, policyTarget, premiumSchedule } from '../../shared/domain/policy-schedule';
+import { InsurancePolicy, Loan, NewRow, Paise, Subscription, Transaction } from '../../shared/models/domain';
 
 export interface PolicyDraft {
   insurer: string;
@@ -52,7 +53,49 @@ export class PoliciesService {
   readonly subscriptionYearly = computed(() => this.subscriptionMonthly() * 12);
 
   load(force = false) {
-    return Promise.all([this.store.policies.load(force), this.store.loans.load(force), this.store.subscriptions.load(force)]);
+    return Promise.all([
+      this.store.policies.load(force),
+      this.store.loans.load(force),
+      this.store.subscriptions.load(force),
+      this.store.transactions.load(force),
+      this.store.messages.load(force),
+    ]);
+  }
+
+  private readonly messageMap = computed(() => new Map(this.store.messages.items().map((m) => [m.id, m])));
+  private readonly liveDebits = computed(() => this.store.transactions.items().filter((t) => t.direction === 'debit' && t.status !== 'rejected' && !t.deleted_at));
+
+  /** Expense transactions linked to this policy (newest first). Policies never have income. */
+  policyPayments(policyId: string): Transaction[] {
+    return this.liveDebits()
+      .filter((t) => t.linked_policy_id === policyId)
+      .sort((a, b) => b.txn_at.localeCompare(a.txn_at));
+  }
+
+  loanPayments(loanId: string): Transaction[] {
+    return this.liveDebits()
+      .filter((t) => t.linked_loan_id === loanId)
+      .sort((a, b) => b.txn_at.localeCompare(a.txn_at));
+  }
+
+  policySuggestions(p: InsurancePolicy) {
+    return findPaymentCandidates(policyTarget(p), this.store.transactions.items(), this.messageMap());
+  }
+
+  loanSuggestions(l: Loan) {
+    return findPaymentCandidates(loanTarget(l), this.store.transactions.items(), this.messageMap());
+  }
+
+  schedule(p: InsurancePolicy) {
+    return premiumSchedule(p, this.policyPayments(p.id));
+  }
+
+  linkPayment(transactionId: string, to: { policyId?: string; loanId?: string }) {
+    return this.store.transactions.patch(transactionId, { linked_policy_id: to.policyId ?? null, linked_loan_id: to.loanId ?? null });
+  }
+
+  unlinkPayment(transactionId: string) {
+    return this.store.transactions.patch(transactionId, { linked_policy_id: null, linked_loan_id: null });
   }
 
   isActive(p: InsurancePolicy, today = new Date()): boolean {
