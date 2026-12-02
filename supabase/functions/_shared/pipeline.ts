@@ -113,11 +113,23 @@ export async function extractTransaction(db: SupabaseClient, msg: IncomingMessag
   const amount = toPaise(v.amount_rupees)!;
   if (amount <= 0) return null;
 
-  // Match the account by last 4 digits (RLS limits the search to this user's accounts).
+  // Match by last 4 digits: a card's own number, or the bank account a debit card is linked to.
   let bankAccountId: string | null = null;
-  if (v.account_last4) {
-    const { data } = await db.from('bank_accounts').select('id').eq('user_id', msg.user_id).eq('last4', v.account_last4).is('deleted_at', null).limit(1);
-    bankAccountId = data?.[0]?.id ?? null;
+  if (v.account_last4 && /^[0-9A-Za-z]{4}$/.test(v.account_last4)) {
+    const { data } = await db
+      .from('bank_accounts')
+      .select('id, account_type, last4, account_last4')
+      .eq('user_id', msg.user_id)
+      .or(`last4.eq.${v.account_last4},account_last4.eq.${v.account_last4}`)
+      .is('deleted_at', null)
+      .limit(5);
+    const rows = (data ?? []) as Array<{ id: string; account_type: string; last4: string; account_last4: string | null }>;
+    const isCard = /card/i.test(redacted);
+    const hit =
+      (isCard ? rows.find((r) => r.last4 === v.account_last4 && /card/.test(r.account_type)) : undefined) ??
+      rows.find((r) => r.account_type === 'debit_card' && r.account_last4 === v.account_last4) ??
+      rows.find((r) => r.last4 === v.account_last4);
+    bankAccountId = hit?.id ?? null;
   }
   const txnAt = v.txn_date ? `${v.txn_date}T12:00:00+05:30` : msg.received_at;
   const dedupe = `acct:${v.account_last4 ?? 'na'}|${v.direction}|${amount}|${txnAt.slice(0, 10)}`;

@@ -5,6 +5,7 @@ import { ToastService } from '../../core/ui/toast.service';
 import { parseBankAlert } from '../../shared/domain/bank-alert-parser';
 import { longDate } from '../../shared/domain/dates';
 import { Message, Transaction } from '../../shared/models/domain';
+import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
@@ -22,7 +23,7 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
 
 @Component({
   selector: 'nx-transaction-detail',
-  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, TxnIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -31,7 +32,8 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
         @if (txn(); as t) {
           <section class="nx-card head">
             <span class="nx-amount big" [class.nx-in]="t.direction === 'credit'" [class.nx-out]="t.direction === 'debit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ t.amount | inr }}</span>
-            <b>{{ t.counterparty }}</b>
+            @if (svc.describe(t).bank; as b) { <span class="bankline"><nx-txn-icon [bank]="b" [direction]="t.direction" /> <span class="nx-muted">{{ b.name }}</span></span> }
+            <b>{{ svc.describe(t).label }}</b>
             <span class="nx-muted">{{ when(t.txn_at) }}</span>
             <span class="nx-pill" [class.ok]="t.direction === 'credit'" [class.bad]="t.direction === 'debit'">{{ t.is_self_transfer ? 'Self transfer' : t.direction === 'credit' ? 'Money received' : 'Money sent' }}</span>
             @if (t.status === 'suggested') { <span class="nx-pill warn">Found automatically: please check</span> }
@@ -143,6 +145,7 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
   styles: `
     .head { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
     .big { font-size: 30px; }
+    .bankline { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; }
     .flow { display: flex; flex-direction: column; gap: 4px; }
     .party { display: flex; gap: 12px; align-items: center; }
     .party .body, .msg-head .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; font-size: 14.5px; overflow-wrap: anywhere; }
@@ -255,8 +258,20 @@ export class TransactionDetailPage implements OnInit {
     await this.run(() => this.svc.reject(this.id()), 'Removed from your totals');
     await this.nav.navigateBack('/tabs/finance');
   }
-  setCategory(v: string) {
-    return this.run(() => this.svc.setCategory(this.id(), v || null), 'Category updated');
+  async setCategory(v: string) {
+    this.busy.set(true);
+    try {
+      const r = await this.svc.setCategory(this.id(), v || null);
+      const name = this.svc.categoryName(v || null);
+      await this.toast.show(
+        v && r.payee ? `Category updated. Future ${r.payee} payments will be ${name}${r.others ? `; ${r.others} earlier one${r.others === 1 ? '' : 's'} updated too` : ''}.` : 'Category updated',
+        'success',
+      );
+    } catch (e) {
+      await this.toast.error(e);
+    } finally {
+      this.busy.set(false);
+    }
   }
   setPaidFor(v: string) {
     const [kind, id] = v.split(':');

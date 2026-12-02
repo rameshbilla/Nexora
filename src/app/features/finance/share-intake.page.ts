@@ -74,7 +74,7 @@ export class ShareIntakePage implements OnInit {
     if (!p) return;
     this.busy.set(true);
     try {
-      const t = await this.svc.saveParsed(p);
+      const t = await this.svc.saveParsed(p, { source: 'shared', messageId: null, text: this.text() });
       await this.toast.show(t.status === 'confirmed' ? 'Transaction added' : 'Added to Review', 'success');
       await this.nav.navigateRoot('/tabs/finance');
     } catch (e) {

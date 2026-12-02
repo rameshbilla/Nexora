@@ -6,6 +6,7 @@ import { nextEmiDate } from '../../shared/domain/loan-math';
 import { Paise, TileColor } from '../../shared/models/domain';
 import { BillsService } from '../bills/bills.service';
 import { FinanceService } from '../finance/finance.service';
+import { MoneyCareService } from '../finance/money-care.service';
 
 export interface Alert {
   id: string;
@@ -23,6 +24,7 @@ export class DashboardService {
   private readonly store = inject(DataStore);
   private readonly finance = inject(FinanceService);
   private readonly bills = inject(BillsService);
+  private readonly moneyCare = inject(MoneyCareService);
 
   readonly loading = computed(() => this.store.transactions.loading() || this.store.bills.loading());
   readonly error = computed(() => this.store.transactions.error() ?? this.store.bills.error());
@@ -68,6 +70,14 @@ export class DashboardService {
       const d = due(s.next_renewal);
       if (!s.active || s.status !== 'confirmed' || d < 0 || d > 14) continue;
       out.push({ id: `sub-${s.id}`, title: s.service, subtitle: `Renews in ${d} days`, amount: s.amount, icon: 'repeat-outline', color: 'violet', daysToDue: d, link: '/finance/policies' });
+    }
+    for (const m of this.moneyCare.upcomingAutopay()) {
+      const d = due(m.nextDebitOn!);
+      out.push({ id: `ap-${m.key}`, title: `${m.merchant} AutoPay`, subtitle: d <= 0 ? 'Debits today' : `Debits in ${d} day${d === 1 ? '' : 's'}`, amount: m.nextDebitAmount, icon: 'repeat-outline', color: 'teal', daysToDue: d, link: '/finance/money-care?tab=autopay' });
+    }
+    for (const r of this.moneyCare.overdueRefunds()) {
+      const d = due(r.expectedBy);
+      out.push({ id: `rf-${r.key}`, title: `${r.merchant} refund late`, subtitle: `Was due ${-d} day${d === -1 ? '' : 's'} ago`, amount: r.amount, icon: 'return-down-back-outline', color: 'red', daysToDue: d, link: '/finance/money-care?tab=refunds' });
     }
     return out.sort((a, b) => a.daysToDue - b.daysToDue);
   });

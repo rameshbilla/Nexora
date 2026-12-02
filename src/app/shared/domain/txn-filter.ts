@@ -79,21 +79,37 @@ const CONFIRMATION =
 /** Money moved into the user's own wallet: a transfer, not income. */
 const WALLET_TOPUP = /\b(?:added|loaded|topped\s+up|top-?up(?:\s+of)?)\b.{0,40}?\b(?:to|in|into)\s+(?:your\s+)?(?:\w+\s+){0,2}(?:wallet|balance)\b|\bwallet\s+(?:top-?up|recharge|load)\b/i;
 
+/** The user's own card / account named with its last digits ("card ending 1234", "A/c XX4521"). */
+const OWN_ACCOUNT = /\b(?:a\/c|acct|account|card)\s*(?:no\.?\s*)?(?:ending\s*(?:with\s*)?)?[x*•.\s]*\d{4}\b/i;
+/**
+ * Card / account activity worded without "debited": "INR 649 charged on Axis Bank Card XX1234",
+ * "Transaction of Rs 649 on your SBI Card ending 1234 at NETFLIX has been successfully processed",
+ * "Standing Instruction for Rs 649 executed on card XX1234", "Rs 649 used for NETFLIX on card".
+ */
+const CARD_ACTIVITY =
+  /\bcharged\b|\bused\s+(?:for|at|on)\b|\b(?:has\s+been|was|is)\s+(?:successfully\s+)?(?:processed|executed|completed)\b|\bsuccessfully\s+(?:processed|executed|completed|debited|paid)\b|\bexecuted\b/i;
+
+/** True when the text reports money moving on the user's own card / account in words other than "debited". */
+export function cardOrAccountActivity(text: string): boolean {
+  return OWN_ACCOUNT.test(text) && CARD_ACTIVITY.test(text) && /(?:rs\.?|inr|₹)\s*[\d,]/i.test(text);
+}
+
 /** Returns why the text is not a completed transaction, or null if it may be one. */
 export function nonTransactionReason(text: string): string | null {
   if (!text || !text.trim()) return 'empty';
   for (const [re, why] of ALWAYS_NOT) if (re.test(text)) return why;
   const bankDebit = BANK_DEBIT.test(text);
+  const ownActivity = cardOrAccountActivity(text);
   if (CARD_PAYMENT_CREDIT.test(text) && !CARD_REFUND.test(text) && !bankDebit) return 'credit card bill payment (transfer, not income)';
-  if (CONFIRMATION.test(text) && !bankDebit) return 'payment confirmation (the bank alert already counts it)';
+  if (CONFIRMATION.test(text) && !bankDebit && !ownActivity) return 'payment confirmation (the bank alert already counts it)';
   if (WALLET_TOPUP.test(text) && !bankDebit) return 'wallet top-up (transfer, not income)';
   if (FAILED.test(text) && !REFUND.test(text)) return 'failed or declined';
-  if (MANDATE.test(text) && !DEBITED.test(text)) return 'mandate / IPO / autopay notice';
-  if (!EXECUTED.test(text)) for (const [re, why] of UNLESS_EXECUTED) if (re.test(text)) return why;
+  if (MANDATE.test(text) && !DEBITED.test(text) && !ownActivity) return 'mandate / IPO / autopay notice';
+  if (!EXECUTED.test(text) && !ownActivity) for (const [re, why] of UNLESS_EXECUTED) if (re.test(text)) return why;
   return null;
 }
 
 /** True when the wording shows money actually moved (used to rank confidence). */
 export function hasExecutedWording(text: string): boolean {
-  return EXECUTED.test(text);
+  return EXECUTED.test(text) || cardOrAccountActivity(text);
 }

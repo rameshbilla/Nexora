@@ -67,6 +67,7 @@ export class ProfilePage {
     { icon: 'wallet-outline', label: 'My Accounts', link: '/settings/accounts' },
     { icon: 'notifications-outline', label: 'Notifications', link: '/settings/notifications' },
     { icon: 'shield-checkmark-outline', label: 'Privacy & Security', link: '/settings/privacy' },
+    { icon: 'key-outline', label: 'Passwords', link: '/settings/passwords' },
     { icon: 'download-outline', label: 'Data & Export', link: '/settings/data' },
     { icon: 'folder-open-outline', label: 'Documents', link: '/documents' },
     { icon: 'settings-outline', label: 'App Settings', link: '/settings/app' },

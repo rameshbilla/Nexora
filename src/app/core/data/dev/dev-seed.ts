@@ -255,6 +255,8 @@ export function buildDevSeed(today: Date = new Date()): Seed {
     expenses,
     budgets,
     savings_goals,
+    automation_rules: [],
+    net_worth_items: [],
     reminders: [],
     notifications,
     documents,

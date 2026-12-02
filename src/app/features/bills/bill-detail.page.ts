@@ -25,6 +25,7 @@ import { BillsService } from './bills.service';
           <section class="nx-hero head">
             <span class="lbl">{{ meta().label }} · {{ v.bill.provider }}</span>
             <span class="nx-amount big">{{ v.bill.expected_amount | inr }}</span>
+            @if (v.bill.min_due) { <span>Minimum due {{ v.bill.min_due | inr }}</span> }
             <span>{{ v.status === 'paid' ? 'Paid' : due(v.bill.due_date) }} · {{ v.bill.due_date | longDate }}</span>
             <span class="status">{{ statusLabel(v.status) }}</span>
           </section>

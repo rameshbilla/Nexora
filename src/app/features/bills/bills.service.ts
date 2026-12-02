@@ -2,7 +2,8 @@ import { computed, inject, Injectable } from '@angular/core';
 import { DataStore } from '../../core/state/data-store';
 import { BillView, computeBillStatus, isOpen, nextDueDate } from '../../shared/domain/bill-status';
 import { canAutoMatch, findPaymentCandidates, MatchCandidate } from '../../shared/domain/payment-matching';
-import { Bill, NewRow, Paise } from '../../shared/models/domain';
+import { detectBank } from '../../shared/domain/txn-label';
+import { BankAccount, Bill, NewRow, Paise } from '../../shared/models/domain';
 
 export type BillFilter = 'upcoming' | 'paid' | 'all';
 
@@ -35,6 +36,28 @@ export class BillsService {
     if (filter === 'upcoming') return this.upcoming();
     if (filter === 'paid') return this.paid();
     return this.views();
+  }
+
+  /**
+   * Credit card statement bills for a card, newest due date first: bills carrying the card's
+   * last 4 digits, plus (when it is the user's only card of that bank) statements that did not
+   * mention the card digits but name the same bank.
+   */
+  cardBills(card: Pick<BankAccount, 'id' | 'last4' | 'bank_name'>): BillView[] {
+    const cards = this.store.bankAccounts.items().filter((a) => a.account_type === 'credit_card' && !a.deleted_at);
+    const bankKey = detectBank(card.bank_name)?.key ?? null;
+    const sole = !!bankKey && cards.filter((c) => detectBank(c.bank_name)?.key === bankKey).length === 1;
+    return this.views()
+      .filter((v) => v.bill.bill_type === 'credit_card' && !v.bill.deleted_at)
+      .filter((v) => v.bill.consumer_ref_last4 === card.last4 || (sole && !v.bill.consumer_ref_last4 && detectBank(v.bill.provider)?.key === bankKey))
+      .sort((a, b) => b.bill.due_date.localeCompare(a.bill.due_date));
+  }
+
+  /** The bill to show for a card: the oldest unpaid statement, else the latest one. */
+  cardBill(card: Pick<BankAccount, 'id' | 'last4' | 'bank_name'>): BillView | null {
+    const all = this.cardBills(card);
+    const open = all.filter((v) => isOpen(v.status)).sort((a, b) => a.bill.due_date.localeCompare(b.bill.due_date));
+    return open[0] ?? all[0] ?? null;
   }
 
   view(id: string): BillView | undefined {

@@ -88,7 +88,7 @@ export class BankAccountsPage implements OnInit {
   }
 
   typeLabel(a: BankAccount) {
-    return { savings: 'Savings', current: 'Current', credit_card: 'Credit card', wallet: 'Wallet', cash: 'Cash' }[a.account_type];
+    return { savings: 'Savings', current: 'Current', credit_card: 'Credit card', debit_card: 'Debit card', wallet: 'Wallet', cash: 'Cash' }[a.account_type];
   }
 
   async save(): Promise<void> {

@@ -1,4 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { DataGateway } from '../../core/data/data-gateway';
 import { DataStore } from '../../core/state/data-store';
 import { MESSAGE_CATEGORIES, MESSAGE_CATEGORY_ORDER } from '../../shared/domain/catalog';
 import { isOtpExpired } from '../../shared/domain/otp';
@@ -19,6 +20,7 @@ export interface CategorySummary {
 @Injectable({ providedIn: 'root' })
 export class MessagesService {
   private readonly store = inject(DataStore);
+  private readonly gateway = inject(DataGateway);
 
   readonly channel = signal<ChannelFilter>('all');
   /** Per-mailbox inbox filter; null shows every connected account. */
@@ -91,6 +93,78 @@ export class MessagesService {
 
   archive(m: Message) {
     return this.store.messages.patch(m.id, { is_archived: true });
+  }
+
+  // ------------------------------------------------------------ delete / recycle bin
+
+  /** Messages in the recycle bin (deleted, kept 30 days, then removed by the server). */
+  readonly deleted = signal<Message[]>([]);
+  readonly binLoading = signal(false);
+
+  /** Moves a message to the recycle bin. */
+  async delete(m: Message): Promise<void> {
+    await this.store.messages.remove(m.id);
+    this.deleted.update((list) => [{ ...m, deleted_at: new Date().toISOString() }, ...list.filter((x) => x.id !== m.id)]);
+  }
+
+  async loadBin(): Promise<void> {
+    this.binLoading.set(true);
+    try {
+      // A limit keeps this read out of the offline cache of live messages.
+      const rows = await this.gateway.list('messages', { includeDeleted: true, orderBy: 'received_at', limit: 5000 });
+      this.deleted.set(rows.filter((m) => !!m.deleted_at).sort((a, b) => (b.deleted_at ?? '').localeCompare(a.deleted_at ?? '')));
+    } finally {
+      this.binLoading.set(false);
+    }
+  }
+
+  async restore(m: Message): Promise<void> {
+    await this.gateway.updateRow('messages', m.id, { deleted_at: null });
+    this.deleted.update((list) => list.filter((x) => x.id !== m.id));
+    await this.store.messages.load(true);
+  }
+
+  /** Deletes for good (the message cannot be restored). */
+  async deleteForever(m: Message): Promise<void> {
+    await this.gateway.deleteRow('messages', m.id);
+    this.deleted.update((list) => list.filter((x) => x.id !== m.id));
+  }
+
+  async emptyBin(): Promise<number> {
+    const all = this.deleted();
+    let n = 0;
+    for (const m of all) {
+      try {
+        await this.gateway.deleteRow('messages', m.id);
+        n++;
+      } catch {
+        /* keep the rest; try again later */
+      }
+    }
+    await this.loadBin();
+    return n;
+  }
+
+  // ------------------------------------------------------------ swipe to next / previous
+
+  /** The list the user opened a message from, so the detail screen can swipe through it. */
+  readonly navIds = signal<string[]>([]);
+  /** Where the list came from, for the detail screen header ("Banking · 3 of 25"). */
+  readonly navLabel = signal('');
+
+  setNav(ids: string[], label: string): void {
+    this.navIds.set(ids);
+    this.navLabel.set(label);
+  }
+
+  /** Text search within a list of messages (sender, subject, text). */
+  filter(list: readonly Message[], term: string): Message[] {
+    const words = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [...list];
+    return list.filter((m) => {
+      const hay = `${m.sender} ${m.subject} ${m.snippet}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
   }
 
   channelLabel(c: MessageChannel): string {

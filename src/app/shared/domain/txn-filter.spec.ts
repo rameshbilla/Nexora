@@ -19,6 +19,11 @@ const GENUINE: Array<[string, 'credit' | 'debit', number]> = [
   // Paying the card bill FROM the bank account is a real debit.
   ['Rs 15,000.00 debited from A/c XX4521 and credited to HDFC Bank Credit Card XX7788 on 12-11-26. UPI Ref 631544441111', 'debit', 1500000],
   ['Payment of Rs 499 to Netflix is successful. Rs 499.00 debited from A/c XX4521 on 03-11-26. Ref 631500001111', 'debit', 49900],
+  // Card / autopay debits worded without "debited" (e.g. a Netflix renewal on a card).
+  ['INR 649.00 charged on Axis Bank Card XX7788 at NETFLIX on 01-12-26. Avl Lmt INR 1,20,000.', 'debit', 64900],
+  ['Transaction of Rs 649.00 on your SBI Credit Card ending 7788 at NETFLIX.COM has been successfully processed on 01/12/26.', 'debit', 64900],
+  ['Standing Instruction of Rs 649 for NETFLIX executed successfully on your HDFC Bank Card XX7788 on 01-12-26.', 'debit', 64900],
+  ['UPDATE: INR 649.00 debited from HDFC Bank XX4521 on 01-DEC-26. Info: ACH D- NETFLIX ENTERTAINMENT. Avl bal: INR 45,120.00', 'debit', 64900],
   // A refund to the card is money back.
   ['Refund of Rs 499.00 credited to your HDFC Bank Credit Card XX7788 for AMAZON on 10-11-26.', 'credit', 49900],
 ];

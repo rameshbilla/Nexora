@@ -16,6 +16,7 @@ import {
   InsurancePolicy,
   Loan,
   Message,
+  OtpCode,
   Paise,
   Subscription,
   Transaction,
@@ -24,6 +25,10 @@ import {
 } from '../models/domain';
 import { parseBankAlert } from './bank-alert-parser';
 import { nonTransactionReason } from './txn-filter';
+import { describeTransaction } from './txn-label';
+import { computeBalances, suggestSettlements } from './trip/balances';
+import { formatMoney } from './trip/money';
+import { Trip, TripExpense, TripMember, TripSettlement } from '../models/trips';
 import { computeBillStatus, isOpen } from './bill-status';
 import { daysBetween, fromIsoDate, relativeDue, shortDate } from './dates';
 import { nextEmiDate } from './loan-math';
@@ -40,6 +45,18 @@ export interface AssistantData {
   subscriptions: readonly Subscription[];
   insurance_policies: readonly InsurancePolicy[];
   expenses: readonly Expense[];
+  /** Optional extras the app passes when available. */
+  otp_codes?: readonly OtpCode[];
+  trips?: TripData;
+  /** Signed-in user id (to find "me" in trips). */
+  me?: string | null;
+}
+
+export interface TripData {
+  trips: readonly Trip[];
+  members: readonly TripMember[];
+  expenses: readonly TripExpense[];
+  settlements: readonly TripSettlement[];
 }
 
 export interface LocalAnswer {
@@ -281,6 +298,7 @@ interface Rec {
   account: string;
   group: string;
   review: boolean;
+  link?: string;
 }
 
 const live = <T extends { deleted_at?: string | null }>(rows: readonly T[]) => rows.filter((r) => !r.deleted_at);
@@ -339,8 +357,9 @@ function collect(query: Query, data: AssistantData): Rec[] {
       at,
       amount: t.amount,
       direction: t.direction,
-      title: t.counterparty || (t.direction === 'credit' ? 'Credit' : 'Debit'),
+      title: describeTransaction(t, msg ?? null, t.bank_account_id ? (accounts.get(t.bank_account_id) ?? null) : null).label,
       account: accountName(t.bank_account_id),
+      link: `/finance/transactions/${t.id}`,
       group: cat?.name ?? topicOf(text, billType, t.channel)?.label ?? (t.direction === 'credit' ? 'Other income' : 'Other'),
       review: t.status === 'suggested',
     });
@@ -395,7 +414,7 @@ function collect(query: Query, data: AssistantData): Rec[] {
       }
       if (!amount || amount <= 0) continue;
       if (query.direction && direction !== query.direction) continue;
-      out.push({ at, amount, direction, title: m.subject || m.sender, account: m.channel === 'email' ? `Email · ${m.sender}` : `SMS · ${m.sender}`, group: topicOf(text, null, null)?.label ?? 'Other', review: true });
+      out.push({ at, amount, direction, title: m.subject || m.sender, account: m.channel === 'email' ? `Email · ${m.sender}` : `SMS · ${m.sender}`, group: topicOf(text, null, null)?.label ?? 'Other', review: true, link: `/messages/${m.id}` });
     }
   }
 
@@ -511,7 +530,7 @@ function answerQuery(query: Query, data: AssistantData, today: Date): AssistantR
 }
 
 function itemOf(r: Rec): AssistantItem {
-  return { label: r.title, amount: r.amount, detail: `${shortDate(r.at.toISOString())} ${r.at.getFullYear()} · ${r.account}${r.review ? ' · to review' : ''}` };
+  return { label: r.title, amount: r.amount, detail: `${shortDate(r.at.toISOString())} ${r.at.getFullYear()} · ${r.account}${r.review ? ' · to review' : ''}`, link: r.link ?? null };
 }
 
 function followUps(query: Query): string[] {
@@ -586,10 +605,159 @@ function policies(data: AssistantData, today: Date): AssistantReply {
 
 // ---------------------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------------------
+// Cards, trips, messages / OTPs, recent transactions
+
+const sameMonth = (iso: string, d: Date) => {
+  const x = new Date(iso);
+  return x.getFullYear() === d.getFullYear() && x.getMonth() === d.getMonth();
+};
+
+function cardsAnswer(q: string, data: AssistantData, today: Date): AssistantReply {
+  if (/\b(cvv|pin|card number|full number|expiry)\b/.test(q)) {
+    return reply('For your safety I never show card numbers, CVV, PINs or expiry here. Open the card and tap the eye icon: it asks for your fingerprint or screen lock.', data.bank_accounts
+      .filter((a) => (a.account_type === 'credit_card' || a.account_type === 'debit_card') && !a.deleted_at)
+      .map((a) => ({ label: `${a.bank_name} ••${a.last4}`, amount: null, detail: a.account_type === 'debit_card' ? 'Debit card' : 'Credit card', link: `/finance/cards/${a.id}` })), null, null, ['My credit cards', 'Card spends this month']);
+  }
+  const wantDebit = /\bdebit\s+cards?\b/.test(q);
+  const wantCredit = /\bcredit\s+cards?\b/.test(q);
+  let cards = data.bank_accounts.filter((a) => !a.deleted_at && (a.account_type === 'credit_card' || a.account_type === 'debit_card'));
+  if (wantDebit !== wantCredit) cards = cards.filter((a) => a.account_type === (wantDebit ? 'debit_card' : 'credit_card'));
+  const named = cards.filter((a) => {
+    const tok = a.bank_name.toLowerCase().split(/\s+/)[0];
+    return (tok.length >= 3 && new RegExp(`\\b${escapeRe(tok)}\\b`).test(q)) || new RegExp(`\\b${a.last4}\\b`).test(q) || (!!a.nickname && q.includes(a.nickname.toLowerCase().split(' · ')[0]));
+  });
+  if (named.length) cards = named;
+  if (!cards.length) return reply(`You haven't added any ${wantDebit ? 'debit' : wantCredit ? 'credit' : ''} cards yet. Add one from Finance → Cards.`.replace('  ', ' '), [], null, null, ['How much did I spend this month?', 'Pending bills']);
+  const live = data.transactions.filter((t) => t.status !== 'rejected' && !t.deleted_at);
+  const items = cards.map((c) => {
+    const txns = live.filter((t) => t.bank_account_id === c.id);
+    const spend = txns.filter((t) => t.direction === 'debit' && sameMonth(t.txn_at, today)).reduce((s, t) => s + t.amount, 0);
+    const count = txns.filter((t) => sameMonth(t.txn_at, today)).length;
+    const since = new Date(c.created_at).getTime();
+    const due = Math.max(0, txns.filter((t) => new Date(t.txn_at).getTime() >= since).reduce((s, t) => s + (t.direction === 'debit' ? t.amount : -t.amount), c.opening_balance));
+    const name = `${c.bank_name}${c.nickname ? ' ' + c.nickname.split(' · ')[0] : ''} ••${c.last4}`;
+    const detail =
+      c.account_type === 'debit_card'
+        ? `Debit card · ${count} transaction${count === 1 ? '' : 's'} this month`
+        : `Credit card · due (est.) ${formatInr(due)}${c.credit_limit ? ` · available ${formatInr(Math.max(0, c.credit_limit - due))} of ${formatInr(c.credit_limit)}` : ''}`;
+    return { label: name, amount: spend, detail, link: `/finance/cards/${c.id}` };
+  });
+  const total = items.reduce((s, i) => s + (i.amount ?? 0), 0);
+  return reply(
+    cards.length === 1 ? `Here's your ${cards[0].account_type === 'debit_card' ? 'debit' : 'credit'} card. Amount shown is this month's spend; tap to open it.` : `You have ${plural(cards.length, 'card')}. Amounts are this month's spends; tap a card to open it.`,
+    items,
+    total,
+    'Spent on cards this month',
+    ['Credit card spends last month', 'Biggest expenses this month', 'Pending bills'],
+  );
+}
+
+function tripsAnswer(q: string, data: AssistantData): AssistantReply {
+  const td = data.trips;
+  if (!td || !td.trips.length) return reply('You have no trips yet. Create one from Finance → Trips to split group expenses.', [], null, null, ['My credit cards', 'Pending bills']);
+  const live = td.trips.filter((t) => !t.deleted_at);
+  const named = live.filter((t) => {
+    const words = t.name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !['trip', 'tour', 'the', 'and', 'with'].includes(w));
+    return words.some((w) => q.includes(w)) || (!!t.destination && q.includes(t.destination.toLowerCase().split(/[ ,]/)[0]));
+  });
+  const balancesFor = (trip: Trip) => {
+    const members = td.members.filter((m) => m.trip_id === trip.id);
+    const expenses = td.expenses.filter((e) => e.trip_id === trip.id);
+    const sheet = computeBalances(members.map((m) => m.id), expenses, td.settlements.filter((s) => s.trip_id === trip.id));
+    const me = members.find((m) => m.user_id === data.me);
+    const name = (id: string) => members.find((m) => m.id === id)?.display_name ?? 'Former member';
+    return { members, expenses, sheet, me, name, total: expenses.filter((e) => !e.deleted_at).reduce((s, e) => s + e.amount_base, 0) };
+  };
+  if (named.length === 1) {
+    const t = named[0];
+    const b = balancesFor(t);
+    const mine = b.me ? b.sheet.members.find((x) => x.memberId === b.me!.id) : undefined;
+    const sugg = suggestSettlements(b.sheet.members, b.members.map((m) => m.id));
+    const wantsSettle = /\b(owe|owes|settle|pay back|who pays|balance|pending)\b/.test(q);
+    const items = wantsSettle
+      ? sugg.map((s) => ({ label: `${b.name(s.from)} pays ${b.name(s.to)}`, amount: s.amount, detail: 'Suggested to settle up (not paid yet)', link: `/trips/${t.id}/settle` }))
+      : b.sheet.members.map((m) => ({ label: b.name(m.memberId), amount: Math.abs(m.net), detail: `${m.net > 0 ? 'gets back' : m.net < 0 ? 'owes' : 'settled'} · paid ${formatMoney(m.paid, t.base_currency)}, share ${formatMoney(m.share, t.base_currency)}`, link: `/trips/${t.id}/members/${m.memberId}` }));
+    const myLine = mine ? ` You paid ${formatMoney(mine.paid, t.base_currency)} and your share is ${formatMoney(mine.share, t.base_currency)}: ${mine.net > 0 ? `you get back ${formatMoney(mine.net, t.base_currency)}` : mine.net < 0 ? `you owe ${formatMoney(-mine.net, t.base_currency)}` : 'you are settled'}.` : '';
+    return reply(
+      `${t.name}: ${formatMoney(b.total, t.base_currency)} spent across ${plural(b.expenses.filter((e) => !e.deleted_at).length, 'expense')} by ${plural(b.members.filter((m) => m.status !== 'removed').length, 'person', 'people')}.${myLine}${wantsSettle ? (sugg.length ? ' To settle up:' : ' Everyone is settled.') : ''}`,
+      items.length ? items : [{ label: 'Open trip', amount: null, detail: 'See expenses and balances', link: `/trips/${t.id}` }],
+      wantsSettle ? null : b.total,
+      wantsSettle ? null : 'Total trip spend',
+      [`Who owes whom in ${t.name}?`, 'My trips', 'Pending bills'],
+    );
+  }
+  const items = live.map((t) => {
+    const b = balancesFor(t);
+    const mine = b.me ? b.sheet.members.find((x) => x.memberId === b.me!.id) : undefined;
+    const net = mine?.net ?? 0;
+    return { label: t.name, amount: b.total, detail: `${t.destination ? t.destination + ' · ' : ''}${net > 0 ? `you get back ${formatMoney(net, t.base_currency)}` : net < 0 ? `you owe ${formatMoney(-net, t.base_currency)}` : 'you are settled'}`, link: `/trips/${t.id}` };
+  });
+  return reply(`You have ${plural(live.length, 'trip')}. Amounts are total trip spends; tap a trip to open it.`, items, null, null, live.slice(0, 2).map((t) => `Who owes whom in ${t.name}?`).concat('My credit cards'));
+}
+
+function otpAnswer(data: AssistantData, today: Date): AssistantReply {
+  const codes = (data.otp_codes ?? []).filter((o) => !o.deleted_at && new Date(o.expires_at) > today).sort((a, b) => b.received_at.localeCompare(a.received_at)).slice(0, 5);
+  if (!codes.length) return reply('No OTPs received in the last 48 hours.', [], null, null, ['Messages today', 'Recent transactions']);
+  return reply('Your latest OTPs (kept for 48 hours, never sent to AI):', codes.map((o) => ({ label: `${o.sender}: ${o.code}`, amount: null, detail: `received ${shortDate(o.received_at)} ${new Date(o.received_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`, link: '/messages/otp' })), null, null, ['Messages today', 'Recent transactions']);
+}
+
+function messagesAnswer(q: string, data: AssistantData, today: Date): AssistantReply {
+  const period = parsePeriod(q, today);
+  const kw = q.match(/\b(?:from|by|sender)\s+([a-z0-9][a-z0-9 &.-]{1,30}?)(?=\s+(?:in|this|last|today|yesterday|on|about|for)\b|[?.!,]|$)/)?.[1]?.trim()
+    ?? q.match(/\b(?:about|for|on|regarding|with|containing|mentioning)\s+([a-z0-9][a-z0-9 &.-]{1,30}?)(?=\s+(?:in|this|last|today|yesterday|from)\b|[?.!,]|$)/)?.[1]?.trim()
+    ?? null;
+  const topic = kw && !/^(sms|messages?|alerts?|emails?|today|yesterday|me|my)$/.test(kw) ? kw : null;
+  const channel = /\bemails?\b/.test(q) ? 'email' : /\bsms\b/.test(q) ? 'sms' : null;
+  const list = data.messages
+    .filter((m) => !m.deleted_at && !m.is_archived && m.category !== 'otp')
+    .filter((m) => !channel || m.channel === channel)
+    .filter((m) => !period || (new Date(m.received_at) >= period.from && new Date(m.received_at) <= period.to))
+    .filter((m) => !topic || `${m.sender} ${m.subject} ${m.snippet}`.toLowerCase().includes(topic))
+    .sort((a, b) => b.received_at.localeCompare(a.received_at));
+  const what = `${channel === 'email' ? 'emails' : channel === 'sms' ? 'SMS' : 'messages'}${topic ? ` about "${topic}"` : ''} ${period?.label ?? ''}`.trim();
+  if (!list.length) return reply(`I couldn't find any ${what}.`, [], null, null, ['Latest OTP', 'Messages today', 'Recent transactions']);
+  return reply(
+    `Found ${plural(list.length, 'message')}${list.length > 10 ? ' (showing the latest 10)' : ''}: ${what}. Tap one to read it.`,
+    list.slice(0, 10).map((m) => {
+      const p = parseBankAlert(m.snippet);
+      return { label: m.subject || m.snippet.slice(0, 60), amount: p ? p.amount : null, detail: `${m.sender} · ${m.channel.toUpperCase()} · ${shortDate(m.received_at)} ${new Date(m.received_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`, link: `/messages/${m.id}` };
+    }),
+    null,
+    null,
+    ['Latest OTP', 'Recent transactions', 'Category-wise spending this month'],
+  );
+}
+
+function recentTransactions(data: AssistantData): AssistantReply {
+  const accounts = new Map(data.bank_accounts.map((a) => [a.id, a]));
+  const messages = new Map(data.messages.map((m) => [m.id, m]));
+  const list = data.transactions.filter((t) => t.status !== 'rejected' && !t.deleted_at).sort((a, b) => b.txn_at.localeCompare(a.txn_at)).slice(0, 10);
+  if (!list.length) return reply('No transactions yet.', [], null, null, DEFAULT_SUGGESTIONS.slice(0, 3));
+  return reply(
+    'Your latest transactions:',
+    list.map((t) => {
+      const acc = t.bank_account_id ? accounts.get(t.bank_account_id) : undefined;
+      const d = describeTransaction(t, t.source_message_id ? (messages.get(t.source_message_id) ?? null) : null, acc ?? null);
+      return { label: d.label, amount: t.direction === 'credit' ? t.amount : t.amount, detail: `${t.direction === 'credit' ? 'in' : 'out'} · ${shortDate(t.txn_at)} · ${acc ? `${acc.bank_name} ••${acc.last4}` : 'Cash / other'}${t.status === 'suggested' ? ' · to review' : ''}`, link: `/finance/transactions/${t.id}` };
+    }),
+    null,
+    null,
+    ['Category-wise spending this month', 'My credit cards', 'Latest OTP'],
+  );
+}
+
 export function answerQuestion(question: string, data: AssistantData, today: Date = new Date()): LocalAnswer {
   const q = question.toLowerCase().trim();
   const asksPaid = /\b(how much|paid|spent|spend|did i|have i|total (?:paid|spent)|received|credited|debited|history)\b/.test(q);
   const period = parsePeriod(q, today);
+
+  // Records the app holds besides money totals: OTPs, messages, trips, cards, latest transactions.
+  if (/\botps?\b|one[- ]time password|verification code/.test(q)) return { reply: otpAnswer(data, today), understood: true };
+  if (/\b(sms|messages?|emails?|inbox|alerts?)\b/.test(q) && !asksPaid) return { reply: messagesAnswer(q, data, today), understood: true };
+  if (/\btrips?\b|\bsettle ?up\b|\bwho owes\b/.test(q) || (data.trips?.trips ?? []).some((t) => q.includes(t.name.toLowerCase()))) return { reply: tripsAnswer(q, data), understood: true };
+  if (/\b(cards?|card limit|available limit|cvv)\b/.test(q) && !(asksPaid && period)) return { reply: cardsAnswer(q, data, today), understood: true };
+  if (/\b(recent|latest|last)\s+(transactions?|payments?|debits?|credits?)\b|\bshow (?:my )?transactions\b/.test(q) && !period) return { reply: recentTransactions(data), understood: true };
 
   if (/\b(pending|upcoming|unpaid|overdue|due)\b/.test(q) && !/\bemi|loan/.test(q) && !(asksPaid && period)) return { reply: pendingBills(data, today), understood: true };
   if (/\b(emi|emis|loan|loans)\b/.test(q) && !asksPaid && !period) return { reply: nextEmis(data, today), understood: true };

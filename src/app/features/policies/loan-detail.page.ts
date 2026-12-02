@@ -9,11 +9,13 @@ import { maskNumber } from '../../shared/domain/policy-schedule';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, LongDatePipe } from '../../shared/ui/pipes';
+import { FinanceService } from '../finance/finance.service';
+import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
 import { PoliciesService } from './policies.service';
 
 @Component({
   selector: 'nx-loan-detail',
-  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, LongDatePipe],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, LongDatePipe, TxnIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -52,8 +54,8 @@ import { PoliciesService } from './policies.service';
           <div class="nx-list">
             @for (t of payments(); track t.id) {
               <div class="nx-row">
-                <span class="nx-tile red"><ion-icon name="arrow-up"></ion-icon></span>
-                <a class="body" [routerLink]="['/finance/transactions', t.id]"><span class="title">{{ t.counterparty }}</span><span class="sub">{{ date(t.txn_at) }}</span></a>
+                <nx-txn-icon [bank]="fin.describe(t).bank" icon="arrow-up" color="red" direction="debit" />
+                <a class="body" [routerLink]="['/finance/transactions', t.id]"><span class="title">{{ fin.describe(t).label }}</span><span class="sub">{{ date(t.txn_at) }}</span></a>
                 <span class="trail"><b class="nx-amount nx-out">−{{ t.amount | inr }}</b><button class="unlink" type="button" (click)="unlink(t.id)">Remove</button></span>
               </div>
             } @empty {
@@ -67,7 +69,7 @@ import { PoliciesService } from './policies.service';
                 @if (suggestions().length > 1) { <button class="nx-btn sm" type="button" (click)="linkAll()" [disabled]="busy()">Add all {{ suggestions().length }}</button> }</div>
               @for (c of suggestions(); track c.transaction.id) {
                 <div class="cand">
-                  <span class="body"><b>{{ c.transaction.counterparty }}</b><small class="nx-muted">{{ date(c.transaction.txn_at) }} · {{ c.reasons.join(', ') }}</small></span>
+                  <span class="body"><b>{{ fin.describe(c.transaction).label }}</b><small class="nx-muted">{{ date(c.transaction.txn_at) }} · {{ c.reasons.join(', ') }}</small></span>
                   <b class="nx-amount">{{ c.transaction.amount | inr }}</b>
                   <button class="nx-btn sm outline" type="button" (click)="link(c.transaction.id)" [disabled]="busy()">Add</button>
                 </div>
@@ -112,6 +114,7 @@ import { PoliciesService } from './policies.service';
 })
 export class LoanDetailPage implements OnInit {
   readonly svc = inject(PoliciesService);
+  readonly fin = inject(FinanceService);
   private readonly toast = inject(ToastService);
   private readonly nav = inject(NavController);
   readonly id = input.required<string>();

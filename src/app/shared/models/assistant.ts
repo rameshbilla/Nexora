@@ -4,6 +4,10 @@ export interface AssistantItem {
   label: string;
   amount: Paise | null;
   detail: string;
+  /** App route to open the record (card, trip, message, transaction…). */
+  link?: string | null;
+  /** Password-vault entry id: the chat shows a fingerprint-protected "Show password" button. Local only. */
+  secretId?: string;
 }
 
 /**

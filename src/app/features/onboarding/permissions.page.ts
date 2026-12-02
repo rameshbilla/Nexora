@@ -12,6 +12,7 @@ import { ToastService } from '../../core/ui/toast.service';
 import { LogoComponent } from '../../shared/ui/logo.component';
 import { CalendarService } from '../calendar/calendar.service';
 import { SmsImportResult, SmsImportService, SmsPermission } from '../messages/sms-import.service';
+import { SmsWatchService } from '../messages/sms-watch.service';
 import { AccountService } from '../settings/account.service';
 
 type Status = 'idle' | 'on' | 'off' | 'unavailable';
@@ -115,6 +116,7 @@ type Status = 'idle' | 'on' | 'off' | 'unavailable';
 })
 export class PermissionsPage implements OnInit {
   private readonly smsSvc = inject(SmsImportService);
+  private readonly smsWatch = inject(SmsWatchService);
   private readonly accounts = inject(AccountService);
   private readonly consent = inject(ConsentService);
   private readonly calendar = inject(CalendarService);
@@ -142,6 +144,7 @@ export class PermissionsPage implements OnInit {
     if (res === 'granted') {
       await this.consent.grant(['sms_access']).catch(() => undefined);
       await this.runImport();
+      void this.smsWatch.start();
     }
   }
 

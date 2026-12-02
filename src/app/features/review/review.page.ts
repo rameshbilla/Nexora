@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { DataStore } from '../../core/state/data-store';
 import { ToastService } from '../../core/ui/toast.service';
+import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
@@ -15,7 +16,7 @@ import { PoliciesService } from '../policies/policies.service';
  */
 @Component({
   selector: 'nx-review',
-  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe, TxnIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -26,8 +27,8 @@ import { PoliciesService } from '../policies/policies.service';
         @for (t of finance.suggested(); track t.id) {
           <article class="nx-card item">
             <div class="top">
-              <span class="nx-tile orange"><ion-icon name="swap-horizontal-outline"></ion-icon></span>
-              <a class="body" [routerLink]="['/finance/transactions', t.id]"><b>{{ t.counterparty }}</b><span class="nx-muted">{{ finance.accountLabel(t.bank_account_id) }} · {{ t.txn_at | shortDate }}</span></a>
+              <nx-txn-icon [bank]="finance.describe(t).bank" icon="swap-horizontal-outline" color="orange" [direction]="t.direction" />
+              <a class="body" [routerLink]="['/finance/transactions', t.id]"><b>{{ finance.describe(t).label }}</b><span class="nx-muted">{{ finance.accountLabel(t.bank_account_id) }} · {{ t.txn_at | shortDate }}</span></a>
               <span class="nx-amount" [class.nx-in]="t.direction === 'credit'" [class.nx-out]="t.direction === 'debit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ t.amount | inr }}</span>
             </div>
             <div class="nx-grid-2">

@@ -2,7 +2,11 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { SecureStore } from '../../core/native/secure-storage';
 import { DataStore } from '../../core/state/data-store';
 import { nonTransactionReason } from '../../shared/domain/txn-filter';
-import { parseBankAlert, ParsedBankAlert } from '../../shared/domain/bank-alert-parser';
+import { describeTransaction, TxnDescription } from '../../shared/domain/txn-label';
+import { parseBankAlert, ParsedBankAlert, resolveTxnAt } from '../../shared/domain/bank-alert-parser';
+import { matchAccount } from '../../shared/domain/account-match';
+import { parseCardStatement } from '../../shared/domain/card-statement';
+import { isCategoryRule, learnedCategory, payeeKey, sameUncategorisedPayee } from '../../shared/domain/category-rules';
 import { transactionDedupeKey } from '../../shared/domain/dedupe';
 import { startOfMonth } from '../../shared/domain/dates';
 import { bankWise, bucketBars, categoryWise, dailyBars, estimatedBalance, balanceTrend, monthSummary } from '../../shared/domain/summary';
@@ -32,10 +36,12 @@ export interface CardSummary {
   available: Paise | null;
   usedPct: number | null;
   count: number;
+  /** Debit cards / accounts: latest "Avl Bal" quoted by the bank in an SMS, with that SMS's time. */
+  balance: { balance: Paise; at: string } | null;
 }
 
 /** Bump when the SMS / email transaction rules change so imported alerts are re-checked once. */
-export const TXN_RULES_VERSION = '3';
+export const TXN_RULES_VERSION = '7';
 
 export interface ManualTxnInput {
   direction: TxnDirection;
@@ -62,12 +68,17 @@ export class FinanceService {
   readonly error = this.store.transactions.error;
 
   /** Result of the last re-check of imported alerts (shown once on the Transactions screen). */
-  readonly revalidation = signal<{ rejected: string[]; fixed: number } | null>(null);
+  readonly revalidation = signal<{ rejected: string[]; fixed: number; added: number; redated?: number } | null>(null);
 
   readonly confirmed = computed(() => this.transactions().filter((t) => t.status === 'confirmed'));
   readonly suggested = computed(() => this.transactions().filter((t) => t.status === 'suggested'));
 
   readonly summary = computed(() => monthSummary(this.month(), this.transactions(), this.store.expenses.items()));
+
+  /** Income / expenses for any month (the Finance screen's `summary` follows the selected month). */
+  summaryFor(month: Date) {
+    return monthSummary(month, this.transactions(), this.store.expenses.items());
+  }
   readonly bars = computed(() => bucketBars(dailyBars(this.month(), this.transactions()), 15));
   readonly byBank = computed(() => bankWise(this.month(), this.transactions(), this.accounts()));
   readonly byCategory = computed(() => categoryWise(this.month(), this.transactions(), this.store.expenses.items(), this.categories()));
@@ -84,6 +95,10 @@ export class FinanceService {
 
   readonly creditCards = computed(() => this.accounts().filter((a) => a.account_type === 'credit_card' && !a.deleted_at));
   readonly cardSummaries = computed(() => this.creditCards().map((c) => this.cardSummary(c)));
+  readonly debitCards = computed(() => this.accounts().filter((a) => a.account_type === 'debit_card' && !a.deleted_at));
+  readonly debitCardSummaries = computed(() => this.debitCards().map((c) => this.cardSummary(c)));
+  /** Credit and debit cards (card detail / edit screens work for both). */
+  readonly allCards = computed(() => [...this.creditCards(), ...this.debitCards()]);
 
   readonly monthTransactions = computed(() => {
     const m = this.month();
@@ -96,13 +111,36 @@ export class FinanceService {
   /** Month transactions narrowed by the type / mode / category / account filters. */
   readonly filteredMonthTransactions = computed(() => applyFilters(this.monthTransactions(), this.filters()));
 
+  /** Label + bank badge for every transaction ("Debited to Swiggy"), from the payee, account and original message. */
+  readonly descriptions = computed(() => {
+    const messages = new Map(this.store.messages.items().map((m) => [m.id, m]));
+    const accounts = new Map(this.accounts().map((a) => [a.id, a]));
+    return new Map(
+      this.transactions().map((t) => [
+        t.id,
+        describeTransaction(t, t.source_message_id ? (messages.get(t.source_message_id) ?? null) : null, t.bank_account_id ? (accounts.get(t.bank_account_id) ?? null) : null),
+      ]),
+    );
+  });
+
+  describe(t: Transaction): TxnDescription {
+    return this.descriptions().get(t.id) ?? describeTransaction(t, null, null);
+  }
+
   load(force = false) {
+    void this.store.messages.load(force);
     return Promise.all([
       this.store.transactions.load(force),
       this.store.bankAccounts.load(force),
       this.store.categories.load(force),
       this.store.expenses.load(force),
+      this.store.rules.load(force).catch(() => undefined),
     ]);
+  }
+
+  /** Category the user taught for this payee ("Swiggy → Food & Dining"), if any. */
+  learnedCategory(counterparty: string | null | undefined): string | null {
+    return learnedCategory(this.store.rules.items(), counterparty);
   }
 
   shiftMonth(delta: number): void {
@@ -170,6 +208,7 @@ export class FinanceService {
       available: limit ? Math.max(0, limit - outstanding) : null,
       usedPct: limit ? Math.min(100, Math.round((outstanding / limit) * 100)) : null,
       count: txns.length,
+      balance: card.account_type === 'credit_card' ? null : this.reportedBalance(card.id),
     };
   }
 
@@ -189,7 +228,7 @@ export class FinanceService {
       counterparty: input.counterparty.trim(),
       description: input.description.trim() || input.counterparty.trim(),
       reference: input.reference?.trim() || null,
-      category_id: input.categoryId,
+      category_id: input.categoryId ?? this.learnedCategory(input.counterparty),
       is_self_transfer: input.isSelfTransfer,
       source: 'manual',
       source_message_id: null,
@@ -214,9 +253,14 @@ export class FinanceService {
    * Saves a parsed alert. High-confidence parses are confirmed; others go to the Review
    * queue as suggestions. The dedupe key stops the same alert being stored twice.
    */
-  async saveParsed(p: ParsedBankAlert, origin: { source: 'shared' | 'sms'; messageId: string | null } = { source: 'shared', messageId: null }): Promise<Transaction> {
-    const account = this.accounts().find((a) => p.accountLast4 && a.last4 === p.accountLast4) ?? null;
-    const txnAt = p.txnDate ? new Date(`${p.txnDate}T12:00:00`).toISOString() : new Date().toISOString();
+  async saveParsed(
+    p: ParsedBankAlert,
+    origin: { source: 'shared' | 'sms' | 'manual'; messageId: string | null; receivedAt?: string | null; text?: string | null; sender?: string | null } = { source: 'shared', messageId: null },
+  ): Promise<Transaction> {
+    // Card last 4, a debit card's linked account number, or bank + holder name for UPI alerts.
+    const account = matchAccount({ accountLast4: p.accountLast4, bank: p.bank, text: origin.text ?? '', sender: origin.sender }, this.accounts());
+    // When the SMS / email arrived, not when it was imported.
+    const txnAt = resolveTxnAt(p.txnDate, origin.receivedAt ?? null);
     return this.store.transactions.add({
       bank_account_id: account?.id ?? null,
       direction: p.direction,
@@ -226,7 +270,8 @@ export class FinanceService {
       counterparty: p.counterparty ?? (p.direction === 'credit' ? 'Credit' : 'Debit'),
       description: p.bank ? `${p.bank} alert` : 'Shared bank alert',
       reference: p.reference,
-      category_id: null,
+      // Learned from the user's earlier choice for this payee.
+      category_id: this.learnedCategory(p.counterparty),
       is_self_transfer: false,
       source: origin.source,
       source_message_id: origin.messageId,
@@ -242,37 +287,80 @@ export class FinanceService {
    * are moved out of the totals (status `rejected`, not deleted, so it can be undone).
    * SMS alerts parsed in the wrong direction are corrected. Runs once per rules version.
    */
-  async revalidateImported(force = false): Promise<{ rejected: string[]; fixed: number }> {
+  async revalidateImported(force = false): Promise<{ rejected: string[]; fixed: number; added: number }> {
     const key = 'txn.rules.version';
-    if (!force && (await SecureStore.get({ key }).catch(() => ({ value: null }))).value === TXN_RULES_VERSION) return { rejected: [], fixed: 0 };
+    if (!force && (await SecureStore.get({ key }).catch(() => ({ value: null }))).value === TXN_RULES_VERSION) return { rejected: [], fixed: 0, added: 0 };
     await Promise.all([this.store.transactions.load(), this.store.messages.load()]);
     const messages = new Map(this.store.messages.items().map((m) => [m.id, m]));
     const rejected: string[] = [];
     let fixed = 0;
+    let redated = 0;
     for (const t of this.transactions()) {
       if (t.status === 'rejected' || t.deleted_at || !t.source_message_id || t.source === 'manual') continue;
       const m = messages.get(t.source_message_id);
       if (!m) continue;
       const text = `${m.subject}\n${m.snippet}`;
-      const reason = nonTransactionReason(text) ?? nonTransactionReason(m.snippet);
+      // A credit card statement ("Total due… Due date…") is a bill, never a spend or income.
+      const reason = nonTransactionReason(text) ?? nonTransactionReason(m.snippet) ?? (parseCardStatement(m.snippet, new Date(m.received_at), m.sender) ? 'credit card statement' : null);
       // SMS / shared alerts were parsed on the device: they must still parse with today's rules.
-      const parsed = t.source === 'sms' || t.source === 'shared' ? parseBankAlert(m.snippet) : undefined;
+      const parsed = t.source === 'sms' || t.source === 'shared' ? parseBankAlert(m.snippet, new Date(m.received_at)) : undefined;
       try {
         if (reason || parsed === null) {
           await this.store.transactions.patch(t.id, { status: 'rejected' });
           rejected.push(t.id);
-        } else if (parsed && parsed.direction !== t.direction) {
-          await this.store.transactions.patch(t.id, { direction: parsed.direction });
-          fixed++;
+        } else {
+          if (parsed && parsed.direction !== t.direction) {
+            await this.store.transactions.patch(t.id, { direction: parsed.direction });
+            fixed++;
+          }
+          // Dates: an alert happened when its SMS arrived (or the plausible date written in it),
+          // never when the app imported it. Email dates come from the server; fix only impossible ones.
+          const current = new Date(t.txn_at).getTime();
+          const received = new Date(m.received_at).getTime();
+          const expected = parsed
+            ? new Date(resolveTxnAt(parsed.txnDate, m.received_at)).getTime()
+            : current > received + 36 * 3600_000
+              ? received
+              : current;
+          if (Math.abs(expected - current) > 36 * 3600_000) {
+            await this.store.transactions.patch(t.id, { txn_at: new Date(expected).toISOString() });
+            redated++;
+          }
         }
       } catch {
         /* offline or not allowed: try again next start */
-        return { rejected, fixed };
+        return { rejected, fixed, added: 0 };
       }
     }
+    const added = await this.recoverFromMessages().catch(() => 0);
+    await this.linkUnassigned().catch(() => 0);
     await SecureStore.set({ key, value: TXN_RULES_VERSION }).catch(() => undefined);
-    if (rejected.length || fixed) this.revalidation.set({ rejected, fixed });
-    return { rejected, fixed };
+    if (rejected.length || fixed || added || redated) this.revalidation.set({ rejected, fixed, added, redated });
+    return { rejected, fixed, added };
+  }
+
+  /**
+   * SMS / shared alerts saved earlier but never turned into a transaction (older rules missed
+   * their wording, e.g. "charged" or "successfully processed" on a card) are parsed again with
+   * today's rules and added. Duplicates are prevented by the dedupe key.
+   */
+  async recoverFromMessages(): Promise<number> {
+    const linked = new Set(this.transactions().map((t) => t.source_message_id).filter(Boolean));
+    let added = 0;
+    for (const m of this.store.messages.items()) {
+      if (m.deleted_at || linked.has(m.id) || (m.channel !== 'sms' && m.channel !== 'shared') || m.category === 'otp' || m.category_source === 'user') continue;
+      if (parseCardStatement(m.snippet, new Date(m.received_at), m.sender)) continue;
+      const p = parseBankAlert(m.snippet, new Date(m.received_at));
+      if (!p) continue;
+      try {
+        await this.saveParsed(p, { source: m.channel === 'sms' ? 'sms' : 'shared', messageId: m.id, receivedAt: m.received_at, text: m.snippet, sender: m.sender });
+        if (m.category === 'uncategorized') await this.store.messages.patch(m.id, { category: 'banking', category_source: 'rule' }).catch(() => undefined);
+        added++;
+      } catch {
+        /* duplicate of an alert already saved (dedupe key) or offline */
+      }
+    }
+    return added;
   }
 
   /** Puts transactions removed by the re-check back into the Review queue. */
@@ -291,8 +379,30 @@ export class FinanceService {
     return this.store.transactions.patch(id, { status: 'rejected' });
   }
 
-  setCategory(id: string, categoryId: string | null) {
-    return this.store.transactions.patch(id, { category_id: categoryId });
+  /**
+   * Sets the category and learns it for the payee: future alerts from the same payee get it
+   * automatically, and earlier uncategorised ones are updated now. Returns how many others
+   * were updated.
+   */
+  async setCategory(id: string, categoryId: string | null): Promise<{ others: number; payee: string | null }> {
+    await this.store.transactions.patch(id, { category_id: categoryId });
+    const t = this.transactions().find((x) => x.id === id);
+    const key = payeeKey(t?.counterparty);
+    if (!t || !key || !categoryId) return { others: 0, payee: null };
+    try {
+      await this.store.rules.load();
+      const existing = this.store.rules.items().find((r) => !r.deleted_at && isCategoryRule(r) && r.match.payee === key);
+      if (existing) await this.store.rules.patch(existing.id, { action: { category_id: categoryId }, enabled: true });
+      else await this.store.rules.add({ match: { kind: 'category', payee: key }, action: { category_id: categoryId }, enabled: true, priority: 100 });
+    } catch {
+      /* learning is best effort: the category itself is saved */
+    }
+    let others = 0;
+    for (const o of sameUncategorisedPayee(this.transactions(), t)) {
+      await this.store.transactions.patch(o.id, { category_id: categoryId }).catch(() => undefined);
+      others++;
+    }
+    return { others, payee: t.counterparty };
   }
 
   setAccount(id: string, bankAccountId: string | null) {
@@ -314,29 +424,54 @@ export class FinanceService {
    */
   async addBankAccount(row: NewRow<'bank_accounts'>): Promise<{ account: BankAccount; linked: number }> {
     const account = await this.store.bankAccounts.add(row);
-    const linked = await this.linkUnassigned(account).catch(() => 0);
+    const linked = await this.linkUnassigned().catch(() => 0);
     return { account, linked };
   }
 
-  updateBankAccount(id: string, patch: Partial<NewRow<'bank_accounts'>>) {
-    return this.store.bankAccounts.patch(id, patch);
+  /** Saves the change, then links alerts that now match (e.g. the account number was added). */
+  async updateBankAccount(id: string, patch: Partial<NewRow<'bank_accounts'>>): Promise<{ linked: number }> {
+    await this.store.bankAccounts.patch(id, patch);
+    return { linked: await this.linkUnassigned().catch(() => 0) };
+  }
+
+  /**
+   * Latest balance quoted in this account's alerts ("Avl Bal Rs 12,345"), so a debit card /
+   * bank account shows what the bank last reported. Null when no alert quoted one.
+   */
+  reportedBalance(accountId: string): { balance: Paise; at: string } | null {
+    const messages = new Map(this.store.messages.items().map((m) => [m.id, m]));
+    const list = this.cardTransactions(accountId).sort((a, b) => b.txn_at.localeCompare(a.txn_at));
+    for (const t of list) {
+      const m = t.source_message_id ? messages.get(t.source_message_id) : undefined;
+      if (!m) continue;
+      const b = parseBankAlert(m.snippet, new Date(m.received_at))?.balance;
+      if (b !== null && b !== undefined) return { balance: b, at: m.received_at };
+    }
+    return null;
   }
 
   removeBankAccount(id: string) {
     return this.store.bankAccounts.remove(id);
   }
 
-  private async linkUnassigned(account: BankAccount): Promise<number> {
+  /**
+   * Links alerts saved without an account (or before the card / account number was added)
+   * to the account they match now: card last 4, a debit card's linked account number, or
+   * bank + holder name for UPI alerts. Returns how many transactions were linked.
+   */
+  private async linkUnassigned(): Promise<number> {
     await this.store.messages.load();
     const messages = new Map(this.store.messages.items().map((m) => [m.id, m]));
-    const digits = new RegExp(String.raw`(?:x+|\*+|•+|\.|ending(?:\s+with)?|no\.?|a/c|ac|card)\s*` + account.last4 + String.raw`\b`, 'i');
+    const live = new Set(this.accounts().filter((a) => !a.deleted_at).map((a) => a.id));
     let linked = 0;
     for (const t of this.transactions()) {
-      if (t.bank_account_id || t.deleted_at) continue;
+      if (t.deleted_at || t.status === 'rejected' || (t.bank_account_id && live.has(t.bank_account_id))) continue;
       const m = t.source_message_id ? messages.get(t.source_message_id) : undefined;
       if (!m) continue;
-      const parsed = parseBankAlert(m.snippet);
-      if (parsed?.accountLast4 === account.last4 || digits.test(m.snippet)) {
+      const parsed = parseBankAlert(m.snippet, new Date(m.received_at));
+      const last4 = parsed?.accountLast4 ?? /(?:a\/c|acct|account|card)\s*(?:no\.?\s*)?(?:ending\s*(?:with\s*)?)?[x*•.\s]*(\d{4})\b/i.exec(m.snippet)?.[1] ?? null;
+      const account = matchAccount({ accountLast4: last4, bank: parsed?.bank ?? null, text: `${m.subject}\n${m.snippet}`, sender: m.sender }, this.accounts());
+      if (account && account.id !== t.bank_account_id) {
         await this.store.transactions.patch(t.id, { bank_account_id: account.id });
         linked++;
       }
@@ -345,7 +480,7 @@ export class FinanceService {
   }
 }
 
-export const ACCOUNT_TYPE_LABEL: Record<BankAccount['account_type'], string> = { savings: 'Savings', current: 'Current', credit_card: 'Credit card', wallet: 'Wallet', cash: 'Cash' };
+export const ACCOUNT_TYPE_LABEL: Record<BankAccount['account_type'], string> = { savings: 'Savings', current: 'Current', credit_card: 'Credit card', debit_card: 'Debit card', wallet: 'Wallet', cash: 'Cash' };
 
 export function applyFilters(list: readonly Transaction[], f: TxnFilters): Transaction[] {
   return list.filter((t) => {

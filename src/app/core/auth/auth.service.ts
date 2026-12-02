@@ -5,6 +5,7 @@ import { isNative } from '../native/platform';
 import { Profile } from '../../shared/models/domain';
 import { LocalDbService } from '../db/local-db.service';
 import { CardVaultService } from '../security/card-vault.service';
+import { PasswordVaultService } from '../security/password-vault.service';
 import { AppLockService } from '../security/app-lock.service';
 import { AuthBackend, AuthSession, SignUpResult } from './auth-backend';
 
@@ -19,6 +20,7 @@ export class AuthService {
   private readonly lock = inject(AppLockService);
   private readonly zone = inject(NgZone);
   private readonly vault = inject(CardVaultService);
+  private readonly passwords = inject(PasswordVaultService);
 
   private readonly _session = signal<AuthSession | null>(null);
   private readonly _status = signal<AuthStatus>('unknown');
@@ -109,6 +111,7 @@ export class AuthService {
     await this.local.wipe();
     // Card numbers, CVVs and PINs live only on this phone: remove them with the account.
     await this.vault.wipe().catch(() => undefined);
+    await this.passwords.wipe().catch(() => undefined);
     await this.apply(null);
     await this.router.navigateByUrl('/welcome', { replaceUrl: true });
   }

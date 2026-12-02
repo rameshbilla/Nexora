@@ -17,6 +17,7 @@ import { ChannelFilter, MessagesService } from './messages.service';
         <h1 class="nx-title">Messages</h1>
         <div class="actions">
           <button class="nx-icon-btn" type="button" (click)="toggleSearch()" aria-label="Search messages"><ion-icon name="search-outline"></ion-icon></button>
+          <a class="nx-icon-btn" routerLink="/messages/bin" aria-label="Recycle bin"><ion-icon name="trash-bin-outline"></ion-icon></a>
           <button class="nx-icon-btn" type="button" (click)="showAccounts.set(!showAccounts())" [attr.aria-pressed]="showAccounts()" aria-label="Filter by mailbox"><ion-icon name="filter-outline"></ion-icon></button>
         </div>
       </header>
@@ -28,7 +29,7 @@ import { ChannelFilter, MessagesService } from './messages.service';
           </div>
           <div class="nx-list">
             @for (m of results(); track m.id) {
-              <a class="nx-row" [routerLink]="['/messages', m.id]">
+              <a class="nx-row" [routerLink]="['/messages', m.id]" (click)="openResult()">
                 <span class="nx-tile" [class]="'nx-tile ' + meta(m.category).color"><ion-icon [name]="meta(m.category).icon"></ion-icon></span>
                 <span class="body"><span class="title">{{ m.subject }}</span><span class="sub">{{ m.sender }} · {{ date(m.received_at) }}</span></span>
               </a>
@@ -107,6 +108,11 @@ export class MessagesPage implements OnInit {
 
   ngOnInit(): void {
     void this.svc.load();
+  }
+
+  /** Swiping on the message screen moves through these search results. */
+  openResult(): void {
+    this.svc.setNav(this.results().map((m) => m.id), 'Search');
   }
 
   toggleSearch(): void {

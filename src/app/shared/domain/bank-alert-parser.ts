@@ -1,7 +1,7 @@
 import { Paise, TxnChannel, TxnDirection } from '../models/domain';
 import { parseRupees } from './money';
 import { looksLikeOtp } from './otp';
-import { hasExecutedWording, nonTransactionReason } from './txn-filter';
+import { cardOrAccountActivity, hasExecutedWording, nonTransactionReason } from './txn-filter';
 
 export interface ParsedBankAlert {
   direction: TxnDirection;
@@ -12,6 +12,8 @@ export interface ParsedBankAlert {
   channel: TxnChannel;
   counterparty: string | null;
   bank: string | null;
+  /** "Avl Bal Rs 12,345" in the alert: the account balance right after this transaction. */
+  balance: Paise | null;
   /** 0–1. Rules that found every field score higher. */
   confidence: number;
 }
@@ -27,14 +29,49 @@ const CREDIT = new RegExp(
   String.raw`\b(credited|deposited|refunded|reversed|cr\b|received\s+(?:rs\.?|inr|₹)|you\s+have\s+received|received\s+(?:in|into)\s+your|refund\s+of\s+${MONEY}\s+(?:has\s+been\s+)?(?:credited|processed))|${MONEY}\s+(?:has\s+been\s+|was\s+|is\s+)?received\s+(?:in|into|from)\b`,
   'i',
 );
+const BALANCE = /\b(?:avl\.?\s*bal(?:ance)?|avbl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|a\/c\s+bal(?:ance)?|clear\s+bal(?:ance)?|bal(?:ance)?)\s*(?:is|:|-|of)?\s*:?\s*(?:rs\.?|inr|₹)\s*(-?[\d,]+(?:\.\d{1,2})?)/i;
 const REF = /(?:ref(?:erence)?\s*(?:no\.?|number|#)?|utr|rrn|txn\s*id)\s*[:.\-]?\s*([a-z0-9]{6,22})/i;
 const VPA = /\b(?:to|from|by|at)\s+(?:vpa\s+)?([a-z0-9.\-_]+@[a-z]+)/i;
 const MERCHANT = /\b(?:at|to|towards|info:?)\s+([A-Za-z][A-Za-z0-9&.\- ]{2,40}?)(?=\s+(?:on|via|ref|upi|avl|bal|\.|$))/;
 
 const DATE_PATTERNS: Array<[RegExp, (m: RegExpExecArray) => string | null]> = [
-  [/\b(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\b/, (m) => isoFrom(+m[3], +m[2], +m[1])],
-  [/\b(\d{1,2})[-\s]?([A-Za-z]{3})[-\s]?(\d{2,4})\b/, (m) => isoFrom(+m[3], monthIndex(m[2]), +m[1])],
+  // 2026-11-12 (card alerts: "on 2026-11-12:14:02:11")
+  [/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/, (m) => isoFrom(+m[1], +m[2], +m[3])],
+  [/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b/, (m) => isoFrom(+m[3], +m[2], +m[1])],
+  [/\b(\d{1,2})[-\s]?([A-Za-z]{3})[A-Za-z]*[-\s,]?(\d{2,4})\b/, (m) => isoFrom(+m[3], monthIndex(m[2]), +m[1])],
 ];
+
+/** Dates written without a year ("25-Oct", "on 25 Oct", "on 25/10"): the year comes from when the SMS arrived. */
+const DATE_NO_YEAR: Array<[RegExp, (m: RegExpExecArray) => [number, number] | null]> = [
+  [/\b(\d{1,2})[-\s]?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b(?![-\s,]?\d)/i, (m) => [monthIndex(m[2]), +m[1]]],
+  [/\bon\s+(\d{1,2})[/-](\d{1,2})\b(?![/-]\d)/i, (m) => [+m[2], +m[1]]],
+];
+
+function withInferredYear(month: number, day: number, ref: Date): string | null {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  // An alert cannot describe the future: if this year's date is after the SMS, it is last year's.
+  let y = ref.getFullYear();
+  if (new Date(y, month - 1, day) > new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + 1)) y -= 1;
+  return isoFrom(y, month, day);
+}
+
+/**
+ * When a transaction from an alert happened. The date written in the alert is used only when it
+ * is plausible for when the message arrived (same day keeps the exact received time; otherwise up
+ * to 45 days before). Without one, the time the SMS / email was RECEIVED, never the import time.
+ */
+export function resolveTxnAt(txnDate: string | null, receivedAt: string | null, now: Date = new Date()): string {
+  const rec = receivedAt ? new Date(receivedAt) : null;
+  if (txnDate) {
+    const d = new Date(`${txnDate}T12:00:00`);
+    if (!rec) return d.getTime() <= now.getTime() + 86_400_000 ? d.toISOString() : now.toISOString();
+    const recDay = `${rec.getFullYear()}-${String(rec.getMonth() + 1).padStart(2, '0')}-${String(rec.getDate()).padStart(2, '0')}`;
+    if (recDay === txnDate) return rec.toISOString();
+    const daysBefore = (rec.getTime() - d.getTime()) / 86_400_000;
+    if (daysBefore >= -1 && daysBefore <= 45) return d.toISOString();
+  }
+  return (rec ?? now).toISOString();
+}
 
 const BANKS: Array<[RegExp, string]> = [
   [/\bhdfc\b/i, 'HDFC Bank'],
@@ -77,23 +114,28 @@ function detectChannel(text: string): TxnChannel {
  * user shares into Nexora, and in Edge Functions before any AI is used. Returns null for
  * OTP messages and for text that is not a transaction alert.
  */
-export function parseBankAlert(text: string): ParsedBankAlert | null {
+export function parseBankAlert(text: string, receivedAt: Date = new Date()): ParsedBankAlert | null {
   if (!text || looksLikeOtp(text)) return null;
   // Requests, mandates, blocked amounts, future/failed payments, bills and offers are not transactions.
   if (nonTransactionReason(text)) return null;
-  const amountMatch = AMOUNT_BARE.exec(text) && !AMOUNT.exec(text) ? AMOUNT_BARE.exec(text) : AMOUNT.exec(text);
+  // The balance must not be read as the transaction amount ("... Avl Bal Rs 5,000").
+  const balMatch = BALANCE.exec(text);
+  const amountText = balMatch ? text.slice(0, balMatch.index) + text.slice(balMatch.index + balMatch[0].length) : text;
+  const amountMatch = AMOUNT_BARE.exec(amountText) && !AMOUNT.exec(amountText) ? AMOUNT_BARE.exec(amountText) : AMOUNT.exec(amountText);
   if (!amountMatch) return null;
   const amount = parseRupees(amountMatch[1]);
   if (amount === null || amount === 0) return null;
 
-  const isDebit = DEBIT.test(text);
   const isCredit = CREDIT.test(text);
+  // Card / account spends worded as "charged", "successfully processed", "executed" are debits.
+  const isDebit = DEBIT.test(text) || (!isCredit && cardOrAccountActivity(text));
   if (!isDebit && !isCredit) return null;
 
   // "debited ... and credited to <payee>" is a debit for this user. Use the first verb.
   let direction: TxnDirection;
   if (isDebit && isCredit) {
-    direction = text.search(DEBIT) < text.search(CREDIT) ? 'debit' : 'credit';
+    const d = text.search(DEBIT);
+    direction = d >= 0 && d < text.search(CREDIT) ? 'debit' : 'credit';
   } else {
     direction = isDebit ? 'debit' : 'credit';
   }
@@ -106,6 +148,16 @@ export function parseBankAlert(text: string): ParsedBankAlert | null {
       if (txnDate) break;
     }
   }
+  if (!txnDate) {
+    for (const [re, fn] of DATE_NO_YEAR) {
+      const m = re.exec(text);
+      const md = m ? fn(m) : null;
+      if (md) {
+        txnDate = withInferredYear(md[0], md[1], receivedAt);
+        if (txnDate) break;
+      }
+    }
+  }
 
   const accountLast4 = ACCOUNT.exec(text)?.[1] ?? null;
   const reference = REF.exec(text)?.[1]?.toUpperCase() ?? null;
@@ -116,5 +168,8 @@ export function parseBankAlert(text: string): ParsedBankAlert | null {
   // Without explicit "debited/credited/sent Rs" wording, never auto-confirm: send it to Review.
   const confidence = hasExecutedWording(text) ? Math.min(0.55 + found * 0.08, 0.95) : Math.min(0.5 + found * 0.05, 0.7);
 
-  return { direction, amount, accountLast4, txnDate, reference, channel: detectChannel(text), counterparty, bank, confidence };
+  const balRaw = balMatch ? parseRupees(balMatch[1].replace(/^-/, '')) : null;
+  const balance = balRaw === null ? null : balMatch![1].startsWith('-') ? -balRaw : balRaw;
+
+  return { direction, amount, accountLast4, txnDate, reference, channel: detectChannel(text), counterparty, bank, balance, confidence };
 }

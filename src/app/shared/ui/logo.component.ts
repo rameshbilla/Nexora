@@ -1,34 +1,25 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-/** Nexora wordmark: gradient "N" monogram + name. */
+/**
+ * Nexora logo: the "N" emblem (orbit, growth bars, calendar) + the name.
+ * The name is text in the theme's ink colour so it stays readable in light and dark mode;
+ * the full image wordmark (`brand/nexora-wordmark.png`) is for light backgrounds only.
+ */
 @Component({
   selector: 'nx-logo',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <span class="logo" [style.font-size.px]="size()">
-      <svg viewBox="0 0 64 56" aria-hidden="true" [style.height.em]="1.05">
-        <defs>
-          <linearGradient id="nxLogoA" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#2F6BFF" />
-            <stop offset="1" stop-color="#6A3CF0" />
-          </linearGradient>
-          <linearGradient id="nxLogoB" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#7A5CF5" />
-            <stop offset="1" stop-color="#4B2BD6" />
-          </linearGradient>
-        </defs>
-        <path d="M6 54 L18 2 H30 L18 54 Z" fill="url(#nxLogoA)" />
-        <path d="M18 2 H30 L46 54 H34 Z" fill="url(#nxLogoB)" />
-        <path d="M46 54 L58 2 H46 L34 54 Z" fill="url(#nxLogoA)" opacity="0.9" />
-      </svg>
+      <img src="brand/nexora-mark.png" alt="" aria-hidden="true" />
       @if (showName()) {
         <span class="name">Nexora</span>
       }
     </span>
   `,
   styles: `
-    .logo { display: inline-flex; align-items: center; gap: 0.35em; font-family: var(--nx-font-display); font-weight: 700; color: var(--nx-ink); letter-spacing: -0.01em; }
-    svg { width: auto; }
+    .logo { display: inline-flex; align-items: center; gap: 0.3em; font-family: var(--nx-font-display); font-weight: 700; color: var(--nx-ink); letter-spacing: -0.01em; }
+    img { height: 1.35em; width: auto; display: block; }
+    .name { line-height: 1; }
   `,
 })
 export class LogoComponent {

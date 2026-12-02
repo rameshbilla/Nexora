@@ -7,6 +7,10 @@ export const SETTINGS_ROUTES: Routes = [
   { path: 'data', loadComponent: () => import('./data-export.page').then((m) => m.DataExportPage) },
   { path: 'delete', loadComponent: () => import('./delete-account.page').then((m) => m.DeleteAccountPage) },
   { path: 'app', loadComponent: () => import('./app-settings.page').then((m) => m.AppSettingsPage) },
+  { path: 'passwords', loadComponent: () => import('./passwords.page').then((m) => m.PasswordsPage) },
+  { path: 'passwords/new', loadComponent: () => import('./password-form.page').then((m) => m.PasswordFormPage) },
+  { path: 'passwords/import', loadComponent: () => import('./password-import.page').then((m) => m.PasswordImportPage) },
+  { path: 'passwords/:id/edit', loadComponent: () => import('./password-form.page').then((m) => m.PasswordFormPage) },
   { path: 'help', loadComponent: () => import('./help.page').then((m) => m.HelpPage) },
   { path: 'about', loadComponent: () => import('./about.page').then((m) => m.AboutPage) },
 ];

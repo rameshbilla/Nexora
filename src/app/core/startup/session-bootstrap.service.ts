@@ -2,9 +2,14 @@ import { inject, Injectable, NgZone } from '@angular/core';
 import { Router } from '@angular/router';
 import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { CardBillsService } from '../../features/bills/card-bills.service';
+import { BudgetAlertService } from '../../features/finance/budget-alert.service';
+import { InsightsService } from '../../features/finance/insights.service';
+import { WidgetService } from '../../features/finance/widget.service';
 import { CalendarService } from '../../features/calendar/calendar.service';
 import { FinanceService } from '../../features/finance/finance.service';
 import { SmsImportService } from '../../features/messages/sms-import.service';
+import { SmsWatchService } from '../../features/messages/sms-watch.service';
 import { DataGateway } from '../data/data-gateway';
 import { SupabaseGateway } from '../data/supabase.gateway';
 import { LocalDbService } from '../db/local-db.service';
@@ -31,7 +36,12 @@ export class SessionBootstrapService {
   private readonly zone = inject(NgZone);
   private readonly push = inject(PushRegistrationService);
   private readonly sms = inject(SmsImportService);
+  private readonly smsWatch = inject(SmsWatchService);
   private readonly finance = inject(FinanceService);
+  private readonly cardBills = inject(CardBillsService);
+  private readonly budgets = inject(BudgetAlertService);
+  private readonly insights = inject(InsightsService);
+  private readonly widget = inject(WidgetService);
   private started = false;
 
   async start(): Promise<void> {
@@ -46,7 +56,15 @@ export class SessionBootstrapService {
     void this.flush();
     void this.local.purgeExpiredOtps();
     // Remove alerts that were never real money movement (IPO/mandate requests etc.) from totals.
-    void this.finance.revalidateImported().catch(() => undefined);
+    // Then: credit card statements in saved messages become bills; budgets are checked.
+    void this.finance
+      .revalidateImported()
+      .catch(() => undefined)
+      .then(() => this.cardBills.scanSavedOnce().catch(() => 0))
+      .then((n) => (n ? this.calendar.scheduleNotifications().catch(() => 0) : 0))
+      .then(() => this.budgets.check().catch(() => 0))
+      .then(() => this.insights.runAll().catch(() => undefined))
+      .then(() => this.widget.start());
 
     if (isNative()) {
       await ShareIntake.addListener('shared', (p) => this.zone.run(() => this.openShared(p)));
@@ -62,7 +80,8 @@ export class SessionBootstrapService {
         void this.local.purgeExpiredOtps();
         void this.sms.importNew().catch(() => undefined);
       });
-      void this.sms.importNew().catch(() => undefined);
+      // First import, then keep SMS (and OTPs) current while the app is open.
+      void this.sms.importNew().catch(() => undefined).finally(() => void this.smsWatch.start());
       void this.push.register().catch(() => undefined);
     }
 

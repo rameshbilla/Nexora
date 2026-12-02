@@ -8,6 +8,7 @@ import { SparklineComponent } from '../../shared/ui/sparkline.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { BillsService } from '../bills/bills.service';
 import { FinanceService } from '../finance/finance.service';
+import { InsightsService } from '../finance/insights.service';
 import { DashboardService } from './dashboard.service';
 
 @Component({
@@ -76,6 +77,30 @@ import { DashboardService } from './dashboard.service';
           </a>
         }
 
+        @if (insights.anomalies().length) {
+          <div class="nx-section-head"><h2>Needs your attention</h2></div>
+          <div class="nx-list">
+            @for (a of insights.anomalies().slice(0, 3); track a.key) {
+              <div class="nx-card anomaly" [class]="'nx-card anomaly ' + a.kind">
+                <span class="nx-tile" [class]="'nx-tile ' + (a.kind === 'duplicate' ? 'red' : a.kind === 'large' ? 'amber' : 'orange')"><ion-icon [name]="a.kind === 'duplicate' ? 'copy-outline' : a.kind === 'large' ? 'alert-circle-outline' : 'trending-up-outline'"></ion-icon></span>
+                <span class="body">
+                  <b>{{ a.title }}</b>
+                  <span class="nx-muted">{{ a.detail }}</span>
+                  <span class="links">
+                    @if (a.transactionId) { <a [routerLink]="['/finance/transactions', a.transactionId]">View</a> }
+                    <button type="button" (click)="insights.dismiss(a.key)">Looks fine</button>
+                  </span>
+                </span>
+              </div>
+            }
+          </div>
+        }
+
+        <div class="nx-grid-2 quick">
+          <a class="nx-card qk" routerLink="/finance/report"><span class="nx-tile orange"><ion-icon name="document-text-outline"></ion-icon></span><span><b>Monthly report</b><span class="nx-muted">Where your money went</span></span></a>
+          <a class="nx-card qk" routerLink="/finance/net-worth"><span class="nx-tile violet"><ion-icon name="trending-up-outline"></ion-icon></span><span><b>Net worth</b><span class="nx-muted">Own − owe</span></span></a>
+        </div>
+
         <div class="nx-section-head">
           <h2>Upcoming Alerts</h2>
           <a routerLink="/tabs/calendar">See All <ion-icon name="arrow-forward" aria-hidden="true"></ion-icon></a>
@@ -131,6 +156,15 @@ import { DashboardService } from './dashboard.service';
     .stat .nx-amount { font-size: 19px; display: inline-flex; align-items: center; gap: 4px; }
     .nx-banner { text-decoration: none; color: var(--nx-ink); }
     .nx-section-head a { display: inline-flex; align-items: center; gap: 4px; }
+    .anomaly { display: flex; gap: 12px; align-items: flex-start; }
+    .anomaly.duplicate { border-left: 3px solid var(--nx-danger); }
+    .anomaly .body { display: flex; flex-direction: column; gap: 3px; font-size: 14px; min-width: 0; }
+    .anomaly .nx-muted { font-size: 12.5px; }
+    .anomaly .links { display: flex; gap: 16px; margin-top: 4px; }
+    .anomaly .links a, .anomaly .links button { background: none; border: 0; padding: 0; color: var(--nx-primary); font: 500 13px var(--nx-font-body); cursor: pointer; text-decoration: none; }
+    .qk { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; padding: 12px; }
+    .qk > span:last-child { display: flex; flex-direction: column; gap: 1px; font-size: 13.5px; min-width: 0; }
+    .qk .nx-muted { font-size: 11.5px; }
     .ask { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
     .ask .body { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
     .ask .nx-muted { font-size: 12.5px; }
@@ -141,12 +175,14 @@ export class HomePage implements OnInit {
   readonly dash = inject(DashboardService);
   readonly finance = inject(FinanceService);
   private readonly bills = inject(BillsService);
+  readonly insights = inject(InsightsService);
   readonly hidden = signal(false);
   readonly topAlerts = computed(() => this.dash.alerts().slice(0, 4));
   readonly change = computed(() => this.dash.summary().incomeChangePct);
 
   ngOnInit(): void {
     void this.load();
+    void this.insights.loadDismissed();
   }
 
   async load(force = false): Promise<void> {

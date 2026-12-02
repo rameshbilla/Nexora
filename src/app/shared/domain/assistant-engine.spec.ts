@@ -134,6 +134,45 @@ describe('assistant engine: questions', () => {
     expect(r.reply.totalLabel).toBe('Total received');
   });
 
+  it('answers about cards without revealing secrets, with links', () => {
+    const d = data({ transactions: [txn({ bank_account_id: 'cc1', amount: 2_000_00, txn_at: at(2026, 10, 5), counterparty: 'Amazon' })] });
+    const r = answerQuestion('show my credit cards', d, today);
+    expect(r.reply.items[0].label).toContain('ICICI');
+    expect(r.reply.items[0].amount).toBe(2_000_00);
+    expect(r.reply.items[0].link).toBe('/finance/cards/cc1');
+    expect(r.reply.items[0].detail).toContain('available');
+    const s = answerQuestion('what is my card cvv', d, today);
+    expect(s.reply.answer).toContain('never show');
+  });
+
+  it('answers about trips: list, and who owes whom in a named trip', () => {
+    const trip = { id: 'T1', name: 'Goa Friends Trip', destination: 'Goa', description: '', start_date: '2026-11-01', end_date: '2026-11-05', cover_path: null, base_currency: 'INR', budget: null, status: 'completed' as const, created_by: 'me', updated_by: null, version: 1, created_at: '', updated_at: '', deleted_at: null };
+    const m = (id: string, name: string, user: string | null) => ({ id, trip_id: 'T1', user_id: user, display_name: name, phone: null, email: null, avatar_path: null, role: 'member' as const, status: 'active' as const, sort_order: 0, joined_at: null, removed_at: null, created_by: 'me', created_at: '', updated_at: '' });
+    const exp = {
+      id: 'E1', trip_id: 'T1', title: 'Hotel', category: 'accommodation' as const, notes: '', spent_at: at(2026, 10, 2), location: null, currency: 'INR', amount: 1_000_00, fx_rate: '1', fx_at: null, amount_base: 1_000_00,
+      split_method: 'equal' as const, reference: null, idempotency_key: 'k', version: 1, created_by: 'me', updated_by: null, created_at: '', updated_at: '', deleted_at: null,
+      payers: [{ id: 'p', expense_id: 'E1', member_id: 'M1', amount: 1_000_00, amount_base: 1_000_00, status: 'paid' as const, paid_at: at(2026, 10, 2), method: 'upi' as const, reference: null }],
+      splits: [{ id: 's1', expense_id: 'E1', member_id: 'M1', input: null, share_base: 500_00 }, { id: 's2', expense_id: 'E1', member_id: 'M2', input: null, share_base: 500_00 }],
+    };
+    const d = data({ me: 'me', trips: { trips: [trip], members: [m('M1', 'Rahul', 'me'), m('M2', 'Amit', null)], expenses: [exp], settlements: [] } });
+    const list = answerQuestion('my trips', d, today);
+    expect(list.reply.items[0].link).toBe('/trips/T1');
+    expect(list.reply.items[0].detail).toContain('you get back');
+    const owe = answerQuestion('who owes whom in goa trip', d, today);
+    expect(owe.reply.items[0]).toMatchObject({ label: 'Amit pays Rahul', amount: 500_00 });
+  });
+
+  it('finds messages by keyword and lists recent transactions with links', () => {
+    const d = data({
+      messages: [msg({ id: 'nf', sender: 'AXISBK', snippet: 'INR 649.00 charged on Axis Bank Card XX7788 at NETFLIX on 01-12-26.', received_at: new Date(2026, 11, 1, 0, 24).toISOString() })],
+      transactions: [txn({ id: 'tx1', counterparty: 'Swiggy', txn_at: at(2026, 10, 29) })],
+    });
+    const r = answerQuestion('messages about netflix', d, new Date(2026, 11, 1, 9));
+    expect(r.reply.items[0]).toMatchObject({ amount: 649_00, link: '/messages/nf' });
+    const t = answerQuestion('recent transactions', d, today);
+    expect(t.reply.items[0]).toMatchObject({ label: 'Debited to Swiggy', link: '/finance/transactions/tx1' });
+  });
+
   it('still answers pending bills and falls back for unknown questions', () => {
     expect(answerQuestion('what are my pending bills?', data(), today).understood).toBe(true);
     expect(answerQuestion('tell me a joke', data(), today).understood).toBe(false);

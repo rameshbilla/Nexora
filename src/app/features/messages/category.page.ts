@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
+import { ToastService } from '../../core/ui/toast.service';
 import { MESSAGE_CATEGORIES } from '../../shared/domain/catalog';
 import { shortDate } from '../../shared/domain/dates';
-import { MessageCategorySlug } from '../../shared/models/domain';
+import { Message, MessageCategorySlug } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { MessagesService } from './messages.service';
@@ -14,49 +15,98 @@ import { MessagesService } from './messages.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
-      <nx-back-header [title]="meta().label" fallback="/tabs/messages" />
+      <nx-back-header [title]="meta().label" fallback="/tabs/messages">
+        <button class="nx-icon-btn" type="button" (click)="toggleSearch()" [attr.aria-pressed]="searching()" aria-label="Search in these messages"><ion-icon [name]="searching() ? 'close' : 'search-outline'"></ion-icon></button>
+      </nx-back-header>
       <main class="nx-page">
+        @if (searching()) {
+          <div class="nx-field search">
+            <input type="search" placeholder="Search sender, amount, text…" [value]="term()" (input)="term.set($any($event.target).value)" autofocus aria-label="Search messages" />
+            <span class="nx-muted count">{{ items().length }} of {{ all().length }}</span>
+          </div>
+        }
         @if (svc.loading()) {
           <nx-skeleton-list [count]="5" />
         } @else {
           <div class="nx-list">
             @for (m of items(); track m.id) {
-              <a class="nx-row" [routerLink]="['/messages', m.id]" [class.unread]="!m.is_read">
-                <span class="nx-tile" [class]="'nx-tile ' + meta().color"><ion-icon [name]="m.channel === 'email' ? 'mail-outline' : 'chatbubble-outline'"></ion-icon></span>
-                <span class="body">
-                  <span class="title">{{ m.sender }}</span>
-                  <span class="subj">{{ m.subject }}</span>
-                  <span class="sub">{{ m.snippet }}</span>
-                </span>
-                <span class="when">{{ date(m.received_at) }}</span>
-              </a>
+              <div class="itemrow">
+                <a class="nx-row" [routerLink]="['/messages', m.id]" [class.unread]="!m.is_read" (click)="open()">
+                  <span class="nx-tile" [class]="'nx-tile ' + meta().color"><ion-icon [name]="m.channel === 'email' ? 'mail-outline' : 'chatbubble-outline'"></ion-icon></span>
+                  <span class="body">
+                    <span class="title">{{ m.sender }}</span>
+                    <span class="subj">{{ m.subject }}</span>
+                    <span class="sub">{{ m.snippet }}</span>
+                  </span>
+                  <span class="when">{{ date(m.received_at) }}</span>
+                </a>
+                <button class="del" type="button" (click)="remove(m)" [attr.aria-label]="'Delete message from ' + m.sender"><ion-icon name="trash-outline"></ion-icon></button>
+              </div>
             } @empty {
-              <nx-empty-state [icon]="meta().icon" [title]="'No ' + meta().label.toLowerCase() + ' messages'" text="New messages in this category will appear here." />
+              @if (term().trim()) {
+                <nx-empty-state icon="search-outline" title="No matches" [text]="'Nothing in ' + meta().label + ' matches “' + term().trim() + '”.'" />
+              } @else {
+                <nx-empty-state [icon]="meta().icon" [title]="'No ' + meta().label.toLowerCase() + ' messages'" text="New messages in this category will appear here." />
+              }
             }
           </div>
+          <a class="bin" routerLink="/messages/bin"><ion-icon name="trash-bin-outline"></ion-icon> Recycle bin</a>
         }
       </main>
     </ion-content>
   `,
   styles: `
-    .nx-row { align-items: flex-start; }
+    .search { display: flex; align-items: center; gap: 8px; }
+    .search input { flex: 1; }
+    .count { font-size: 12px; white-space: nowrap; }
+    .itemrow { position: relative; }
+    .nx-row { align-items: flex-start; padding-right: 46px; }
     .subj { display: block; font-size: 13.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .when { font-size: 12px; color: var(--nx-muted); white-space: nowrap; }
     .unread .title::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--nx-primary); margin-right: 6px; vertical-align: middle; }
+    .del { position: absolute; right: 8px; bottom: 10px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--nx-surface-2); color: var(--nx-muted); display: grid; place-items: center; font-size: 16px; cursor: pointer; }
+    .del:active { color: var(--nx-danger); }
+    .bin { display: inline-flex; gap: 6px; align-items: center; align-self: center; margin: 8px auto 0; color: var(--nx-muted); font-size: 13px; text-decoration: none; }
   `,
 })
 export class CategoryPage implements OnInit {
   readonly svc = inject(MessagesService);
+  private readonly toast = inject(ToastService);
   readonly slug = input.required<MessageCategorySlug>();
   readonly meta = computed(() => MESSAGE_CATEGORIES[this.slug()] ?? MESSAGE_CATEGORIES.uncategorized);
-  readonly items = computed(() => this.svc.inCategory(this.slug()));
+  readonly searching = signal(false);
+  readonly term = signal('');
+  readonly all = computed(() => this.svc.inCategory(this.slug()));
+  readonly items = computed(() => this.svc.filter(this.all(), this.term()));
 
   ngOnInit(): void {
     void this.svc.load();
   }
 
+  toggleSearch() {
+    this.searching.update((v) => !v);
+    this.term.set('');
+  }
+
+  /** Remember this (filtered) list so the message screen can swipe to the next / previous one. */
+  open() {
+    this.svc.setNav(
+      this.items().map((m) => m.id),
+      this.meta().label,
+    );
+  }
+
   date(iso: string) {
     return shortDate(iso);
+  }
+
+  async remove(m: Message): Promise<void> {
+    try {
+      await this.svc.delete(m);
+      await this.toast.show('Moved to Recycle bin', 'success');
+    } catch (e) {
+      await this.toast.error(e);
+    }
   }
 }

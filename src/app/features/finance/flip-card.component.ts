@@ -3,7 +3,8 @@ import { RouterLink } from '@angular/router';
 import { IonIcon } from '@ionic/angular';
 import { CardPublic, CardSecrets, CardVaultService, copySensitive, formatCardNumber } from '../../core/security/card-vault.service';
 import { ToastService } from '../../core/ui/toast.service';
-import { BankAccount } from '../../shared/models/domain';
+import { BankAccount, Paise } from '../../shared/models/domain';
+import { InrPipe } from '../../shared/ui/pipes';
 
 const HIDE_AFTER_MS = 30_000;
 
@@ -14,7 +15,7 @@ const HIDE_AFTER_MS = 30_000;
  */
 @Component({
   selector: 'nx-flip-card',
-  imports: [IonIcon, RouterLink],
+  imports: [IonIcon, RouterLink, InrPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="scene" [class.flipped]="flipped()">
@@ -25,7 +26,12 @@ const HIDE_AFTER_MS = 30_000;
             <span class="bank"><b>{{ card().bank_name }}</b><small>{{ cardName() }}</small></span>
             <span class="net">{{ network() || 'CARD' }}</span>
           </div>
-          <div class="chip" aria-hidden="true"></div>
+          <div class="row mid">
+            <div class="chip" aria-hidden="true"></div>
+            @if (balance() !== null) {
+              <span class="kv bal" [attr.aria-label]="'Available balance from bank SMS ' + (balance()! | inr)"><small>AVL BALANCE</small><b>{{ balance()! | inr }}</b></span>
+            }
+          </div>
           <div class="number" [attr.aria-label]="revealed() ? 'Card number ' + number() : 'Card number ending ' + card().last4">{{ number() }}</div>
           <div class="row bottom">
             <span class="kv"><small>CARD HOLDER</small><b>{{ pub()?.holder || '—' }}</b></span>
@@ -45,7 +51,7 @@ const HIDE_AFTER_MS = 30_000;
           <div class="stripe" aria-hidden="true"></div>
           <div class="sig"><span class="pad" aria-hidden="true"></span><span class="cvv"><small>CVV</small><b>{{ show(secrets()?.cvv, 3) }}</b></span></div>
           <div class="pins">
-            <span class="kv"><small>CARD PIN</small><b>{{ show(secrets()?.pin, 4) }}</b></span>
+            <span class="kv"><small>{{ card().account_type === 'debit_card' ? 'ATM PIN' : 'CARD PIN' }}</small><b>{{ show(secrets()?.pin, 4) }}</b></span>
             <span class="kv"><small>MOBILE / APP PIN</small><b>{{ show(secrets()?.mobilePin, 4) }}</b></span>
           </div>
           <div class="row foot">
@@ -75,6 +81,9 @@ const HIDE_AFTER_MS = 30_000;
     .bank small { font-size: 11.5px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .net { font: 700 italic 15px var(--nx-font-display); letter-spacing: .04em; opacity: .95; }
     .chip { width: 40px; height: 30px; border-radius: 6px; margin-top: 12px; background: linear-gradient(135deg, #f6d365, #d4a017); opacity: .9; }
+    .mid { align-items: flex-end; }
+    .bal { text-align: right; align-items: flex-end; }
+    .bal b { font: 600 16px var(--nx-font-display); text-transform: none; font-variant-numeric: tabular-nums; }
     .number { font: 600 clamp(16px, 5vw, 20px) var(--nx-font-display); letter-spacing: .12em; margin: auto 0 10px; font-variant-numeric: tabular-nums; }
     .kv { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
     .kv small { font-size: 9px; letter-spacing: .08em; opacity: .75; }
@@ -99,6 +108,8 @@ export class FlipCardComponent {
   readonly index = input(0);
   /** Show eye / copy / edit buttons on the front. */
   readonly actions = input(true);
+  /** Debit cards: available balance last quoted in a bank SMS (null hides it). */
+  readonly balance = input<Paise | null>(null);
 
   private readonly vault = inject(CardVaultService);
   private readonly toast = inject(ToastService);

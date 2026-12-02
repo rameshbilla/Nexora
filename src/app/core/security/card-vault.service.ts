@@ -10,6 +10,8 @@ export interface CardPublic {
   /** "MM/YY" */
   expiry: string;
   network: string;
+  /** Debit cards: the bank account number the card spends from (kept on this phone; only its last 4 go to the server). */
+  accountNumber?: string;
 }
 
 /** Never leaves the phone. Read only after fingerprint / screen-lock verification. */

@@ -4,10 +4,11 @@ import { IonContent, IonIcon } from '@ionic/angular';
 import { environment } from '../../../environments/environment';
 import { ConsentService } from '../../core/consent/consent.service';
 import { BiometricAvailability } from '../../core/native/biometric';
-import { AppLockService } from '../../core/security/app-lock.service';
+import { AppLockService, LOCK_AFTER_OPTIONS } from '../../core/security/app-lock.service';
 import { SettingsService } from '../../core/settings/settings.service';
 import { ToastService } from '../../core/ui/toast.service';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
+import { WidgetService } from '../finance/widget.service';
 
 @Component({
   selector: 'nx-privacy',
@@ -23,9 +24,21 @@ import { BackHeaderComponent } from '../../shared/ui/back-header.component';
               @if (bio() && !bio()!.available) { <span class="nx-due small">{{ bio()!.reason ?? 'Not available on this device' }}</span> }</span>
             <input type="checkbox" role="switch" [checked]="lock.enabled()" [disabled]="!bio()?.available" (change)="setLock($any($event.target))" />
           </label>
+          @if (lock.enabled()) {
+            <div class="nx-field">
+              <label for="lock-after">Ask again after the app is in the background for</label>
+              <select id="lock-after" (change)="setLockAfter(+$any($event.target).value)">
+                @for (o of lockOptions; track o.ms) { <option [value]="o.ms" [selected]="o.ms === lock.lockAfter()">{{ o.label }}</option> }
+              </select>
+            </div>
+          }
           <label class="tg">
             <span><b>Hide screen in app switcher</b><span class="nx-muted">Blocks screenshots and previews of financial screens</span></span>
             <input type="checkbox" role="switch" [checked]="s()?.screen_privacy" (change)="save({ screen_privacy: $any($event.target).checked })" />
+          </label>
+          <label class="tg">
+            <span><b>Amounts on home-screen widget</b><span class="nx-muted">Show this month's spending and budget on the Nexora widget. Off shows "Amounts hidden".</span></span>
+            <input type="checkbox" role="switch" [checked]="widget.showAmounts()" (change)="setWidget($any($event.target).checked)" />
           </label>
           <label class="tg">
             <span><b>AI processing</b><span class="nx-muted">Use Claude AI to sort messages and read bills and documents. Off means rules and manual entry only.</span></span>
@@ -64,6 +77,8 @@ import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 export class PrivacyPage implements OnInit {
   private readonly settings = inject(SettingsService);
   readonly lock = inject(AppLockService);
+  readonly lockOptions = LOCK_AFTER_OPTIONS;
+  readonly widget = inject(WidgetService);
   private readonly consent = inject(ConsentService);
   private readonly toast = inject(ToastService);
   readonly privacyUrl = environment.privacyPolicyUrl;
@@ -93,6 +108,16 @@ export class PrivacyPage implements OnInit {
       await this.lock.disable();
       await this.toast.show('Fingerprint login is off', 'success');
     }
+  }
+
+  async setWidget(on: boolean): Promise<void> {
+    await this.widget.setShowAmounts(on);
+    await this.toast.show(on ? 'Widget shows amounts' : 'Amounts hidden on the widget', 'success');
+  }
+
+  async setLockAfter(ms: number): Promise<void> {
+    await this.lock.setLockAfter(ms);
+    await this.toast.show('Saved', 'success');
   }
 
   async setAi(on: boolean): Promise<void> {

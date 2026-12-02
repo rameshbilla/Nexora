@@ -1,12 +1,21 @@
 import { AfterViewChecked, ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { IonContent, IonFooter, IonIcon } from '@ionic/angular';
 import { SettingsService } from '../../core/settings/settings.service';
+import { copySensitive } from '../../core/security/card-vault.service';
+import { PasswordVaultService } from '../../core/security/password-vault.service';
+import { ToastService } from '../../core/ui/toast.service';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { InrPipe } from '../../shared/ui/pipes';
 import { AssistantService, MAX_QUESTION_LENGTH } from './assistant.service';
 
 const STARTERS = [
   'How much did I pay for internet bills in the last 6 months?',
+  'My credit cards',
+  'Who owes whom in my trip?',
+  'Latest OTP',
+  'My saved passwords',
+  'Messages about Netflix',
   'Category-wise spending this month',
   'How much did I spend on Swiggy this year?',
   'What are my pending bills?',
@@ -15,7 +24,7 @@ const STARTERS = [
 
 @Component({
   selector: 'nx-assistant',
-  imports: [IonContent, IonFooter, IonIcon, BackHeaderComponent, InrPipe],
+  imports: [IonContent, IonFooter, IonIcon, RouterLink, BackHeaderComponent, InrPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content #content>
@@ -53,8 +62,26 @@ const STARTERS = [
                     <ul>
                       @for (i of r.items; track $index) {
                         <li>
-                          <ion-icon name="checkmark-circle" aria-hidden="true"></ion-icon>
-                          <span><b>{{ i.label }}@if (i.amount !== null) { – {{ i.amount | inr }} }</b><span class="nx-muted">({{ i.detail }})</span></span>
+                          @if (i.secretId; as sid) {
+                            <ion-icon name="key-outline" aria-hidden="true"></ion-icon>
+                            <span class="secret">
+                              <b>{{ i.label }}</b><span class="nx-muted">{{ i.detail }}</span>
+                              @if (revealed()[sid] !== undefined) { <code>{{ revealed()[sid] }}</code> }
+                              <span class="pwacts">
+                                <button type="button" (click)="reveal(sid, i.label)">{{ revealed()[sid] !== undefined ? 'Hide' : 'Show' }}</button>
+                                <button type="button" (click)="copyPw(sid, i.label)">Copy</button>
+                              </span>
+                            </span>
+                          } @else if (i.link) {
+                            <a class="item" [routerLink]="i.link">
+                              <ion-icon name="checkmark-circle" aria-hidden="true"></ion-icon>
+                              <span><b>{{ i.label }}@if (i.amount !== null) { – {{ i.amount | inr }} }</b><span class="nx-muted">({{ i.detail }})</span></span>
+                              <ion-icon name="chevron-forward" class="go" aria-hidden="true"></ion-icon>
+                            </a>
+                          } @else {
+                            <ion-icon name="checkmark-circle" aria-hidden="true"></ion-icon>
+                            <span><b>{{ i.label }}@if (i.amount !== null) { – {{ i.amount | inr }} }</b><span class="nx-muted">({{ i.detail }})</span></span>
+                          }
                         </li>
                       }
                     </ul>
@@ -101,7 +128,14 @@ const STARTERS = [
     .ai li { display: flex; gap: 8px; }
     .ai li ion-icon { color: var(--nx-success); font-size: 18px; flex: none; margin-top: 1px; }
     .ai li span { display: flex; flex-direction: column; }
+    .ai li .item { display: flex; gap: 8px; width: 100%; color: inherit; text-decoration: none; border-radius: 10px; padding: 2px 0; }
+    .ai li .item span { flex: 1; }
+    .ai li .go { color: var(--nx-muted); margin-top: 2px; }
     .ai li .nx-muted { font-size: 12.5px; }
+    .ai li .secret { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .ai li code { font: 500 14px ui-monospace, monospace; color: var(--nx-ink); background: var(--nx-primary-soft); border-radius: 6px; padding: 2px 6px; margin-top: 4px; align-self: flex-start; }
+    .pwacts { display: flex !important; flex-direction: row !important; gap: 8px; margin-top: 6px; }
+    .pwacts button { background: none; border: 1px solid var(--nx-line); border-radius: 999px; padding: 4px 12px; color: var(--nx-primary); font: 500 12.5px var(--nx-font-body); cursor: pointer; }
     .total { margin-top: 12px !important; font-family: var(--nx-font-display); font-weight: 600; }
     .typing { display: flex; gap: 4px; }
     .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--nx-muted); animation: blink 1s infinite; }
@@ -125,6 +159,32 @@ export class AssistantPage implements AfterViewChecked {
   readonly max = MAX_QUESTION_LENGTH;
   readonly draft = signal('');
   private lastCount = 0;
+  private readonly vault = inject(PasswordVaultService);
+  private readonly toast = inject(ToastService);
+  /** Passwords shown in the chat: kept only in this page, never in the chat history, hidden after 30 s. */
+  readonly revealed = signal<Record<string, string>>({});
+
+  async reveal(id: string, label: string): Promise<void> {
+    if (this.revealed()[id] !== undefined) return this.hidePw(id);
+    const s = await this.vault.reveal(id, `Show ${label} password`);
+    if (!s) return void this.toast.show('Verification needed to show passwords.', 'error');
+    this.revealed.update((m) => ({ ...m, [id]: s.password || '(no password saved)' }));
+    setTimeout(() => this.hidePw(id), 30_000);
+  }
+
+  async copyPw(id: string, label: string): Promise<void> {
+    const s = await this.vault.reveal(id, `Copy ${label} password`);
+    if (!s?.password) return void this.toast.show(s ? 'No password saved for this login.' : 'Verification needed to copy passwords.', s ? 'info' : 'error');
+    await copySensitive(s.password);
+    await this.toast.show('Password copied. The clipboard clears in 30 seconds.', 'success');
+  }
+
+  private hidePw(id: string): void {
+    this.revealed.update((m) => {
+      const { [id]: _, ...rest } = m;
+      return rest;
+    });
+  }
 
   aiOff(): boolean {
     return this.settings.settings()?.ai_enabled === false;

@@ -19,6 +19,8 @@ const fakeSource: SmsSource = {
     checkPermissions: async () => ({ sms: 'granted' }),
     requestPermissions: async () => ({ sms: 'granted' }),
     readBankMessages: async () => ({ messages: INBOX }),
+    startWatching: async () => ({ watching: true }),
+    addListener: async () => ({ remove: async () => undefined }),
   },
 };
 
@@ -37,7 +39,8 @@ describe('SmsImportService', () => {
     const store = TestBed.inject(DataStore);
 
     const first = await svc.importNew();
-    expect(first).toEqual({ scanned: 3, messages: 3, transactions: 1, otps: 1 });
+    expect(first).toMatchObject({ scanned: 3, messages: 3, transactions: 1, otps: 1 });
+    expect(first.newOtps).toEqual([{ sender: expect.any(String), code: '123456' }]);
     expect(store.transactions.items().some((t) => t.source === 'sms' && t.amount === 64000)).toBe(true);
     expect(store.otpCodes.items().some((o) => o.code === '123456')).toBe(true);
     // OTP digits are never kept in the message preview.

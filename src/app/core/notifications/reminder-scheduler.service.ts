@@ -29,7 +29,8 @@ export class ReminderSchedulerService {
     if (!isNative() || !(await this.ensurePermission())) return 0;
     const pending = await LocalNotifications.getPending();
     const wanted = new Map(drafts.map((d) => [notificationId(d.dedupe_key), d]));
-    const stale = pending.notifications.filter((n) => !wanted.has(n.id));
+    // Notifications marked `keep` (e.g. the monthly report) are not reminders: leave them alone.
+    const stale = pending.notifications.filter((n) => !wanted.has(n.id) && !(n.extra as { keep?: boolean } | undefined)?.keep);
     if (stale.length) await LocalNotifications.cancel({ notifications: stale.map((n) => ({ id: n.id })) });
 
     const existing = new Set(pending.notifications.map((n) => n.id));

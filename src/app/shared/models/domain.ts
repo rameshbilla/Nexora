@@ -113,13 +113,17 @@ export interface OtpCode extends Owned {
 
 export interface BankAccount extends Owned {
   bank_name: string;
-  account_type: 'savings' | 'current' | 'credit_card' | 'wallet' | 'cash';
+  account_type: 'savings' | 'current' | 'credit_card' | 'debit_card' | 'wallet' | 'cash';
   last4: string;
   nickname: string | null;
   is_own: boolean;
   credit_limit: Paise | null;
   /** Balance the user entered when adding the account; alerts are applied on top of it. */
   opening_balance: Paise;
+  /** Debit cards: last 4 of the bank account the card spends from (full number stays on the phone). */
+  account_last4?: string | null;
+  /** Name on the card / account, used to match UPI alerts that carry no account digits. */
+  holder_name?: string | null;
 }
 
 export type TxnDirection = 'credit' | 'debit';
@@ -180,6 +184,8 @@ export interface Bill extends Owned {
   recurrence: BillRecurrence;
   autopay: boolean;
   status: RecordStatus;
+  /** Credit card statements: minimum amount due. */
+  min_due?: Paise | null;
 }
 
 export interface BillPayment extends Owned {
@@ -270,11 +276,30 @@ export interface Budget extends Owned {
   alert_at_pct: number;
 }
 
+/** User rules ("payee X → category Y"). `match` / `action` are JSON whose shape depends on the rule kind. */
+export interface AutomationRule extends Owned {
+  match: Record<string, unknown>;
+  action: Record<string, unknown>;
+  enabled: boolean;
+  priority: number;
+}
+
 export interface SavingsGoal extends Owned {
   name: string;
   target_amount: Paise;
   saved_amount: Paise;
   target_date: IsoDate | null;
+}
+
+export type NetWorthCategory = 'fd' | 'mutual_fund' | 'stocks' | 'gold' | 'property' | 'pf' | 'cash' | 'lent' | 'vehicle' | 'borrowed' | 'other';
+
+/** Assets / liabilities the user enters for net worth (FDs, gold, money lent or borrowed...). */
+export interface NetWorthItem extends Owned {
+  kind: 'asset' | 'liability';
+  category: NetWorthCategory;
+  name: string;
+  value: Paise;
+  note: string;
 }
 
 export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal';
@@ -333,6 +358,8 @@ export interface Tables {
   expenses: Expense;
   budgets: Budget;
   savings_goals: SavingsGoal;
+  automation_rules: AutomationRule;
+  net_worth_items: NetWorthItem;
   reminders: Reminder;
   notifications: AppNotification;
   documents: StoredDocument;

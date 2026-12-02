@@ -29,6 +29,8 @@ export class DataStore {
   readonly expenses = new Collection(this.gw, 'expenses', { orderBy: 'spent_on' });
   readonly budgets = new Collection(this.gw, 'budgets');
   readonly goals = new Collection(this.gw, 'savings_goals');
+  readonly rules = new Collection(this.gw, 'automation_rules');
+  readonly netWorthItems = new Collection(this.gw, 'net_worth_items');
   readonly reminders = new Collection(this.gw, 'reminders', { orderBy: 'remind_at', ascending: true });
   readonly notifications = new Collection(this.gw, 'notifications', { orderBy: 'sent_at' });
   readonly documents = new Collection(this.gw, 'documents', { orderBy: 'created_at' });
@@ -48,6 +50,8 @@ export class DataStore {
     this.expenses,
     this.budgets,
     this.goals,
+    this.rules,
+    this.netWorthItems,
     this.reminders,
     this.notifications,
     this.documents,
@@ -77,6 +81,12 @@ export class DataStore {
       ['bill_payments', this.billPayments as Collection<TableName>],
       ['otp_codes', this.otpCodes as Collection<TableName>],
       ['notifications', this.notifications as Collection<TableName>],
+      // Calendar sources (published in migration 0012): due dates update on every device.
+      ['insurance_policies', this.policies as Collection<TableName>],
+      ['loans', this.loans as Collection<TableName>],
+      ['subscriptions', this.subscriptions as Collection<TableName>],
+      ['reminders', this.reminders as Collection<TableName>],
+      ['bank_accounts', this.bankAccounts as Collection<TableName>],
     ];
     for (const [table, col] of watched) {
       this.gw

@@ -3,14 +3,17 @@ import { RouterLink } from '@angular/router';
 import { IonContent, IonFab, IonFabButton, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { monthLabel, shortDate } from '../../shared/domain/dates';
 import { Transaction, TxnChannel } from '../../shared/models/domain';
+import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
 import { BarChartComponent } from '../../shared/ui/bar-chart.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
+import { BudgetAlertService } from './budget-alert.service';
+import { DataStore } from '../../core/state/data-store';
 import { FinanceService, TxnTypeFilter } from './finance.service';
 
 @Component({
   selector: 'nx-transactions',
-  imports: [IonContent, IonIcon, IonFab, IonFabButton, IonRefresher, IonRefresherContent, RouterLink, InrPipe, BarChartComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent],
+  imports: [IonContent, IonIcon, IonFab, IonFabButton, IonRefresher, IonRefresherContent, RouterLink, InrPipe, BarChartComponent, TxnIconComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -47,7 +50,27 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
           <a routerLink="/trips"><span class="nx-tile teal"><ion-icon name="airplane-outline"></ion-icon></span>Trips</a>
           <a routerLink="/finance/cards"><span class="nx-tile amber"><ion-icon name="card-outline"></ion-icon></span>Cards</a>
           <a routerLink="/finance/accounts"><span class="nx-tile blue"><ion-icon name="business-outline"></ion-icon></span>Banks</a>
+          <a routerLink="/finance/report"><span class="nx-tile orange"><ion-icon name="document-text-outline"></ion-icon></span>Report</a>
+          <a routerLink="/finance/net-worth"><span class="nx-tile violet"><ion-icon name="trending-up-outline"></ion-icon></span>Net worth</a>
         </nav>
+
+        <a class="nx-card care" routerLink="/finance/money-care">
+          <span class="nx-tile green"><ion-icon name="shield-half-outline"></ion-icon></span>
+          <span class="body"><b>Money care</b><span class="nx-muted">Bank fees · Refunds · AutoPay</span></span>
+          <ion-icon name="chevron-forward" class="nx-muted"></ion-icon>
+        </a>
+
+        @if (budgetWarnings().length) {
+          <a class="nx-card budgets" routerLink="/finance/budgets" aria-label="Budgets needing attention">
+            @for (b of budgetWarnings(); track b.budget.id) {
+              <div class="brow">
+                <span class="bn">{{ b.name }}</span>
+                <span class="bt"><i [style.width.%]="b.pct > 100 ? 100 : b.pct" [class.over]="b.level === 'over'"></i></span>
+                <span class="bp" [class.nx-out]="b.level === 'over'">{{ b.pct }}%</span>
+              </div>
+            }
+          </a>
+        }
 
         @if (svc.revalidation(); as r) {
           <div class="nx-banner info recheck" role="status">
@@ -55,6 +78,8 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
             <span>
               @if (r.rejected.length) { Removed {{ r.rejected.length }} message{{ r.rejected.length === 1 ? '' : 's' }} that {{ r.rejected.length === 1 ? 'was' : 'were' }} not a real credit or debit (for example IPO or mandate requests, blocked amounts, collect requests) from your totals. }
               @if (r.fixed) { Corrected {{ r.fixed }} alert{{ r.fixed === 1 ? '' : 's' }} recorded as the wrong type. }
+              @if (r.added) { Added {{ r.added }} missed transaction{{ r.added === 1 ? '' : 's' }} from your SMS. }
+              @if (r.redated) { Corrected the date of {{ r.redated }} transaction{{ r.redated === 1 ? '' : 's' }} to when the SMS actually arrived. }
               <span class="acts">
                 @if (r.rejected.length) { <button type="button" (click)="svc.undoRevalidation()">Undo</button> }
                 <button type="button" (click)="svc.revalidation.set(null)">Dismiss</button>
@@ -118,9 +143,9 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
           <div class="nx-list">
             @for (t of shown(); track t.id) {
               <a class="nx-row" [routerLink]="['/finance/transactions', t.id]">
-                <span [class]="'nx-tile ' + tile(t).color"><ion-icon [name]="tile(t).icon"></ion-icon></span>
+                <nx-txn-icon [bank]="svc.describe(t).bank" [icon]="tile(t).icon" [color]="tile(t).color" [direction]="t.direction" />
                 <span class="body">
-                  <span class="title">{{ t.counterparty }}</span>
+                  <span class="title">{{ svc.describe(t).label }}</span>
                   <span class="sub">{{ svc.accountLabel(t.bank_account_id) }} • {{ t.channel.toUpperCase() }} • {{ date(t.txn_at) }}
                     @if (t.status === 'suggested') { <span class="nx-pill warn">Check</span> }
                     @if (t.is_self_transfer) { <span class="nx-pill info">Transfer</span> }
@@ -151,6 +176,16 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
     </ion-content>
   `,
   styles: `
+    .care { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+    .care .body { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+    .care .nx-muted { font-size: 12px; }
+    .budgets { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit; }
+    .brow { display: grid; grid-template-columns: minmax(0, 7rem) 1fr 3rem; align-items: center; gap: 10px; font-size: 13px; }
+    .bn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bt { height: 8px; border-radius: 999px; background: var(--nx-surface-2); overflow: hidden; }
+    .bt i { display: block; height: 100%; border-radius: inherit; background: var(--nx-warning); }
+    .bt i.over { background: var(--nx-danger); }
+    .bp { text-align: right; font-weight: 600; }
     .month { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
     .month button { background: rgba(255,255,255,.14); border: 0; color: #fff; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; }
     .month button:disabled { opacity: .35; }
@@ -161,8 +196,8 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
     .v { font-size: 22px; display: inline-flex; align-items: center; gap: 4px; }
     .k { font-size: 13px; opacity: .9; display: inline-flex; align-items: center; gap: 4px; }
     .up { color: #3cf0a0; } .down { color: #ff7d93; font-size: 18px; }
-    .hub { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-    @media (max-width: 380px) { .hub { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; } }
+    .hub { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; row-gap: 12px; }
+
     .hub a { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; color: var(--nx-ink); text-decoration: none; }
     .types button { flex: 0 0 auto; padding: 7px 14px; font-size: 13px; }
     .recheck span { font-size: 13px; }
@@ -179,6 +214,14 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
 })
 export class TransactionsPage implements OnInit {
   readonly svc = inject(FinanceService);
+  private readonly budgetAlerts = inject(BudgetAlertService);
+  private readonly dataStore = inject(DataStore);
+  /** Budgets at their alert % or over, this month. */
+  readonly budgetWarnings = computed(() => {
+    this.dataStore.budgets.items();
+    this.svc.transactions();
+    return this.budgetAlerts.statuses().filter((b) => b.level !== 'ok').slice(0, 3);
+  });
   readonly showAll = signal(false);
   readonly searching = signal(false);
   readonly filtering = signal(false);
@@ -213,7 +256,7 @@ export class TransactionsPage implements OnInit {
   readonly matched = computed(() => {
     const t = this.term().trim().toLowerCase();
     const list = this.svc.filteredMonthTransactions();
-    return t ? list.filter((x) => `${x.counterparty} ${x.description} ${x.reference ?? ''} ${this.svc.accountLabel(x.bank_account_id)}`.toLowerCase().includes(t)) : list;
+    return t ? list.filter((x) => `${this.svc.describe(x).label} ${x.counterparty} ${x.description} ${x.reference ?? ''} ${this.svc.accountLabel(x.bank_account_id)}`.toLowerCase().includes(t)) : list;
   });
   readonly matchedTotals = computed(() =>
     this.matched().reduce((s, x) => (x.direction === 'credit' ? { ...s, in: s.in + x.amount } : { ...s, out: s.out + x.amount }), { in: 0, out: 0 }),
@@ -222,6 +265,7 @@ export class TransactionsPage implements OnInit {
 
   ngOnInit(): void {
     void this.svc.load();
+    void this.dataStore.budgets.load();
   }
 
   tile(t: Transaction) {

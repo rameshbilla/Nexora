@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import { Capacitor, PermissionState, registerPlugin } from '@capacitor/core';
+import { Capacitor, PermissionState, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { isNative } from './platform';
 
 export interface DeviceSms {
@@ -19,6 +19,9 @@ interface SmsInboxPlugin {
   checkPermissions(): Promise<{ sms: PermissionState }>;
   requestPermissions(): Promise<{ sms: PermissionState }>;
   readBankMessages(options: { sinceMs?: number; limit?: number }): Promise<{ messages: DeviceSms[] }>;
+  /** Starts the native observer that fires `smsChanged` when a new SMS arrives (app running). */
+  startWatching(): Promise<{ watching: boolean }>;
+  addListener(event: 'smsChanged', fn: (e: { at: number }) => void): Promise<PluginListenerHandle>;
 }
 
 export const SmsInbox = registerPlugin<SmsInboxPlugin>('NexoraSmsInbox');

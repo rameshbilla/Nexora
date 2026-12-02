@@ -1,8 +1,15 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { DataError, DataGateway } from '../../core/data/data-gateway';
 import { DataStore } from '../../core/state/data-store';
-import { answerQuestion, AssistantData } from '../../shared/domain/assistant-engine';
+import { answerQuestion, AssistantData, TripData } from '../../shared/domain/assistant-engine';
+import { AuthService } from '../../core/auth/auth.service';
+import { TripsRepository } from '../trips/data/trips.repository';
 import { AssistantReply, ChatTurn } from '../../shared/models/assistant';
+import { matchEntries, PasswordVaultService } from '../../core/security/password-vault.service';
+
+/** "gmail password", "github login", "income tax credentials" — but not one-time passwords. */
+const PASSWORD_Q = /\b(passwords?|pwd|passcode|credentials?|logins?|login ids?|user ?names?)\b/i;
+const OTP_Q = /\botps?\b|one[- ]time password|verification code/i;
 
 export const MAX_QUESTION_LENGTH = 500;
 
@@ -18,6 +25,9 @@ export const MAX_QUESTION_LENGTH = 500;
 export class AssistantService {
   private readonly gateway = inject(DataGateway);
   private readonly store = inject(DataStore);
+  private readonly trips = inject(TripsRepository);
+  private readonly auth = inject(AuthService);
+  private readonly passwords = inject(PasswordVaultService);
   private readonly _turns = signal<ChatTurn[]>([]);
   private readonly _busy = signal(false);
   readonly turns = this._turns.asReadonly();
@@ -30,6 +40,12 @@ export class AssistantService {
     this._turns.update((t) => [...t, { id: crypto.randomUUID(), role: 'user', text: q, at: new Date().toISOString() }]);
     this._busy.set(true);
     try {
+      // Saved passwords are answered on this phone only: the question never goes to the server.
+      if (PASSWORD_Q.test(q) && !OTP_Q.test(q)) {
+        const reply = await this.passwordAnswer(q);
+        this._turns.update((t) => [...t, { id: crypto.randomUUID(), role: 'assistant', text: reply.answer, reply, at: new Date().toISOString() }]);
+        return;
+      }
       await this.loadData();
       const local = answerQuestion(q, this.data());
       let reply: AssistantReply = local.reply;
@@ -51,11 +67,31 @@ export class AssistantService {
     this._turns.set([]);
   }
 
-  private loadData(): Promise<unknown> {
+  private async passwordAnswer(q: string): Promise<AssistantReply> {
+    const all = await this.passwords.load();
+    const base = { total: null, totalLabel: null };
+    if (!all.length) {
+      return { ...base, answer: 'You have no saved passwords yet. Add them in Profile → Passwords (you can paste a whole list). They stay encrypted on this phone.', items: [], suggestions: ['Pending bills'] };
+    }
+    const hits = matchEntries(q, all);
+    const items = (hits.length ? hits : all).slice(0, 25).map((e) => ({ label: e.title, amount: null, detail: e.username || 'no login ID', link: `/settings/passwords/${e.id}/edit`, secretId: e.id }));
+    const answer = hits.length
+      ? `Found ${hits.length === 1 ? '1 saved login' : `${hits.length} saved logins`}. Tap "Show" and verify with your fingerprint to see a password.`
+      : `No saved login matches that. Here ${all.length === 1 ? 'is your saved login' : `are your ${Math.min(all.length, 25)} saved logins`}.`;
+    return { ...base, answer, items, suggestions: all.slice(0, 3).map((e) => `${e.title} password`) };
+  }
+
+  private tripData: TripData | null = null;
+
+  private async loadData(): Promise<void> {
     const s = this.store;
-    return Promise.all(
-      [s.transactions, s.messages, s.categories, s.bankAccounts, s.bills, s.billPayments, s.loans, s.subscriptions, s.policies, s.expenses].map((c) => c.load()),
-    );
+    await Promise.all([
+      ...[s.transactions, s.messages, s.categories, s.bankAccounts, s.bills, s.billPayments, s.loans, s.subscriptions, s.policies, s.expenses, s.otpCodes].map((c) => c.load()),
+      // Trips are shared with other members: fetched fresh so balances are current.
+      Promise.all([this.trips.trips(), this.trips.allMembers(), this.trips.allExpenses(), this.trips.allSettlements()])
+        .then(([trips, members, expenses, settlements]) => (this.tripData = { trips, members, expenses, settlements }))
+        .catch(() => undefined),
+    ]);
   }
 
   private data(): AssistantData {
@@ -71,6 +107,9 @@ export class AssistantService {
       subscriptions: s.subscriptions.items(),
       insurance_policies: s.policies.items(),
       expenses: s.expenses.items(),
+      otp_codes: s.otpCodes.items(),
+      trips: this.tripData ?? undefined,
+      me: this.auth.userId(),
     };
   }
 }

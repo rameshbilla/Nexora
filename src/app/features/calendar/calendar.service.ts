@@ -2,23 +2,18 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { ReminderSchedulerService } from '../../core/notifications/reminder-scheduler.service';
 import { SettingsService } from '../../core/settings/settings.service';
 import { DataStore } from '../../core/state/data-store';
-import { BILL_TYPES } from '../../shared/domain/catalog';
 import { addDays, startOfMonth, toIsoDate } from '../../shared/domain/dates';
-import { nextEmiDate } from '../../shared/domain/loan-math';
 import { buildReminderDrafts } from '../../shared/domain/reminders';
-import { IsoDate, Paise, TileColor } from '../../shared/models/domain';
+import { buildDueEvents, DueEvent } from '../../shared/domain/calendar-events';
+import { IsoDate, Paise } from '../../shared/models/domain';
+import { SecureStore } from '../../core/native/secure-storage';
 import { BillsService } from '../bills/bills.service';
 
-export interface CalendarEvent {
-  id: string;
-  date: IsoDate;
-  title: string;
-  subtitle: string;
-  amount: Paise | null;
-  icon: string;
-  color: TileColor;
-  link: string;
-}
+const HIDDEN_KEY = 'calendar.hidden';
+const HIDE_PAID_KEY = 'calendar.hidePaid';
+
+/** A due date shown on the calendar (see shared/domain/calendar-events.ts). */
+export type CalendarEvent = DueEvent;
 
 export interface CalendarDay {
   date: IsoDate;
@@ -37,30 +32,95 @@ export class CalendarService {
 
   readonly month = signal(startOfMonth(new Date()));
   readonly selected = signal<IsoDate>(toIsoDate(new Date()));
+  /** Bumps once a minute while the calendar is open so "today", due and overdue stay correct. */
+  private readonly tick = signal(0);
+  private timer: ReturnType<typeof setInterval> | null = null;
 
-  readonly events = computed<CalendarEvent[]>(() => {
-    const out: CalendarEvent[] = [];
-    for (const v of this.bills.upcoming()) {
-      const meta = BILL_TYPES[v.bill.bill_type];
-      out.push({ id: `b-${v.bill.id}`, date: v.bill.due_date, title: `${meta.label} Bill`, subtitle: 'Due', amount: v.bill.expected_amount - v.paidAmount, icon: meta.icon, color: v.bill.bill_type === 'electricity' ? 'red' : meta.color, link: `/finance/bills/${v.bill.id}` });
-    }
-    for (const l of this.store.loans.items()) {
-      const d = nextEmiDate(l);
-      if (d) out.push({ id: `l-${l.id}`, date: d, title: `${l.lender} EMI`, subtitle: 'Loan EMI', amount: l.emi_amount, icon: 'home-outline', color: 'amber', link: `/finance/loans/${l.id}` });
-    }
-    for (const p of this.store.policies.items()) {
-      if (p.renewal_date) out.push({ id: `p-${p.id}`, date: p.renewal_date, title: `${p.plan_name} Renewal`, subtitle: p.insurer, amount: p.premium, icon: 'car-outline', color: 'green', link: `/finance/policies/${p.id}` });
-    }
-    for (const s of this.store.subscriptions.items()) {
-      if (s.active) out.push({ id: `s-${s.id}`, date: s.next_renewal, title: `${s.service} renewal`, subtitle: 'Subscription', amount: s.amount, icon: 'repeat-outline', color: 'violet', link: '/finance/policies' });
-    }
-    for (const r of this.store.reminders.items()) {
-      if (r.entity_type === 'personal' && !r.done) out.push({ id: `r-${r.id}`, date: r.due_date, title: r.title, subtitle: r.subtitle, amount: r.amount, icon: 'notifications-outline', color: 'blue', link: '/tabs/calendar' });
-    }
-    return out.sort((a, b) => a.date.localeCompare(b.date));
+  /** Date range covered: the visible month grid plus the next 60 days (for "upcoming"). */
+  private readonly range = computed(() => {
+    this.tick(); // re-evaluate as time passes
+    const today = new Date();
+    const first = startOfMonth(this.month());
+    const gridStart = addDays(first, -first.getDay());
+    const gridEnd = addDays(gridStart, 41);
+    // Include the last month too, so overdue items still show in "upcoming".
+    const back = addDays(today, -31);
+    const ahead = addDays(today, 60);
+    return { from: gridStart < back ? gridStart : back, to: gridEnd > ahead ? gridEnd : ahead };
   });
 
-  readonly eventDates = computed(() => new Set(this.events().map((e) => e.date)));
+  /** Every due date in range, with paid / due / overdue status from linked payments. */
+  readonly events = computed<CalendarEvent[]>(() => {
+    const r = this.range();
+    return buildDueEvents(
+      {
+        bills: this.store.bills.items(),
+        billPayments: this.store.billPayments.items(),
+        loans: this.store.loans.items(),
+        policies: this.store.policies.items(),
+        subscriptions: this.store.subscriptions.items(),
+        reminders: this.store.reminders.items(),
+        transactions: this.store.transactions.items(),
+      },
+      r.from,
+      r.to,
+      new Date(),
+    );
+  });
+
+  /** Paid items the user removed from the calendar, and the "hide paid" switch (kept on this phone). */
+  readonly hidden = signal<ReadonlySet<string>>(new Set());
+  readonly hidePaid = signal(false);
+  private prefsLoaded = false;
+
+  /** Events shown on the calendar: without removed items, and without paid ones when hidden. */
+  readonly shown = computed(() => {
+    const h = this.hidden();
+    const hidePaid = this.hidePaid();
+    return this.events().filter((e) => !h.has(e.id) && !(hidePaid && e.status === 'paid'));
+  });
+
+  async loadPrefs(): Promise<void> {
+    if (this.prefsLoaded) return;
+    this.prefsLoaded = true;
+    try {
+      this.hidden.set(new Set(JSON.parse((await SecureStore.get({ key: HIDDEN_KEY })).value ?? '[]') as string[]));
+      this.hidePaid.set((await SecureStore.get({ key: HIDE_PAID_KEY })).value === '1');
+    } catch {
+      /* first run */
+    }
+  }
+
+  async setHidePaid(on: boolean): Promise<void> {
+    this.hidePaid.set(on);
+    await SecureStore.set({ key: HIDE_PAID_KEY, value: on ? '1' : '0' }).catch(() => undefined);
+  }
+
+  /** Removes paid items from the calendar. Done personal reminders are deleted; bills, EMIs and renewals are only hidden here. */
+  async removePaid(events: readonly CalendarEvent[]): Promise<number> {
+    const paid = events.filter((e) => e.status === 'paid');
+    if (!paid.length) return 0;
+    const next = new Set(this.hidden());
+    for (const e of paid) {
+      if (e.kind === 'reminder') await this.store.reminders.remove(e.entityId).catch(() => undefined);
+      next.add(e.id);
+    }
+    this.hidden.set(next);
+    await SecureStore.set({ key: HIDDEN_KEY, value: JSON.stringify([...next].slice(-500)) }).catch(() => undefined);
+    return paid.length;
+  }
+
+  readonly eventDates = computed(() => new Set(this.shown().map((e) => e.date)));
+  /** Most urgent status per day (for coloured dots): overdue > due > upcoming > unknown > paid. */
+  readonly dayStatus = computed(() => {
+    const rank = { overdue: 0, due: 1, upcoming: 2, unknown: 3, paid: 4 } as const;
+    const m = new Map<IsoDate, DueEvent['status']>();
+    for (const e of this.shown()) {
+      const cur = m.get(e.date);
+      if (!cur || rank[e.status] < rank[cur]) m.set(e.date, e.status);
+    }
+    return m;
+  });
 
   /** 6-week grid starting on Sunday, matching the mockup. */
   readonly grid = computed<CalendarDay[]>(() => {
@@ -77,14 +137,38 @@ export class CalendarService {
     });
   });
 
-  readonly selectedEvents = computed(() => this.events().filter((e) => e.date === this.selected()));
+  readonly selectedEvents = computed(() => this.shown().filter((e) => e.date === this.selected()));
   readonly upcomingEvents = computed(() => {
     const today = toIsoDate(new Date());
-    return this.events().filter((e) => e.date >= today).slice(0, 8);
+    return this.shown().filter((e) => (e.date >= today && e.status !== 'paid') || (e.status === 'overdue')).slice(0, 8);
   });
 
   load(force = false) {
     return Promise.all([this.store.loadCore(force), this.store.reminders.load(force)]);
+  }
+
+
+  /**
+   * Keeps the calendar current while it is on screen: reloads bills, loans, policies,
+   * subscriptions, reminders and payments now and every minute (Realtime also pushes changes),
+   * then re-schedules the phone's reminder notifications.
+   */
+  startAuto(): void {
+    void this.loadPrefs();
+    void this.refresh();
+    if (this.timer) return;
+    this.timer = setInterval(() => void this.refresh(), 60_000);
+  }
+
+  stopAuto(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  private async refresh(): Promise<void> {
+    await this.load(true).catch(() => undefined);
+    this.tick.update((t) => t + 1);
+    await this.scheduleNotifications().catch(() => 0);
   }
 
   shiftMonth(delta: number) {
