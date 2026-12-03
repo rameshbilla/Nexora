@@ -2,12 +2,12 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { SecureStore } from '../../core/native/secure-storage';
 import { DataStore } from '../../core/state/data-store';
 import { nonTransactionReason } from '../../shared/domain/txn-filter';
-import { describeTransaction, TxnDescription } from '../../shared/domain/txn-label';
+import { counterpartyOf, describeTransaction, TxnDescription } from '../../shared/domain/txn-label';
 import { parseBankAlert, ParsedBankAlert, resolveTxnAt } from '../../shared/domain/bank-alert-parser';
 import { matchAccount } from '../../shared/domain/account-match';
 import { parseCardStatement } from '../../shared/domain/card-statement';
-import { isCategoryRule, learnedCategory, payeeKey, sameUncategorisedPayee } from '../../shared/domain/category-rules';
-import { transactionDedupeKey } from '../../shared/domain/dedupe';
+import { isCategoryRule, learnedCategory, payeeKey, samePayee } from '../../shared/domain/category-rules';
+import { duplicateCopies, transactionDedupeKey } from '../../shared/domain/dedupe';
 import { startOfMonth } from '../../shared/domain/dates';
 import { bankWise, bucketBars, categoryWise, dailyBars, estimatedBalance, balanceTrend, monthSummary } from '../../shared/domain/summary';
 import { BankAccount, NewRow, Paise, Transaction, TxnChannel, TxnDirection } from '../../shared/models/domain';
@@ -127,15 +127,35 @@ export class FinanceService {
     return this.descriptions().get(t.id) ?? describeTransaction(t, null, null);
   }
 
-  load(force = false) {
+  async load(force = false) {
     void this.store.messages.load(force);
-    return Promise.all([
+    const r = await Promise.all([
       this.store.transactions.load(force),
       this.store.bankAccounts.load(force),
       this.store.categories.load(force),
       this.store.expenses.load(force),
       this.store.rules.load(force).catch(() => undefined),
     ]);
+    await this.setAsideDuplicates().catch(() => 0);
+    return r;
+  }
+
+  private dedupeRunning = false;
+
+  /**
+   * The same payment saved twice (same bank reference, e.g. by SMS and by e-mail) is counted
+   * once: extra copies are moved out of the totals (status `rejected`, can be restored from Review).
+   */
+  async setAsideDuplicates(): Promise<number> {
+    if (this.dedupeRunning) return 0;
+    this.dedupeRunning = true;
+    try {
+      const ids = duplicateCopies(this.transactions());
+      for (const id of ids) await this.store.transactions.patch(id, { status: 'rejected' });
+      return ids.length;
+    } finally {
+      this.dedupeRunning = false;
+    }
   }
 
   /** Category the user taught for this payee ("Swiggy → Food & Dining"), if any. */
@@ -261,17 +281,21 @@ export class FinanceService {
     const account = matchAccount({ accountLast4: p.accountLast4, bank: p.bank, text: origin.text ?? '', sender: origin.sender }, this.accounts());
     // When the SMS / email arrived, not when it was imported.
     const txnAt = resolveTxnAt(p.txnDate, origin.receivedAt ?? null);
+    // Payee from the parser, else the name the message gives ("To Susmitha Billa On …").
+    const party =
+      p.counterparty ??
+      (origin.text ? counterpartyOf({ counterparty: '', description: '', direction: p.direction } as unknown as Transaction, { subject: '', snippet: origin.text }) : null);
     return this.store.transactions.add({
       bank_account_id: account?.id ?? null,
       direction: p.direction,
       amount: p.amount,
       txn_at: txnAt,
       channel: p.channel,
-      counterparty: p.counterparty ?? (p.direction === 'credit' ? 'Credit' : 'Debit'),
+      counterparty: party ?? (p.direction === 'credit' ? 'Credit' : 'Debit'),
       description: p.bank ? `${p.bank} alert` : 'Shared bank alert',
       reference: p.reference,
       // Learned from the user's earlier choice for this payee.
-      category_id: this.learnedCategory(p.counterparty),
+      category_id: this.learnedCategory(party),
       is_self_transfer: false,
       source: origin.source,
       source_message_id: origin.messageId,
@@ -387,7 +411,8 @@ export class FinanceService {
   async setCategory(id: string, categoryId: string | null): Promise<{ others: number; payee: string | null }> {
     await this.store.transactions.patch(id, { category_id: categoryId });
     const t = this.transactions().find((x) => x.id === id);
-    const key = payeeKey(t?.counterparty);
+    const payee = t ? this.partyName(t) : null;
+    const key = payeeKey(payee);
     if (!t || !key || !categoryId) return { others: 0, payee: null };
     try {
       await this.store.rules.load();
@@ -398,11 +423,17 @@ export class FinanceService {
       /* learning is best effort: the category itself is saved */
     }
     let others = 0;
-    for (const o of sameUncategorisedPayee(this.transactions(), t)) {
+    const same = this.transactions().filter((o) => o.id !== t.id && !o.deleted_at && !o.category_id && o.status !== 'rejected' && samePayee(payeeKey(this.partyName(o)), key));
+    for (const o of same) {
       await this.store.transactions.patch(o.id, { category_id: categoryId }).catch(() => undefined);
       others++;
     }
-    return { others, payee: t.counterparty };
+    return { others, payee };
+  }
+
+  /** Who the money went to / came from: the saved payee, or the name read from the original message. */
+  partyName(t: Transaction): string | null {
+    return payeeKey(t.counterparty) ? t.counterparty : this.describe(t).party;
   }
 
   setAccount(id: string, bankAccountId: string | null) {

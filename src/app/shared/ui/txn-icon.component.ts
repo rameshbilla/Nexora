@@ -17,7 +17,7 @@ import { BankBrand } from '../domain/txn-label';
     } @else {
       <span [class]="'nx-tile ' + color()" aria-hidden="true"><ion-icon [name]="icon()"></ion-icon></span>
     }
-    <span class="dir" [class.in]="direction() === 'credit'" aria-hidden="true"><ion-icon [name]="direction() === 'credit' ? 'arrow-down' : 'arrow-up'"></ion-icon></span>
+    <span class="dir" [class.in]="direction() === 'credit'" aria-hidden="true"><ion-icon [name]="direction() === 'credit' ? 'arrow-up' : 'arrow-down'"></ion-icon></span>
   `,
   styles: `
     :host { position: relative; display: inline-flex; flex: none; }

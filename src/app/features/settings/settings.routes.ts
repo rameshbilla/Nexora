@@ -9,6 +9,7 @@ export const SETTINGS_ROUTES: Routes = [
   { path: 'app', loadComponent: () => import('./app-settings.page').then((m) => m.AppSettingsPage) },
   { path: 'passwords', loadComponent: () => import('./passwords.page').then((m) => m.PasswordsPage) },
   { path: 'passwords/new', loadComponent: () => import('./password-form.page').then((m) => m.PasswordFormPage) },
+  { path: 'passwords/backup', loadComponent: () => import('./password-backup.page').then((m) => m.PasswordBackupPage) },
   { path: 'passwords/import', loadComponent: () => import('./password-import.page').then((m) => m.PasswordImportPage) },
   { path: 'passwords/:id/edit', loadComponent: () => import('./password-form.page').then((m) => m.PasswordFormPage) },
   { path: 'help', loadComponent: () => import('./help.page').then((m) => m.HelpPage) },

@@ -5,6 +5,7 @@ import { SmsImportService } from './sms-import.service';
 import { MESSAGE_CATEGORIES, MESSAGE_CATEGORY_ORDER } from '../../shared/domain/catalog';
 import { isOtpExpired } from '../../shared/domain/otp';
 import { isMoneyMessage } from '../../shared/domain/message-relevance';
+import { amountsIn, searchAmount } from '../../shared/domain/amount-search';
 import { Message, MessageCategorySlug, MessageChannel } from '../../shared/models/domain';
 
 export type ChannelFilter = 'all' | 'email' | 'sms';
@@ -94,6 +95,8 @@ export class MessagesService {
 
   search(term: string): Message[] {
     const t = term.trim().toLowerCase();
+    const amt = searchAmount(t);
+    if (amt !== null) return this.visible().filter((m) => amountsIn(`${m.subject} ${m.snippet}`).includes(amt)).slice(0, 50);
     if (t.length < 2) return [];
     return this.visible().filter((m) => `${m.sender} ${m.subject} ${m.snippet}`.toLowerCase().includes(t)).slice(0, 50);
   }
@@ -181,6 +184,8 @@ export class MessagesService {
 
   /** Text search within a list of messages (sender, subject, text). */
   filter(list: readonly Message[], term: string): Message[] {
+    const amt = searchAmount(term);
+    if (amt !== null) return list.filter((m) => amountsIn(`${m.subject} ${m.snippet}`).includes(amt));
     const words = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [...list];
     return list.filter((m) => {
