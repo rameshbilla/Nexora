@@ -149,6 +149,22 @@ export class CalendarService {
     return true;
   }
 
+  /** Whether "Not recurring" applies: a repeating bill or an active subscription. */
+  canStopRepeating(e: CalendarEvent): boolean {
+    if (e.kind === 'bill') return (this.store.bills.items().find((b) => b.id === e.entityId)?.recurrence ?? 'none') !== 'none';
+    return e.kind === 'subscription';
+  }
+
+  /**
+   * "Not recurring": a bill stops repeating (only its current due date stays); a subscription is
+   * switched off, so none of its future renewals are listed.
+   */
+  async stopRepeating(e: CalendarEvent): Promise<void> {
+    if (e.kind === 'bill') await this.store.bills.patch(e.entityId, { recurrence: 'none' });
+    else if (e.kind === 'subscription') await this.store.subscriptions.patch(e.entityId, { active: false });
+    await this.scheduleNotifications().catch(() => 0);
+  }
+
   /** Hides any item (paid or not) from the calendar on this phone. */
   async hide(e: CalendarEvent): Promise<void> {
     const next = new Set(this.hidden());
@@ -204,7 +220,7 @@ export class CalendarService {
   });
 
   load(force = false) {
-    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.loadPrefs()]);
+    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.messages.load(), this.loadPrefs()]);
   }
 
 
@@ -227,8 +243,15 @@ export class CalendarService {
 
   private async refresh(): Promise<void> {
     await this.load(true).catch(() => undefined);
+    // Bills paid by bank transfer / UPI: mark them paid from the matching transaction.
+    await this.bills.autoMatchAll().catch(() => 0);
     this.tick.update((t) => t + 1);
     await this.scheduleNotifications().catch(() => 0);
+  }
+
+  /** After new SMS / transactions: mark matching bills paid and refresh reminders. */
+  async afterNewTransactions(): Promise<void> {
+    if ((await this.bills.autoMatchAll().catch(() => 0)) > 0) await this.scheduleNotifications().catch(() => 0);
   }
 
   shiftMonth(delta: number) {

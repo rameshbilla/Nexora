@@ -29,7 +29,7 @@ export class BillsService {
   readonly pendingTotal = computed(() => this.upcoming().reduce((s, v) => s + v.bill.expected_amount - v.paidAmount, 0));
 
   load(force = false) {
-    return Promise.all([this.store.bills.load(force), this.store.billPayments.load(force), this.store.transactions.load(force)]);
+    return Promise.all([this.store.bills.load(force), this.store.billPayments.load(force), this.store.transactions.load(force), this.store.messages.load()]);
   }
 
   list(filter: BillFilter): BillView[] {
@@ -86,7 +86,12 @@ export class BillsService {
   /** Transactions that could be this bill's payment, best first. */
   candidates(bill: Bill): MatchCandidate[] {
     const used = new Set(this.store.billPayments.items().map((p) => p.transaction_id).filter(Boolean));
-    return findPaymentCandidates(bill, this.store.transactions.items()).filter((c) => !used.has(c.transaction.id));
+    const msgs = new Map(this.store.messages.items().map((m) => [m.id, m]));
+    const textOf = (t: { source_message_id: string | null }) => {
+      const m = t.source_message_id ? msgs.get(t.source_message_id) : undefined;
+      return m ? `${m.sender} ${m.subject} ${m.snippet}` : '';
+    };
+    return findPaymentCandidates(bill, this.store.transactions.items(), textOf).filter((c) => !used.has(c.transaction.id));
   }
 
   /**

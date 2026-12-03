@@ -149,3 +149,74 @@ export function balanceTrend(txns: readonly Transaction[], openingBalance: Paise
   }
   return points;
 }
+
+export interface ReportedBalance {
+  balance: Paise;
+  /** When the bank quoted it ("Avl Bal Rs …" in the alert). */
+  at: string;
+  /** The transaction that alert was about (already included in the quoted balance). */
+  txnId: string;
+}
+
+export interface AccountBalanceRow {
+  account: BankAccount;
+  balance: Paise;
+  /** `alert`: last balance the bank quoted, plus movements since. `estimate`: opening balance plus all movements. */
+  source: 'alert' | 'estimate';
+  at: string | null;
+}
+
+export interface BalanceSheet {
+  total: Paise;
+  rows: AccountBalanceRow[];
+  /** Net of bank alerts not linked to any account yet (included in the total). */
+  unlinked: Paise;
+  unlinkedCount: number;
+}
+
+const moves = (t: Transaction) => t.status !== 'rejected' && !t.deleted_at;
+const net = (t: Transaction) => (t.direction === 'credit' ? t.amount : -t.amount);
+
+/**
+ * Money in the user's own bank accounts, debit cards and wallets: credit cards are left out
+ * (their spends are owed, not money held). Per account: the balance the bank last quoted in an
+ * alert plus everything after it, else the opening balance plus every credit and minus every
+ * debit. Bank alerts not linked to an account are added too, so every expense is deducted.
+ * Two accounts quoting the very same balance at the same moment (a debit card and its bank
+ * account) count once.
+ */
+export function balanceSheet(accounts: readonly BankAccount[], txns: readonly Transaction[], reported: (accountId: string) => ReportedBalance | null): BalanceSheet {
+  const held = accounts.filter((a) => a.is_own && a.account_type !== 'credit_card' && !(a as { deleted_at?: string | null }).deleted_at);
+  const allIds = new Set(accounts.map((a) => a.id));
+  const rows: AccountBalanceRow[] = [];
+  const seenQuotes = new Set<string>();
+  for (const a of held) {
+    const mine = txns.filter((t) => t.bank_account_id === a.id && moves(t));
+    const r = reported(a.id);
+    if (r) {
+      const after = mine.filter((t) => t.id !== r.txnId && t.txn_at > r.at).reduce((s, t) => s + net(t), 0);
+      const quote = `${r.at}|${r.balance}`;
+      const dup = seenQuotes.has(quote);
+      seenQuotes.add(quote);
+      rows.push({ account: a, balance: dup ? after : r.balance + after, source: 'alert', at: r.at });
+    } else {
+      rows.push({ account: a, balance: a.opening_balance + mine.reduce((s, t) => s + net(t), 0), source: 'estimate', at: null });
+    }
+  }
+  const loose = txns.filter((t) => moves(t) && !t.is_self_transfer && (!t.bank_account_id || !allIds.has(t.bank_account_id)));
+  const unlinked = loose.reduce((s, t) => s + net(t), 0);
+  return { total: rows.reduce((s, r) => s + r.balance, 0) + unlinked, rows, unlinked, unlinkedCount: loose.length };
+}
+
+/** Weekly points for the sparkline: today's total minus what moved in and out after each point. */
+export function sheetTrend(total: Paise, accounts: readonly BankAccount[], txns: readonly Transaction[], today: Date = new Date()): Paise[] {
+  const cards = new Set(accounts.filter((a) => a.account_type === 'credit_card').map((a) => a.id));
+  const counted = txns.filter((t) => moves(t) && !(t.bank_account_id && cards.has(t.bank_account_id)));
+  const start = startOfMonth(new Date(today.getFullYear(), today.getMonth() - 1, 1));
+  const points: Paise[] = [];
+  for (let i = 0; i <= 8; i++) {
+    const cutoff = new Date(start.getTime() + i * 7 * 86_400_000).toISOString();
+    points.push(total - counted.filter((t) => t.txn_at > cutoff).reduce((s, t) => s + net(t), 0));
+  }
+  return points;
+}

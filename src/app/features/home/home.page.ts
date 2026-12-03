@@ -43,7 +43,7 @@ import { DashboardService } from './dashboard.service';
 
         <section class="nx-hero balance" aria-label="Total balance">
           <div class="row">
-            <span class="lbl">Total Balance <ion-icon name="chevron-down" aria-hidden="true"></ion-icon></span>
+            <button class="lbl" type="button" (click)="showSheet.set(!showSheet())" [attr.aria-expanded]="showSheet()">Total Balance <ion-icon [name]="showSheet() ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></ion-icon></button>
             <button class="eye" type="button" (click)="hidden.set(!hidden())" [attr.aria-label]="hidden() ? 'Show balance' : 'Hide balance'">
               <ion-icon [name]="hidden() ? 'eye-off' : 'eye'"></ion-icon>
             </button>
@@ -55,7 +55,19 @@ import { DashboardService } from './dashboard.service';
             }
           </div>
           <nx-sparkline class="spark" [points]="dash.trend()" />
-          <p class="est">Estimated from your bank alerts and opening balances</p>
+          <p class="est">Bank accounts only (credit cards not included), after all expenses. Tap "Total Balance" for details.</p>
+          @if (showSheet()) {
+            <ul class="sheet">
+              @for (r of dash.sheet().rows; track r.account.id) {
+                <li><span>{{ r.account.nickname || r.account.bank_name }} ••{{ r.account.last4 }}<small>{{ r.source === 'alert' ? 'Bank-reported balance' : 'Opening balance + alerts' }}</small></span><b>{{ hidden() ? '•••' : (r.balance | inr) }}</b></li>
+              } @empty {
+                <li><span>No bank account added<small>Add one in Profile → My Accounts</small></span></li>
+              }
+              @if (dash.sheet().unlinkedCount) {
+                <li><span>Alerts not linked to an account<small>{{ dash.sheet().unlinkedCount }} transactions · link them in Finance</small></span><b>{{ hidden() ? '•••' : (dash.sheet().unlinked | inr) }}</b></li>
+              }
+            </ul>
+          }
         </section>
 
         <div class="nx-grid-2">
@@ -144,7 +156,11 @@ import { DashboardService } from './dashboard.service';
     .who p { margin: 2px 0 0; color: var(--nx-muted); font-size: 13px; }
     .balance { padding-bottom: 0; }
     .balance .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .lbl { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; opacity: 0.95; }
+    .lbl { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; opacity: 0.95; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+    .sheet { list-style: none; margin: 0 0 12px; padding: 8px 12px; border-radius: 14px; background: rgba(255,255,255,.14); position: relative; display: flex; flex-direction: column; gap: 8px; }
+    .sheet li { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
+    .sheet li span { display: flex; flex-direction: column; }
+    .sheet small { font-size: 10.5px; opacity: .75; }
     .eye { background: none; border: 0; color: #fff; font-size: 22px; padding: 4px; cursor: pointer; }
     .amt { justify-content: flex-start; margin-top: 6px; }
     .big { font-size: 32px; letter-spacing: -0.01em; }
@@ -179,6 +195,7 @@ export class HomePage implements OnInit {
   readonly hidden = signal(false);
   readonly topAlerts = computed(() => this.dash.alerts().slice(0, 4));
   readonly change = computed(() => this.dash.summary().incomeChangePct);
+  readonly showSheet = signal(false);
 
   ngOnInit(): void {
     void this.load();

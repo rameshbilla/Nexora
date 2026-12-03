@@ -96,7 +96,7 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
 
           <section class="nx-card">
             <div class="nx-field">
-              <label for="td-cat">Category</label>
+              <span class="catlbl"><label for="td-cat">Category</label><a routerLink="/finance/categories" [queryParams]="{ txn: t.id }">+ New category</a></span>
               <select id="td-cat" [value]="t.category_id ?? ''" (change)="setCategory($any($event.target).value)">
                 <option value="">Uncategorized</option>
                 @for (c of svc.categories(); track c.id) { <option [value]="c.id" [selected]="c.id === t.category_id">{{ c.name }}</option> }
@@ -143,6 +143,8 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
     </ion-content>
   `,
   styles: `
+    .catlbl { display: flex; justify-content: space-between; align-items: baseline; }
+    .catlbl a { color: var(--nx-primary); font: 500 12.5px var(--nx-font-body); text-decoration: none; }
     .head { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
     .big { font-size: 30px; }
     .bankline { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; }

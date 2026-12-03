@@ -84,6 +84,8 @@ export class SmsWatchService {
       if (otp) await this.toast.show(`New OTP from ${otp.sender}: ${otp.code}`, 'info');
       // New spends can cross a budget; new card statements need reminders.
       if (r.transactions) await this.budgets.check().catch(() => 0);
+      // A new payment may settle a bill: the calendar shows it paid right away.
+      if (r.transactions) await this.calendar.afterNewTransactions().catch(() => undefined);
       // New spends, refunds or AutoPay notices: re-run the smart checks.
       if (r.messages) await this.insights.runAll().catch(() => undefined);
       if (r.cardBills) await this.calendar.scheduleNotifications().catch(() => 0);

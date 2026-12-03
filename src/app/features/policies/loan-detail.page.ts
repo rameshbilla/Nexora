@@ -51,6 +51,26 @@ import { PoliciesService } from './policies.service';
             <dt>EMI day</dt><dd>{{ l.emi_day }} of each month</dd>
           </dl>
 
+          <section class="nx-card emis" aria-label="EMI deduction status">
+            <h2><ion-icon name="calendar-outline"></ion-icon> EMI deduction status</h2>
+            <ul>
+              @for (e of emiRows(); track e.date) {
+                <li [class]="e.state">
+                  <span class="d">{{ e.date | longDate }}</span>
+                  @switch (e.state) {
+                    @case ('deducted') { <span class="s">✓ Deducted {{ e.paidOn | longDate }} · {{ e.paidAmount | inr }}</span> }
+                    @case ('overdue') { <span class="s">⚠ Not deducted yet</span> }
+                    @case ('due') { <span class="s">Due today</span> }
+                    @default { <span class="s">Upcoming</span> }
+                  }
+                </li>
+              }
+            </ul>
+            @if (hasOverdue()) {
+              <p class="nx-muted small">Not seen? The EMI debit SMS may name the loan differently: add the loan account number (Edit), or open the debit in Finance and choose this loan under "Paid for".</p>
+            }
+          </section>
+
           @if (breakup(); as b) {
             <section class="nx-card calc" aria-label="Principal and interest">
               <h2><ion-icon name="calculator-outline"></ion-icon> Principal &amp; interest</h2>
@@ -139,6 +159,13 @@ import { PoliciesService } from './policies.service';
     .total { font-size: 13px; }
     .nx-row .body { text-decoration: none; color: inherit; }
     .trail { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+    .emis h2 { font: 600 15px var(--nx-font-display); margin: 0 0 8px; display: flex; gap: 6px; align-items: center; }
+    .emis ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .emis li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--nx-line); font-size: 13px; }
+    .emis li:last-child { border-bottom: 0; }
+    .emis li .s { font-weight: 600; text-align: right; }
+    .emis li.deducted .s { color: var(--nx-success); } .emis li.overdue .s { color: var(--nx-danger); } .emis li.due .s, .emis li.upcoming .s { color: var(--nx-warning); }
+    .emis .small { font-size: 12px; margin: 8px 0 0; }
     .calc h2 { font: 600 15px var(--nx-font-display); margin: 0; display: flex; gap: 6px; align-items: center; }
     .calc h3 { font: 600 14px var(--nx-font-display); margin: 14px 0 6px; }
     .calc .small { font-size: 12px; margin: 2px 0 8px; }
@@ -178,6 +205,8 @@ export class LoanDetailPage implements OnInit {
   readonly missed = computed(() => Math.max(0, this.elapsed() - this.payments().length));
   readonly suggestions = computed(() => (this.loan() ? this.svc.loanSuggestions(this.loan()!) : []));
   readonly confirmDelete = signal(false);
+  readonly emiRows = computed(() => (this.loan() ? this.svc.emiRows(this.loan()!) : []));
+  readonly hasOverdue = computed(() => this.emiRows().some((e) => e.state === 'overdue'));
   /** Principal / interest split by the EMI schedule. */
   readonly breakup = computed(() => {
     const l = this.loan();

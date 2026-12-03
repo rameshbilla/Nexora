@@ -8,6 +8,7 @@ import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, LongDatePipe, ShortDatePipe } from '../../shared/ui/pipes';
 import { monthlyCost, PoliciesService } from './policies.service';
+import { EmiRow } from '../../shared/domain/loan-math';
 
 type Tab = 'insurance' | 'loans' | 'subscriptions';
 
@@ -108,7 +109,11 @@ type Tab = 'insurance' | 'loans' | 'subscriptions';
               @for (l of svc.loans(); track l.id) {
                 <a class="nx-row" [routerLink]="['/finance/loans', l.id]">
                   <span class="nx-tile blue"><ion-icon [name]="ltype(l.loan_type).icon"></ion-icon></span>
-                  <span class="body"><span class="title">{{ ltype(l.loan_type).label }}</span><span class="sub">{{ l.lender }}{{ l.account_last4 ? ' · •••• ' + l.account_last4 : '' }}</span></span>
+                  <span class="body"><span class="title">{{ ltype(l.loan_type).label }}</span><span class="sub">{{ l.lender }}{{ l.account_last4 ? ' · •••• ' + l.account_last4 : '' }}</span>
+                    @if (svc.latestEmi(l); as e) {
+                      <span class="emi" [class]="'emi ' + e.state">{{ emiText(e) }}</span>
+                    }
+                  </span>
                   <span class="trail loan"><span class="nx-muted">Outstanding</span>{{ l.outstanding | inr }}<span class="nx-muted">EMI: {{ l.emi_amount | inr }}</span></span>
                 </a>
               } @empty {
@@ -121,6 +126,10 @@ type Tab = 'insurance' | 'loans' | 'subscriptions';
     </ion-content>
   `,
   styles: `
+    .emi { display: inline-block; margin-top: 4px; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; width: fit-content; }
+    .emi.deducted { background: color-mix(in srgb, var(--nx-success) 15%, transparent); color: var(--nx-success); }
+    .emi.overdue { background: color-mix(in srgb, var(--nx-danger) 15%, transparent); color: var(--nx-danger); }
+    .emi.due, .emi.upcoming { background: color-mix(in srgb, var(--nx-warning) 18%, transparent); color: var(--nx-warning); }
     .pol { display: flex; flex-direction: column; gap: 14px; }
     .top { display: flex; gap: 12px; align-items: center; }
     .ic { font-size: 30px; color: var(--nx-tile-blue); display: grid; }
@@ -141,6 +150,15 @@ type Tab = 'insurance' | 'loans' | 'subscriptions';
   `,
 })
 export class PoliciesPage implements OnInit {
+  /** "Nov EMI deducted on 6 Nov", "Dec EMI due 5 Dec", "Nov EMI not deducted yet". */
+  emiText(e: EmiRow): string {
+    const d = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    const m = new Date(`${e.date}T12:00:00`).toLocaleDateString('en-IN', { month: 'short' });
+    if (e.state === 'deducted') return `✓ ${m} EMI deducted on ${d(e.paidOn!)}`;
+    if (e.state === 'overdue') return `⚠ ${m} EMI not deducted yet (due ${d(e.date)})`;
+    return `${m} EMI due ${d(e.date)}`;
+  }
+
   readonly svc = inject(PoliciesService);
   readonly tab = signal<Tab>('insurance');
   readonly menu = signal(false);

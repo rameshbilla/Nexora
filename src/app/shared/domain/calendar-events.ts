@@ -40,7 +40,8 @@ export interface CalendarInput {
   transactions: readonly Transaction[];
 }
 
-const live = <T extends { deleted_at?: string | null; status?: string }>(rows: readonly T[]) => rows.filter((r) => !r.deleted_at && r.status !== 'rejected');
+/** Confirmed, not deleted. Items the app only guessed (status `suggested`, waiting in Review) are not due dates. */
+const live = <T extends { deleted_at?: string | null; status?: string }>(rows: readonly T[]) => rows.filter((r) => !r.deleted_at && r.status !== 'rejected' && r.status !== 'suggested');
 
 /** Status of an unpaid due date relative to today. `tracked`: payments for this item are being recorded. */
 function openStatus(date: IsoDate, todayIso: IsoDate, tracked: boolean): DueStatus {
