@@ -57,6 +57,23 @@ describe('calendar due events', () => {
     ]);
   });
 
+  it('a paid bill rolled forward is not listed again as an unpaid projection', () => {
+    const dec = bill({ id: 'B1', provider: 'Airtel', bill_type: 'internet', expected_amount: 999_00, due_date: '2026-12-10', recurrence: 'monthly' });
+    const jan = bill({ id: 'B2', provider: 'Airtel', bill_type: 'internet', expected_amount: 999_00, due_date: '2027-01-10', recurrence: 'monthly' });
+    const paid = payment({ bill_id: 'B1', paid_amount: 999_00, confirmed: true });
+    const ev = buildDueEvents({ ...empty(), bills: [dec, jan], billPayments: [paid] }, from, new Date(2027, 0, 31), today);
+    expect(ev.map((e) => [e.date, e.status])).toEqual([
+      ['2026-12-10', 'paid'],
+      ['2027-01-10', 'upcoming'],
+    ]);
+  });
+
+  it('a bill saved without an amount is paid once a payment is recorded', () => {
+    const b = bill({ id: 'B1', expected_amount: 0, due_date: '2026-12-10', recurrence: 'none' });
+    const ev = buildDueEvents({ ...empty(), bills: [b], billPayments: [payment({ bill_id: 'B1', paid_amount: 500_00, confirmed: true })] }, from, to, today);
+    expect(ev[0].status).toBe('paid');
+  });
+
   it('subscriptions repeat by cycle; personal reminders follow done', () => {
     const s: Subscription = { id: 'S1', user_id: 'u1', created_at: '', updated_at: '', deleted_at: null, service: 'Netflix', amount: 649_00, cycle: 'weekly', next_renewal: '2026-12-03', active: true, status: 'confirmed' };
     const r: Reminder = { id: 'R1', user_id: 'u1', created_at: '', updated_at: '', deleted_at: null, entity_type: 'personal', entity_id: null, title: 'PUC', subtitle: '', amount: null, remind_at: '', due_date: '2026-12-20', done: false, dedupe_key: 'x' };

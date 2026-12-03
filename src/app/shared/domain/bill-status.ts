@@ -23,7 +23,8 @@ export function computeBillStatus(bill: Bill, payments: readonly BillPayment[], 
   const daysToDue = daysBetween(today, fromIsoDate(bill.due_date));
 
   let status: BillStatus;
-  if (paidAmount >= bill.expected_amount && bill.expected_amount > 0) status = 'paid';
+  // A bill saved without an amount counts as paid once any payment is recorded.
+  if (paidAmount > 0 && paidAmount >= bill.expected_amount) status = 'paid';
   else if (paidAmount > 0) status = 'partially_paid';
   else if (mine.some((p) => !p.confirmed)) status = 'unconfirmed';
   else if (daysToDue < 0) status = 'overdue';

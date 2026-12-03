@@ -58,9 +58,17 @@ import { CalendarEvent, CalendarService } from './calendar.service';
           </form>
         }
 
+        <div class="nx-segment" role="tablist" aria-label="Which reminders">
+          <button type="button" role="tab" [class.active]="view() === 'day'" [attr.aria-selected]="view() === 'day'" (click)="view.set('day')">{{ isToday() ? 'Today' : selShort() }}</button>
+          <button type="button" role="tab" [class.active]="view() === 'all'" [attr.aria-selected]="view() === 'all'" (click)="view.set('all')">All ({{ svc.shown().length }})</button>
+        </div>
         <div class="nx-section-head">
-          <h2>{{ isToday() ? "Today's Reminders" : 'Reminders on ' + selLabel() }}</h2>
-          <a routerLink="/finance/bills">See All <ion-icon name="arrow-forward"></ion-icon></a>
+          <h2>{{ view() === 'all' ? 'All reminders' : isToday() ? "Today's Reminders" : 'Reminders on ' + selLabel() }}</h2>
+          @if (svc.hidden().size) {
+            <button class="link" type="button" (click)="unhideAll()">Show {{ svc.hidden().size }} hidden</button>
+          } @else {
+            <a routerLink="/finance/bills">Bills <ion-icon name="arrow-forward"></ion-icon></a>
+          }
         </div>
         <div class="paidbar">
           <label class="tg"><input type="checkbox" role="switch" [checked]="svc.hidePaid()" (change)="svc.setHidePaid($any($event.target).checked)" /> Hide paid</label>
@@ -70,18 +78,31 @@ import { CalendarEvent, CalendarService } from './calendar.service';
         </div>
         <div class="nx-list">
           @for (e of list(); track e.id) {
-            <div class="itemrow">
-              <a class="nx-row" [routerLink]="e.link">
-                <span [class]="'nx-tile ' + e.color"><ion-icon [name]="e.icon"></ion-icon></span>
-                <span class="body"><span class="title">{{ e.title }}</span>
-                  <span class="sub">{{ e.subtitle }} · {{ short(e.date) }}</span></span>
-                <span class="trail st">
-                  @if (e.amount !== null) { <b>{{ e.amount | inr }}</b> }
-                  <span class="nx-pill" [class.ok]="e.status === 'paid'" [class.bad]="e.status === 'overdue'" [class.warn]="e.status === 'due'" [class.info]="e.status === 'upcoming'">{{ statusText(e) }}</span>
-                </span>
-              </a>
-              @if (e.status === 'paid') {
-                <button class="rm" type="button" (click)="removeOne(e)" [attr.aria-label]="'Remove paid item ' + e.title + ' from the calendar'"><ion-icon name="close"></ion-icon></button>
+            <div class="itemrow" [class.open]="openId() === e.id">
+              <div class="rowline">
+                <a class="nx-row" [routerLink]="e.link">
+                  <span [class]="'nx-tile ' + e.color"><ion-icon [name]="e.icon"></ion-icon></span>
+                  <span class="body"><span class="title">{{ e.title }}</span>
+                    <span class="sub">{{ e.subtitle }} · {{ short(e.date) }}</span></span>
+                  <span class="trail st">
+                    @if (e.amount !== null) { <b>{{ e.amount | inr }}</b> }
+                    <span class="nx-pill" [class.ok]="e.status === 'paid'" [class.bad]="e.status === 'overdue'" [class.warn]="e.status === 'due'" [class.info]="e.status === 'upcoming'">{{ statusText(e) }}</span>
+                  </span>
+                </a>
+                <button class="more" type="button" (click)="openId.set(openId() === e.id ? null : e.id)" [attr.aria-expanded]="openId() === e.id" [attr.aria-label]="'Actions for ' + e.title"><ion-icon name="ellipsis-vertical"></ion-icon></button>
+              </div>
+              @if (openId() === e.id) {
+                <div class="acts">
+                  @if (e.status === 'paid') {
+                    <button type="button" (click)="unpay(e)" [disabled]="busy()"><ion-icon name="arrow-undo-outline"></ion-icon> Mark unpaid</button>
+                  } @else {
+                    <button type="button" class="primary" (click)="pay(e)" [disabled]="busy()"><ion-icon name="checkmark-done-outline"></ion-icon> {{ e.kind === 'reminder' ? 'Mark done' : 'Mark paid' }}</button>
+                  }
+                  @if (e.kind !== 'reminder') {
+                    <a [routerLink]="e.link"><ion-icon name="create-outline"></ion-icon> Open / edit</a>
+                  }
+                  <button type="button" (click)="hideOne(e)" [disabled]="busy()"><ion-icon name="eye-off-outline"></ion-icon> Hide</button>
+                </div>
               }
             </div>
           } @empty {
@@ -120,8 +141,14 @@ import { CalendarEvent, CalendarService } from './calendar.service';
     .paidbar .tg input { width: 36px; height: 20px; accent-color: var(--nx-primary); }
     .link { display: inline-flex; gap: 4px; align-items: center; background: none; border: 0; padding: 0; color: var(--nx-primary); font: 500 13px var(--nx-font-body); cursor: pointer; }
     .itemrow { position: relative; }
-    .itemrow .nx-row { padding-right: 44px; }
-    .rm { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--nx-surface-2); color: var(--nx-muted); display: grid; place-items: center; font-size: 16px; cursor: pointer; }
+    .rowline { position: relative; }
+    .rowline .nx-row { padding-right: 44px; }
+    .more { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; border: 0; background: none; color: var(--nx-muted); display: grid; place-items: center; font-size: 18px; cursor: pointer; }
+    .itemrow.open .more { background: var(--nx-surface-2); color: var(--nx-primary); }
+    .acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 12px 12px 60px; }
+    .acts button, .acts a { display: inline-flex; gap: 5px; align-items: center; border: 1px solid var(--nx-line); background: var(--nx-surface); color: var(--nx-ink); border-radius: 999px; padding: 6px 12px; font: 500 12.5px var(--nx-font-body); text-decoration: none; cursor: pointer; }
+    .acts .primary { background: var(--nx-primary); border-color: var(--nx-primary); color: var(--nx-primary-contrast); }
+    .acts button:disabled { opacity: .5; }
   `,
 })
 export class CalendarPage implements OnInit, OnDestroy {
@@ -133,18 +160,62 @@ export class CalendarPage implements OnInit, OnDestroy {
   readonly label = computed(() => monthLabel(this.svc.month()));
   readonly isToday = computed(() => this.svc.selected() === this.today);
   readonly selLabel = computed(() => longDate(this.svc.selected()));
-  /** Selected day's events; on today, also show the next few so the list is useful. */
+  readonly view = signal<'day' | 'all'>('day');
+  readonly openId = signal<string | null>(null);
+  readonly busy = signal(false);
+  readonly selShort = computed(() => shortDate(this.svc.selected()));
+  /** "All": every item in range. Day: that day's items; on today, also everything upcoming and overdue. */
   readonly list = computed(() => {
+    if (this.view() === 'all') return this.svc.shown();
     const sel = this.svc.selectedEvents();
     if (!this.isToday()) return sel;
     const extra = this.svc.upcomingEvents().filter((e) => !sel.some((s) => s.id === e.id));
-    return [...sel, ...extra].slice(0, 6);
+    return [...sel, ...extra];
   });
   readonly paidInList = computed(() => this.list().filter((e) => e.status === 'paid'));
 
-  async removeOne(e: CalendarEvent): Promise<void> {
-    await this.svc.removePaid([e]);
-    await this.toast.show(`${e.title} removed from the calendar`, 'success');
+  private async act(fn: () => Promise<unknown>, done: string): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await fn();
+      this.openId.set(null);
+      await this.toast.show(done, 'success');
+    } catch (err) {
+      await this.toast.error(err);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  pay(e: CalendarEvent) {
+    return this.act(async () => {
+      await this.svc.markPaid(e);
+      await this.svc.scheduleNotifications().catch(() => 0);
+    }, e.kind === 'reminder' ? `${e.title} done` : `${e.title} marked paid`);
+  }
+
+  async unpay(e: CalendarEvent): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      const ok = await this.svc.markUnpaid(e);
+      this.openId.set(null);
+      if (ok) await this.toast.show(`${e.title} marked unpaid`, 'success');
+      else await this.toast.show('This payment was recorded on the bill. Open the bill to remove the payment.', 'info');
+    } catch (err) {
+      await this.toast.error(err);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  hideOne(e: CalendarEvent) {
+    return this.act(() => this.svc.hide(e), `${e.title} hidden from the calendar`);
+  }
+
+  unhideAll() {
+    return this.act(() => this.svc.unhideAll(), 'Hidden items are shown again');
   }
 
   async clearPaid(): Promise<void> {

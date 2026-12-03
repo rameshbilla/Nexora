@@ -50,16 +50,21 @@ import { PoliciesService } from './policies.service';
             <dt>EMI day</dt><dd>{{ l.emi_day }} of each month</dd>
           </dl>
 
-          <div class="nx-section-head"><h2>EMI payments</h2><span class="nx-muted total">{{ paidTotal() | inr }} paid</span></div>
+          <div class="nx-section-head"><h2>{{ meta().label }} transactions</h2><span class="nx-muted total">{{ paidTotal() | inr }} paid</span></div>
+          @if (l.account_last4 || l.account_number) {
+            <p class="nx-muted byacct">Every debit and credit that mentions loan account {{ mask(l.account_last4 ?? l.account_number?.slice(-4) ?? null) }} is shown here automatically.</p>
+          } @else {
+            <p class="nx-muted byacct">Add the loan account number (Edit) to collect all its transactions here automatically.</p>
+          }
           <div class="nx-list">
-            @for (t of payments(); track t.id) {
+            @for (t of txns(); track t.id) {
               <div class="nx-row">
-                <nx-txn-icon [bank]="fin.describe(t).bank" icon="arrow-up" color="red" direction="debit" />
-                <a class="body" [routerLink]="['/finance/transactions', t.id]"><span class="title">{{ fin.describe(t).label }}</span><span class="sub">{{ date(t.txn_at) }}</span></a>
-                <span class="trail"><b class="nx-amount nx-out">−{{ t.amount | inr }}</b><button class="unlink" type="button" (click)="unlink(t.id)">Remove</button></span>
+                <nx-txn-icon [bank]="fin.describe(t).bank" [icon]="t.direction === 'credit' ? 'arrow-down' : 'arrow-up'" [color]="t.direction === 'credit' ? 'green' : 'red'" [direction]="t.direction" />
+                <a class="body" [routerLink]="['/finance/transactions', t.id]"><span class="title">{{ fin.describe(t).label }}</span><span class="sub">{{ date(t.txn_at) }}{{ t.direction === 'credit' ? ' · Credit' : '' }}</span></a>
+                <span class="trail"><b class="nx-amount" [class.nx-out]="t.direction === 'debit'" [class.nx-in]="t.direction === 'credit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ t.amount | inr }}</b><button class="unlink" type="button" (click)="unlink(t.id)">Remove</button></span>
               </div>
             } @empty {
-              <nx-empty-state icon="receipt-outline" title="No EMI payments linked yet" text="EMI debits for this loan appear here. Only expenses are shown." />
+              <nx-empty-state icon="receipt-outline" title="No transactions for this loan yet" text="EMIs and other debits or credits for this loan account appear here." />
             }
           </div>
 
@@ -104,6 +109,7 @@ import { PoliciesService } from './policies.service';
     .total { font-size: 13px; }
     .nx-row .body { text-decoration: none; color: inherit; }
     .trail { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+    .byacct { font-size: 12px; margin: -4px 2px 8px; }
     .unlink { background: none; border: 0; padding: 0; color: var(--nx-muted); font: 12px var(--nx-font-body); cursor: pointer; text-decoration: underline; }
     .sugg { display: flex; flex-direction: column; gap: 10px; border: 1.5px dashed color-mix(in srgb, var(--nx-primary) 40%, transparent); }
     .sh { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -122,7 +128,9 @@ export class LoanDetailPage implements OnInit {
   readonly meta = computed(() => LOAN_TYPES[this.loan()?.loan_type ?? 'other']);
   readonly info = computed(() => (this.loan() ? this.svc.loanInfo(this.loan()!) : { next: null, remaining: 0, paidPct: 0 }));
   readonly elapsed = computed(() => (this.loan() ? installmentsElapsed(this.loan()!) : 0));
-  readonly payments = computed(() => this.svc.loanPayments(this.id()));
+  /** All debits and credits for this loan (linked or matched by account number). */
+  readonly txns = computed(() => this.svc.loanTransactions(this.id()));
+  readonly payments = computed(() => this.txns().filter((t) => t.direction === 'debit'));
   readonly paidTotal = computed(() => this.payments().reduce((s, t) => s + t.amount, 0));
   readonly missed = computed(() => Math.max(0, this.elapsed() - this.payments().length));
   readonly suggestions = computed(() => (this.loan() ? this.svc.loanSuggestions(this.loan()!) : []));

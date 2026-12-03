@@ -1,8 +1,9 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { DataError } from '../../core/data/data-gateway';
+import { DataError, DataGateway } from '../../core/data/data-gateway';
 import { SecureStore } from '../../core/native/secure-storage';
 import { DeviceSms, SMS_SOURCE } from '../../core/native/sms-inbox';
 import { DataStore } from '../../core/state/data-store';
+import { Message, NewRow } from '../../shared/models/domain';
 import { parseBankAlert } from '../../shared/domain/bank-alert-parser';
 import { extractOtp, isOtpExpired, looksLikeOtp, otpExpiry } from '../../shared/domain/otp';
 import { parseCardPayment, parseCardStatement } from '../../shared/domain/card-statement';
@@ -30,6 +31,8 @@ export interface SmsImportResult {
 
 /** Re-read a short overlap each time so an SMS that lands during a read is never missed. */
 const OVERLAP_MS = 5 * 60_000;
+/** New SMS saved per request. */
+const BATCH = 100;
 
 /**
  * Imports bank SMS from the phone (smsEnabled build only). Everything is parsed ON THE
@@ -43,6 +46,7 @@ export class SmsImportService {
   private readonly finance = inject(FinanceService);
   private readonly cardBills = inject(CardBillsService);
   private readonly source = inject(SMS_SOURCE);
+  private readonly gateway = inject(DataGateway);
   readonly running = signal(false);
 
   available(): boolean {
@@ -80,10 +84,8 @@ export class SmsImportService {
 
       // Skip what is already saved, so frequent checks cost nothing when there is nothing new.
       const known = new Set(this.store.messages.items().map((m) => m.external_id));
-      for (const sms of [...messages].sort((a, b) => a.receivedAt - b.receivedAt)) {
-        if (known.has(`sms:${sms.id}`)) continue;
-        await this.importOne(sms, result);
-      }
+      const fresh = [...messages].sort((a, b) => a.receivedAt - b.receivedAt).filter((sms) => !known.has(`sms:${sms.id}`));
+      await this.importBatch(fresh, result);
       await SecureStore.set({ key: LAST_IMPORT_KEY, value: String(startedAt) });
       if (rescan) await SecureStore.set({ key: READER_VERSION_KEY, value: READER_VERSION }).catch(() => undefined);
       if (result.messages > 0) await Promise.all([this.store.otpCodes.load(true), this.store.transactions.load(true)]);
@@ -93,7 +95,36 @@ export class SmsImportService {
     }
   }
 
-  private async importOne(sms: DeviceSms, result: SmsImportResult): Promise<void> {
+  /**
+   * Saves new SMS 100 at a time (one request per batch instead of one per SMS), then handles
+   * OTPs, card statements and transactions. Offline, batch saves fail: falls back to one by one,
+   * which queues each row for upload.
+   */
+  private async importBatch(list: DeviceSms[], result: SmsImportResult): Promise<void> {
+    for (let i = 0; i < list.length; i += BATCH) {
+      const chunk = list.slice(i, i + BATCH).map((sms) => ({ sms, ...this.classify(sms) }));
+      let saved: Message[] | null = null;
+      try {
+        saved = await this.gateway.insertMany('messages', chunk.map((c) => c.row), 'user_id,channel,external_id');
+      } catch {
+        saved = null;
+      }
+      if (!saved) {
+        for (const c of chunk) await this.importOne(c, result);
+        continue;
+      }
+      this.store.messages.addSaved(saved);
+      const byExt = new Map(saved.map((m) => [m.external_id, m.id]));
+      for (const c of chunk) {
+        const id = byExt.get(c.row.external_id);
+        if (!id) continue; // already imported (duplicate skipped by the server)
+        result.messages++;
+        await this.afterSave(c, id, result);
+      }
+    }
+  }
+
+  private classify(sms: DeviceSms) {
     const receivedAt = new Date(sms.receivedAt);
     const isOtp = looksLikeOtp(sms.body);
     // Credit card statements ("Total due… due date…") are bills, never income / expenses, even when
@@ -102,31 +133,39 @@ export class SmsImportService {
     const parsed = isOtp || statement ? null : parseBankAlert(sms.body, receivedAt);
     const card = statement ? 'Card statement' : isOtp || parsed ? null : parseCardPayment(sms.body, sms.sender) ? 'Card payment received' : null;
     const preview = (isOtp ? sms.body.replace(/\b\d{4,8}\b/g, '••••') : sms.body).replace(/\s+/g, ' ').slice(0, 500);
+    const row: NewRow<'messages'> = {
+      connected_account_id: null,
+      channel: 'sms',
+      external_id: `sms:${sms.id}`,
+      sender: senderName(sms.sender),
+      subject: isOtp ? 'One-time password' : parsed ? `${parsed.direction === 'credit' ? 'Credit' : 'Debit'} alert` : (card ?? preview.slice(0, 60)),
+      snippet: preview,
+      received_at: receivedAt.toISOString(),
+      category: isOtp ? 'otp' : parsed || card ? 'banking' : 'uncategorized',
+      category_source: 'rule',
+      confidence: null,
+      is_important: false,
+      is_read: false,
+      is_archived: false,
+    };
+    return { receivedAt, isOtp, parsed, card, row };
+  }
 
+  private async importOne(c: Classified, result: SmsImportResult): Promise<void> {
     let messageId: string;
     try {
-      const msg = await this.store.messages.add({
-        connected_account_id: null,
-        channel: 'sms',
-        external_id: `sms:${sms.id}`,
-        sender: senderName(sms.sender),
-        subject: isOtp ? 'One-time password' : parsed ? `${parsed.direction === 'credit' ? 'Credit' : 'Debit'} alert` : (card ?? preview.slice(0, 60)),
-        snippet: preview,
-        received_at: receivedAt.toISOString(),
-        category: isOtp ? 'otp' : parsed || card ? 'banking' : 'uncategorized',
-        category_source: 'rule',
-        confidence: null,
-        is_important: false,
-        is_read: false,
-        is_archived: false,
-      });
+      const msg = await this.store.messages.add(c.row);
       messageId = msg.id;
       result.messages++;
     } catch (e) {
       if (e instanceof DataError && e.code === 'conflict') return; // already imported
       throw e;
     }
+    await this.afterSave(c, messageId, result);
+  }
 
+  private async afterSave(c: Classified, messageId: string, result: SmsImportResult): Promise<void> {
+    const { sms, receivedAt, isOtp, parsed, card } = c;
     if (isOtp) {
       const code = extractOtp(sms.body);
       const expires = otpExpiry(receivedAt).toISOString();
@@ -153,6 +192,8 @@ export class SmsImportService {
     }
   }
 }
+
+type Classified = ReturnType<SmsImportService['classify']> & { sms: DeviceSms };
 
 /** "VM-HDFCBK" → "HDFCBK" (the bank part of an Indian SMS sender id). */
 export function senderName(address: string): string {

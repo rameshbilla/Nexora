@@ -44,6 +44,7 @@ interface Item {
         @if (confirming()) {
           <div class="nx-card" role="alertdialog" aria-label="Confirm sign out">
             <p>Sign out of Nexora? Data stored on this phone is removed; everything stays safe in your account.</p>
+            <p class="nx-due"><b>Saved passwords and card details are kept only on this phone and will be deleted.</b></p>
             <div class="nx-grid-2"><button class="nx-btn danger" type="button" (click)="signOut()">Sign Out</button><button class="nx-btn outline" type="button" (click)="confirming.set(false)">Cancel</button></div>
           </div>
         } @else {

@@ -4,6 +4,9 @@ import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/a
 import { MESSAGE_CATEGORIES } from '../../shared/domain/catalog';
 import { shortDate } from '../../shared/domain/dates';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
+import { messageHeadline } from '../../shared/domain/txn-label';
+import { Message } from '../../shared/models/domain';
+import { ToastService } from '../../core/ui/toast.service';
 import { ChannelFilter, MessagesService } from './messages.service';
 
 @Component({
@@ -16,6 +19,7 @@ import { ChannelFilter, MessagesService } from './messages.service';
       <header class="nx-header">
         <h1 class="nx-title">Messages</h1>
         <div class="actions">
+          <button class="nx-icon-btn" type="button" (click)="refreshNow()" [disabled]="svc.refreshing()" aria-label="Refresh messages"><ion-icon name="refresh-outline" [class.nx-spin]="svc.refreshing()"></ion-icon></button>
           <button class="nx-icon-btn" type="button" (click)="toggleSearch()" aria-label="Search messages"><ion-icon name="search-outline"></ion-icon></button>
           <a class="nx-icon-btn" routerLink="/messages/bin" aria-label="Recycle bin"><ion-icon name="trash-bin-outline"></ion-icon></a>
           <button class="nx-icon-btn" type="button" (click)="showAccounts.set(!showAccounts())" [attr.aria-pressed]="showAccounts()" aria-label="Filter by mailbox"><ion-icon name="filter-outline"></ion-icon></button>
@@ -31,7 +35,7 @@ import { ChannelFilter, MessagesService } from './messages.service';
             @for (m of results(); track m.id) {
               <a class="nx-row" [routerLink]="['/messages', m.id]" (click)="openResult()">
                 <span class="nx-tile" [class]="'nx-tile ' + meta(m.category).color"><ion-icon [name]="meta(m.category).icon"></ion-icon></span>
-                <span class="body"><span class="title">{{ m.subject }}</span><span class="sub">{{ m.sender }} · {{ date(m.received_at) }}</span></span>
+                <span class="body"><span class="title">{{ headline(m) ?? m.subject }}</span><span class="sub">{{ m.sender }} · {{ date(m.received_at) }}</span></span>
               </a>
             } @empty {
               @if (term().length >= 2) { <nx-empty-state icon="search-outline" title="No matches" text="Try a different word, like a bank or company name." /> }
@@ -91,10 +95,13 @@ import { ChannelFilter, MessagesService } from './messages.service';
     .nx-chips button.on { background: var(--nx-primary); color: var(--nx-primary-contrast); border-color: var(--nx-primary); }
     .nx-chips .add { flex: none; align-self: center; color: var(--nx-primary); font-size: 12.5px; font-weight: 600; text-decoration: none; padding: 6px 8px; }
     .share { text-decoration: none; color: var(--nx-ink); }
+    .nx-spin { animation: nxSpin .8s linear infinite; }
+    @keyframes nxSpin { to { transform: rotate(360deg); } }
   `,
 })
 export class MessagesPage implements OnInit {
   readonly svc = inject(MessagesService);
+  private readonly toast = inject(ToastService);
   readonly channels: Array<{ id: ChannelFilter; label: string }> = [
     { id: 'all', label: 'All' },
     { id: 'email', label: 'Email' },
@@ -115,6 +122,11 @@ export class MessagesPage implements OnInit {
     this.svc.setNav(this.results().map((m) => m.id), 'Search');
   }
 
+  async refreshNow(): Promise<void> {
+    const n = await this.svc.refresh();
+    await this.toast.show(n ? `${n} new message${n === 1 ? '' : 's'}` : 'Messages are up to date', n ? 'success' : 'info');
+  }
+
   toggleSearch(): void {
     this.searching.update((v) => !v);
     this.term.set('');
@@ -124,12 +136,16 @@ export class MessagesPage implements OnInit {
     return MESSAGE_CATEGORIES[slug];
   }
 
+  headline(m: Message) {
+    return messageHeadline(m);
+  }
+
   date(iso: string) {
     return shortDate(iso);
   }
 
   async refresh(ev: CustomEvent): Promise<void> {
-    await this.svc.load(true);
+    await this.svc.refresh();
     await (ev.target as HTMLIonRefresherElement).complete();
   }
 }

@@ -169,3 +169,19 @@ export function policyTarget(p: InsurancePolicy): Target {
 export function loanTarget(l: Loan): Target {
   return { amount: l.emi_amount, name: l.lender, last4: l.account_last4, number: l.account_number ?? null, kind: 'loan' };
 }
+
+/**
+ * Whether a transaction (or its original SMS / e-mail) is about this loan's account: the full
+ * loan account number appears, or its last 4 digits appear together with a loan word ("loan",
+ * "EMI", "instalment"). Last 4 digits equal to the user's own bank account (`ownLast4`) are
+ * ignored, so "debited from A/c XX1234" never matches a loan ending 1234 by accident.
+ */
+export function matchesLoanAccount(l: Pick<Loan, 'account_last4' | 'account_number'>, t: Transaction, message: Message | undefined, ownLast4: string | null = null): boolean {
+  const text = `${t.counterparty} ${t.description} ${t.reference ?? ''} ${message ? `${message.subject} ${message.snippet}` : ''}`;
+  const full = (l.account_number ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (full.length >= 6 && text.replace(/[^A-Za-z0-9]/g, '').toUpperCase().includes(full)) return true;
+  const last4 = l.account_last4 ?? (full.length >= 4 ? full.slice(-4) : null);
+  if (!last4 || last4 === ownLast4) return false;
+  if (!/\b(loan|emi|instal(?:l)?ments?|home ?loan|housing)\b/i.test(text)) return false;
+  return new RegExp(`(?:^|[^A-Z0-9])[X*•.]*${last4}(?:[^A-Z0-9]|$)`, 'i').test(text);
+}

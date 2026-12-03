@@ -7,6 +7,7 @@ import { shortDate } from '../../shared/domain/dates';
 import { Message, MessageCategorySlug } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
+import { messageHeadline } from '../../shared/domain/txn-label';
 import { MessagesService } from './messages.service';
 
 @Component({
@@ -16,6 +17,8 @@ import { MessagesService } from './messages.service';
   template: `
     <ion-content>
       <nx-back-header [title]="meta().label" fallback="/tabs/messages">
+        <button class="nx-icon-btn" type="button" (click)="refreshNow()" [disabled]="svc.refreshing()" aria-label="Refresh messages"><ion-icon name="refresh-outline" [class.nx-spin]="svc.refreshing()"></ion-icon></button>
+        <a class="nx-icon-btn" routerLink="/messages/bin" aria-label="Recycle bin"><ion-icon name="trash-bin-outline"></ion-icon></a>
         <button class="nx-icon-btn" type="button" (click)="toggleSearch()" [attr.aria-pressed]="searching()" aria-label="Search in these messages"><ion-icon [name]="searching() ? 'close' : 'search-outline'"></ion-icon></button>
       </nx-back-header>
       <main class="nx-page">
@@ -34,8 +37,13 @@ import { MessagesService } from './messages.service';
                 <a class="nx-row" [routerLink]="['/messages', m.id]" [class.unread]="!m.is_read" (click)="open()">
                   <span class="nx-tile" [class]="'nx-tile ' + meta().color"><ion-icon [name]="m.channel === 'email' ? 'mail-outline' : 'chatbubble-outline'"></ion-icon></span>
                   <span class="body">
-                    <span class="title">{{ m.sender }}</span>
-                    <span class="subj">{{ m.subject }}</span>
+                    @if (headlines().get(m.id); as h) {
+                      <span class="title">{{ h }}</span>
+                      <span class="subj">{{ m.sender }}</span>
+                    } @else {
+                      <span class="title">{{ m.sender }}</span>
+                      <span class="subj">{{ m.subject }}</span>
+                    }
                     <span class="sub">{{ m.snippet }}</span>
                   </span>
                   <span class="when">{{ date(m.received_at) }}</span>
@@ -50,12 +58,13 @@ import { MessagesService } from './messages.service';
               }
             }
           </div>
-          <a class="bin" routerLink="/messages/bin"><ion-icon name="trash-bin-outline"></ion-icon> Recycle bin</a>
         }
       </main>
     </ion-content>
   `,
   styles: `
+    .nx-spin { animation: nxSpin .8s linear infinite; }
+    @keyframes nxSpin { to { transform: rotate(360deg); } }
     .search { display: flex; align-items: center; gap: 8px; }
     .search input { flex: 1; }
     .count { font-size: 12px; white-space: nowrap; }
@@ -67,7 +76,6 @@ import { MessagesService } from './messages.service';
     .unread .title::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--nx-primary); margin-right: 6px; vertical-align: middle; }
     .del { position: absolute; right: 8px; bottom: 10px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--nx-surface-2); color: var(--nx-muted); display: grid; place-items: center; font-size: 16px; cursor: pointer; }
     .del:active { color: var(--nx-danger); }
-    .bin { display: inline-flex; gap: 6px; align-items: center; align-self: center; margin: 8px auto 0; color: var(--nx-muted); font-size: 13px; text-decoration: none; }
   `,
 })
 export class CategoryPage implements OnInit {
@@ -79,9 +87,16 @@ export class CategoryPage implements OnInit {
   readonly term = signal('');
   readonly all = computed(() => this.svc.inCategory(this.slug()));
   readonly items = computed(() => this.svc.filter(this.all(), this.term()));
+  /** "Debited to Ramesh" / "Credited from Susmitha" for bank alerts that name the other party. */
+  readonly headlines = computed(() => new Map(this.items().map((m) => [m.id, messageHeadline(m)] as const)));
 
   ngOnInit(): void {
     void this.svc.load();
+  }
+
+  async refreshNow(): Promise<void> {
+    const n = await this.svc.refresh();
+    await this.toast.show(n ? `${n} new message${n === 1 ? '' : 's'}` : 'Messages are up to date', n ? 'success' : 'info');
   }
 
   toggleSearch() {

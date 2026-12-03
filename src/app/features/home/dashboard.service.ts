@@ -1,7 +1,7 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { DataStore } from '../../core/state/data-store';
 import { BILL_TYPES, LOAN_TYPES, POLICY_TYPES } from '../../shared/domain/catalog';
-import { daysBetween, fromIsoDate } from '../../shared/domain/dates';
+import { daysBetween, fromIsoDate, startOfMonth } from '../../shared/domain/dates';
 import { nextEmiDate } from '../../shared/domain/loan-math';
 import { Paise, TileColor } from '../../shared/models/domain';
 import { BillsService } from '../bills/bills.service';
@@ -30,7 +30,11 @@ export class DashboardService {
   readonly error = computed(() => this.store.transactions.error() ?? this.store.bills.error());
   readonly balance = this.finance.balance;
   readonly trend = this.finance.trend;
-  readonly summary = this.finance.summary;
+  /** Always the current month (the Finance screen's month picker must not change the home figures). */
+  readonly summary = computed(() => {
+    this.finance.transactions();
+    return this.finance.summaryFor(startOfMonth(new Date()));
+  });
   readonly unreadNotifications = computed(() => this.store.notifications.items().filter((n) => !n.read_at).length);
 
   /** Bills, EMIs, policy renewals and subscriptions due in the next 30 days, soonest first. */

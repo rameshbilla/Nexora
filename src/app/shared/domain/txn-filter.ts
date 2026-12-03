@@ -10,7 +10,7 @@
 
 /** Wording that proves money moved ("Rs 500 debited from", "credited to your a/c", "Sent Rs 500"). */
 const EXECUTED =
-  /\b(?<!will be |to be |shall be |would be |be )(?:debited|credited|deducted|withdrawn|spent)\b|\b(?:sent|received|paid|transferred)\s+(?:rs\.?|inr|₹)|\b(?:atm\s+)?withdrawal\s+of\s+(?:rs\.?|inr|₹)|(?:rs\.?|inr|₹)\s*[\d,]+(?:\.\d{1,2})?\s+(?:has\s+been\s+|was\s+|is\s+)?(?:sent|received|paid|transferred)\s+(?:to|from|in|into|by)\b/i;
+  /\b(?<!will be |to be |shall be |would be |be )(?:debited|credited|deducted|withdrawn|spent)\b|\b(?:sent|received|paid|transferred)\s*[-:]?\s*(?:rs\.?|inr|₹)|\b(?:atm\s+)?withdrawal\s+of\s+(?:rs\.?|inr|₹)|(?:rs\.?|inr|₹)\s*[\d,]+(?:\.\d{1,2})?\s+(?:has\s+been\s+|was\s+|is\s+)?(?:sent|received|paid|transferred)\s+(?:to|from|in|into|by)\b/i;
 
 /** Always not a transaction, whatever else the message says. */
 const ALWAYS_NOT: Array<[RegExp, string]> = [

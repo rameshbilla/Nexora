@@ -1,7 +1,13 @@
 import { Component, inject, OnInit } from '@angular/core';
-import { IonApp, IonRouterOutlet } from '@ionic/angular';
+import { Router } from '@angular/router';
+import { App as CapApp } from '@capacitor/app';
+import { IonApp, IonRouterOutlet, NavController, Platform } from '@ionic/angular';
 import { AuthService } from './core/auth/auth.service';
 import { registerAppIcons } from './core/icons';
+import { isNative } from './core/native/platform';
+
+/** Screens where Android back leaves the app instead of navigating. */
+const EXIT_ON_BACK = /^\/(tabs\/home|welcome|lock|auth\/sign-in|onboarding\/(consent|permissions))(\?|$)/;
 
 @Component({
   selector: 'nx-root',
@@ -14,6 +20,9 @@ import { registerAppIcons } from './core/icons';
 })
 export class App implements OnInit {
   private readonly auth = inject(AuthService);
+  private readonly platform = inject(Platform);
+  private readonly router = inject(Router);
+  private readonly nav = inject(NavController);
 
   constructor() {
     registerAppIcons();
@@ -21,5 +30,22 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     void this.auth.init();
+    if (isNative()) this.handleHardwareBack();
+  }
+
+  /**
+   * Android back button. Without a listener, Capacitor walks the WebView's browser history
+   * (every tab switch is an entry), so back needed many presses and could reopen the lock or
+   * sign-in screen. With a listener, Ionic's event fires: open dialogs and menus (priority
+   * 100+) close first; this handler (above Ionic's own pop at 0, which always falls through)
+   * pops one screen, or else goes Home / leaves the app.
+   */
+  private handleHardwareBack(): void {
+    void CapApp.addListener('backButton', () => undefined);
+    this.platform.backButton.subscribeWithPriority(10, async () => {
+      if (await this.nav.pop()) return;
+      if (EXIT_ON_BACK.test(this.router.url)) void CapApp.exitApp();
+      else void this.nav.navigateBack('/tabs/home');
+    });
   }
 }
