@@ -11,6 +11,7 @@ Nexora requests the smallest set of permissions it needs. This list matches
 | `RECEIVE_BOOT_COMPLETED` | all | Re-create scheduled reminders after a reboot | Install time (normal) |
 | `READ_SMS` | `smsEnabled` flavour only | Read bank SMS on the device | Only if Google approves the Permissions Declaration |
 | `READ_CONTACTS` | all | Pick trip members from contacts (Trip Expenses → Add people → From contacts). Contacts are read on the device; only the people the user selects are saved (name plus one phone number or email). The address book is never uploaded. | Only when the user taps **From contacts** |
+| `RECORD_AUDIO` | all | Ask the AI assistant by voice (mic button in the chat). Speech goes to the phone's speech recognizer; Nexora does not store audio. Added by `@capacitor-community/speech-recognition`, along with a `<queries>` entry for `android.speech.RecognitionService`. | Only when the user taps the mic |
 
 ## Deliberately not requested
 

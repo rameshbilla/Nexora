@@ -2,6 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { DataGateway } from '../../core/data/data-gateway';
 import { DataStore } from '../../core/state/data-store';
 import { MESSAGE_CATEGORIES, MESSAGE_CATEGORY_ORDER } from '../../shared/domain/catalog';
+import { newestFirst } from '../../shared/domain/dates';
 import { isOtpExpired } from '../../shared/domain/otp';
 import { Message, MessageCategorySlug, MessageChannel } from '../../shared/models/domain';
 
@@ -32,7 +33,7 @@ export class MessagesService {
   readonly visible = computed(() => {
     const ch = this.channel();
     const acc = this.account();
-    return this.store.messages
+    const list = this.store.messages
       .items()
       .filter(
         (m) =>
@@ -40,11 +41,15 @@ export class MessagesService {
           (ch === 'all' || (ch === 'sms' ? m.channel !== 'email' : m.channel === 'email')) &&
           (acc === null || m.connected_account_id === acc),
       );
+    return newestFirst(list, (m) => m.received_at);
   });
 
   readonly activeOtps = computed(() => {
     const now = new Date();
-    return this.store.otpCodes.items().filter((o) => !isOtpExpired(o.expires_at, now));
+    return newestFirst(
+      this.store.otpCodes.items().filter((o) => !isOtpExpired(o.expires_at, now)),
+      (o) => o.received_at,
+    );
   });
 
   /** Rows for the Messages screen: one per category that has messages, unread count first. */
@@ -75,7 +80,8 @@ export class MessagesService {
   search(term: string): Message[] {
     const t = term.trim().toLowerCase();
     if (t.length < 2) return [];
-    return this.store.messages.items().filter((m) => `${m.sender} ${m.subject} ${m.snippet}`.toLowerCase().includes(t)).slice(0, 50);
+    const hits = this.store.messages.items().filter((m) => `${m.sender} ${m.subject} ${m.snippet}`.toLowerCase().includes(t));
+    return newestFirst(hits, (m) => m.received_at).slice(0, 50);
   }
 
   byId(id: string) {

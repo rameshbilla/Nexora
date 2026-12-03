@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
+import { newestFirst } from '../../shared/domain/dates';
 import { Router } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { DataStore } from '../../core/state/data-store';
@@ -16,7 +17,7 @@ import { ShortDatePipe } from '../../shared/ui/pipes';
       <nx-back-header title="Notifications" fallback="/tabs/home" />
       <main class="nx-page">
         <div class="nx-list">
-          @for (n of store.notifications.items(); track n.id) {
+          @for (n of items(); track n.id) {
             <button class="nx-row" type="button" (click)="open(n)" [class.unread]="!n.read_at">
               <span class="nx-tile violet"><ion-icon name="notifications-outline"></ion-icon></span>
               <span class="body"><span class="title">{{ n.title }}</span><span class="sub">{{ n.body }}</span></span>
@@ -34,6 +35,8 @@ import { ShortDatePipe } from '../../shared/ui/pipes';
 export class NotificationsPage implements OnInit {
   readonly store = inject(DataStore);
   private readonly router = inject(Router);
+  /** Latest first by when it was sent. */
+  readonly items = computed(() => newestFirst(this.store.notifications.items(), (n) => n.sent_at));
 
   ngOnInit(): void {
     void this.store.notifications.load();

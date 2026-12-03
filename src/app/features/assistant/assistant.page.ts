@@ -1,4 +1,5 @@
-import { AfterViewChecked, ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { AfterViewChecked, ChangeDetectionStrategy, Component, ElementRef, inject, OnDestroy, signal, viewChild } from '@angular/core';
+import { listen, stopListening, voiceSupported } from '../../core/native/speech';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonFooter, IonIcon } from '@ionic/angular';
 import { SettingsService } from '../../core/settings/settings.service';
@@ -104,8 +105,13 @@ const STARTERS = [
           @for (s of chips(); track s) { <button type="button" (click)="ask(s)" [disabled]="svc.busy()">{{ s }}</button> }
         </div>
         <form class="send" (submit)="$event.preventDefault(); ask(draft())">
-          <input type="text" placeholder="Ask anything..." [value]="draft()" (input)="draft.set($any($event.target).value)" [attr.maxlength]="max" aria-label="Ask the assistant" />
-          <button type="submit" [disabled]="!draft().trim() || svc.busy()" aria-label="Send"><ion-icon name="send"></ion-icon></button>
+          <input type="text" [placeholder]="listening() ? 'Listening… ask your question' : 'Ask anything...'" [class.live]="listening()" [value]="draft()" (input)="draft.set($any($event.target).value)" [attr.maxlength]="max" aria-label="Ask the assistant" />
+          @if (voiceOk) {
+            <button type="button" class="mic" [class.on]="listening()" (click)="toggleVoice()" [disabled]="svc.busy() && !listening()" [attr.aria-label]="listening() ? 'Stop listening' : 'Ask by voice'" [attr.aria-pressed]="listening()">
+              <ion-icon [name]="listening() ? 'mic' : 'mic-outline'"></ion-icon>
+            </button>
+          }
+          <button type="submit" [disabled]="!draft().trim() || svc.busy() || listening()" aria-label="Send"><ion-icon name="send"></ion-icon></button>
         </form>
       </div>
     </ion-footer>
@@ -149,15 +155,22 @@ const STARTERS = [
     .send input:focus { border-color: var(--nx-primary); }
     .send button { width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--nx-primary); color: #fff; font-size: 20px; display: grid; place-items: center; cursor: pointer; flex: none; }
     .send button:disabled { opacity: .5; }
+    .send input.live { border-color: var(--nx-danger); }
+    .send .mic { background: var(--nx-primary-soft); color: var(--nx-primary); }
+    .send .mic.on { background: var(--nx-danger); color: #fff; animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(229,57,53,.45); } 70% { box-shadow: 0 0 0 12px rgba(229,57,53,0); } 100% { box-shadow: 0 0 0 0 rgba(229,57,53,0); } }
+    @media (prefers-reduced-motion: reduce) { .send .mic.on { animation: none; } }
   `,
 })
-export class AssistantPage implements AfterViewChecked {
+export class AssistantPage implements AfterViewChecked, OnDestroy {
   readonly svc = inject(AssistantService);
   private readonly settings = inject(SettingsService);
   private readonly content = viewChild('content', { read: ElementRef<HTMLIonContentElement> });
   readonly starters = STARTERS;
   readonly max = MAX_QUESTION_LENGTH;
   readonly draft = signal('');
+  readonly listening = signal(false);
+  readonly voiceOk = voiceSupported();
   private lastCount = 0;
   private readonly vault = inject(PasswordVaultService);
   private readonly toast = inject(ToastService);
@@ -198,6 +211,33 @@ export class AssistantPage implements AfterViewChecked {
   ask(q: string): void {
     this.draft.set('');
     void this.svc.ask(q, !this.aiOff());
+  }
+
+  /** Mic tap: listen, show the words live, then send the transcript the assistant understands best. */
+  async toggleVoice(): Promise<void> {
+    if (this.listening()) return void stopListening();
+    if (this.svc.busy()) return;
+    const before = this.draft();
+    this.listening.set(true);
+    const res = await listen({ partial: (t) => this.draft.set(t), state: (on) => this.listening.set(on) });
+    this.listening.set(false);
+    if (!res.ok) {
+      this.draft.set(before);
+      const msg = {
+        denied: 'Allow microphone access to ask by voice.',
+        unavailable: 'Voice input is not available on this device.',
+        'no-speech': "I didn't catch that. Tap the mic and try again.",
+        error: 'Voice input stopped. Please try again.',
+      }[res.reason];
+      return void this.toast.show(msg, res.reason === 'no-speech' ? 'info' : 'error');
+    }
+    const q = await this.svc.bestVoiceQuery(res.alternatives);
+    if (q) this.ask(q);
+    else this.draft.set(before);
+  }
+
+  ngOnDestroy(): void {
+    if (this.listening()) void stopListening();
   }
 
   ngAfterViewChecked(): void {

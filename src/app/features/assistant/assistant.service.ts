@@ -6,6 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { TripsRepository } from '../trips/data/trips.repository';
 import { AssistantReply, ChatTurn } from '../../shared/models/assistant';
 import { matchEntries, PasswordVaultService } from '../../core/security/password-vault.service';
+import { pickBestQuery } from '../../shared/domain/voice-query';
 
 /** "gmail password", "github login", "income tax credentials" — but not one-time passwords. */
 const PASSWORD_Q = /\b(passwords?|pwd|passcode|credentials?|logins?|login ids?|user ?names?)\b/i;
@@ -61,6 +62,16 @@ export class AssistantService {
     } finally {
       this._busy.set(false);
     }
+  }
+
+  /**
+   * Picks the voice transcript most likely to get a good answer: of the recognizer's guesses
+   * (most likely first), the first one the on-device engine understands, else the top guess.
+   */
+  async bestVoiceQuery(alternatives: readonly string[]): Promise<string> {
+    await this.loadData().catch(() => undefined);
+    const data = this.data();
+    return pickBestQuery(alternatives, (q) => (PASSWORD_Q.test(q) && !OTP_Q.test(q)) || answerQuestion(q, data).understood);
   }
 
   clear(): void {

@@ -77,3 +77,18 @@ export function longDate(iso: string): string {
 export function monthLabel(d: Date): string {
   return monthFmt.format(d);
 }
+
+/** Milliseconds for an ISO date/time; missing or invalid values sort as oldest. */
+function timeOf(v: string | null | undefined): number {
+  const t = v ? Date.parse(v) : NaN;
+  return Number.isNaN(t) ? -Infinity : t;
+}
+
+/** Copy of `list` ordered latest date/time first (stable for equal times). */
+export function newestFirst<T>(list: readonly T[], at: (x: T) => string | null | undefined): T[] {
+  return [...list].sort((a, b) => {
+    const ta = timeOf(at(a));
+    const tb = timeOf(at(b));
+    return ta === tb ? 0 : tb > ta ? 1 : -1;
+  });
+}

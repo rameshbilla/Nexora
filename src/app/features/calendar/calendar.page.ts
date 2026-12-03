@@ -3,7 +3,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
-import { fromIsoDate, longDate, monthLabel, shortDate, toIsoDate } from '../../shared/domain/dates';
+import { fromIsoDate, longDate, monthLabel, newestFirst, shortDate, toIsoDate } from '../../shared/domain/dates';
 import { parseRupees } from '../../shared/domain/money';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
@@ -133,12 +133,12 @@ export class CalendarPage implements OnInit, OnDestroy {
   readonly label = computed(() => monthLabel(this.svc.month()));
   readonly isToday = computed(() => this.svc.selected() === this.today);
   readonly selLabel = computed(() => longDate(this.svc.selected()));
-  /** Selected day's events; on today, also show the next few so the list is useful. */
+  /** Selected day's events; on today, also the next few so the list is useful. Latest date on top. */
   readonly list = computed(() => {
     const sel = this.svc.selectedEvents();
-    if (!this.isToday()) return sel;
+    if (!this.isToday()) return newestFirst(sel, (e) => e.paidOn ?? e.date);
     const extra = this.svc.upcomingEvents().filter((e) => !sel.some((s) => s.id === e.id));
-    return [...sel, ...extra].slice(0, 6);
+    return newestFirst([...sel, ...extra].slice(0, 6), (e) => e.date);
   });
   readonly paidInList = computed(() => this.list().filter((e) => e.status === 'paid'));
 

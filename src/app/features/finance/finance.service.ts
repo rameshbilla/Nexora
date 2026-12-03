@@ -8,7 +8,7 @@ import { matchAccount } from '../../shared/domain/account-match';
 import { parseCardStatement } from '../../shared/domain/card-statement';
 import { isCategoryRule, learnedCategory, payeeKey, sameUncategorisedPayee } from '../../shared/domain/category-rules';
 import { transactionDedupeKey } from '../../shared/domain/dedupe';
-import { startOfMonth } from '../../shared/domain/dates';
+import { newestFirst, startOfMonth } from '../../shared/domain/dates';
 import { bankWise, bucketBars, categoryWise, dailyBars, estimatedBalance, balanceTrend, monthSummary } from '../../shared/domain/summary';
 import { BankAccount, NewRow, Paise, Transaction, TxnChannel, TxnDirection } from '../../shared/models/domain';
 
@@ -102,10 +102,11 @@ export class FinanceService {
 
   readonly monthTransactions = computed(() => {
     const m = this.month();
-    return this.transactions().filter((t) => {
+    const list = this.transactions().filter((t) => {
       const d = new Date(t.txn_at);
       return t.status !== 'rejected' && d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
     });
+    return newestFirst(list, (t) => t.txn_at);
   });
 
   /** Month transactions narrowed by the type / mode / category / account filters. */

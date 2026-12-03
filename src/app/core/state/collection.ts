@@ -33,7 +33,7 @@ export class Collection<K extends TableName> {
     this.inflight = this.gateway
       .list(this.table, this.opts)
       .then((rows) => {
-        this._items.set(rows);
+        this._items.set(this.ordered(rows));
         this._status.set('ready');
       })
       .catch((err: unknown) => {
@@ -46,14 +46,38 @@ export class Collection<K extends TableName> {
 
   async add(row: NewRow<K>): Promise<Row<K>> {
     const saved = await this.gateway.insert(this.table, row);
-    this._items.update((list) => [saved, ...list]);
+    this._items.update((list) => this.ordered([saved, ...list]));
     return saved;
   }
 
   async patch(id: string, patch: Partial<NewRow<K>>): Promise<Row<K>> {
     const saved = await this.gateway.update(this.table, id, patch);
-    this._items.update((list) => list.map((r) => ((r as { id: string }).id === id ? saved : r)));
+    this._items.update((list) => this.ordered(list.map((r) => ((r as { id: string }).id === id ? saved : r))));
     return saved;
+  }
+
+  /**
+   * Keeps rows in the collection's order (e.g. latest date/time first) after loads, inserts and
+   * edits, so a new or re-dated item lands where it belongs instead of always at the top.
+   */
+  private ordered(rows: Row<K>[]): Row<K>[] {
+    const key = this.opts.orderBy;
+    if (!key) return rows;
+    const dir = this.opts.ascending ? 1 : -1;
+    const val = (r: Row<K>) => (r as unknown as Record<string, unknown>)[key];
+    const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v));
+    return [...rows].sort((a, b) => {
+      const av = val(a);
+      const bv = val(b);
+      if (av === bv) return 0;
+      if (av === null || av === undefined) return 1;
+      if (bv === null || bv === undefined) return -1;
+      if (typeof av === 'string' && typeof bv === 'string') {
+        if (isDate(av) && isDate(bv)) return Math.sign(Date.parse(av) - Date.parse(bv)) * dir;
+        return av.localeCompare(bv, undefined, { sensitivity: 'base' }) * dir;
+      }
+      return (av > bv ? 1 : -1) * dir;
+    });
   }
 
   async remove(id: string): Promise<void> {
