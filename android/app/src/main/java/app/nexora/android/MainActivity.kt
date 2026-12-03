@@ -1,0 +1,39 @@
+package app.nexora.android
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.WindowManager
+import app.nexora.android.plugins.BiometricPlugin
+import app.nexora.android.plugins.ContactsPlugin
+import app.nexora.android.plugins.SecureStorePlugin
+import app.nexora.android.plugins.ShareIntakePlugin
+import app.nexora.android.plugins.TextZoomPlugin
+import app.nexora.android.plugins.WidgetPlugin
+import com.getcapacitor.BridgeActivity
+
+class MainActivity : BridgeActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Custom plugins must be registered before the bridge starts.
+        registerPlugin(SecureStorePlugin::class.java)
+        registerPlugin(BiometricPlugin::class.java)
+        registerPlugin(ShareIntakePlugin::class.java)
+        registerPlugin(ContactsPlugin::class.java)
+        registerPlugin(WidgetPlugin::class.java)
+        registerPlugin(TextZoomPlugin::class.java)
+        if (BuildConfig.SMS_ENABLED) {
+            // Only present in the `smsEnabled` flavour (loaded by name so `play` has no SMS code path).
+            @Suppress("UNCHECKED_CAST")
+            val sms = Class.forName("app.nexora.android.plugins.SmsInboxPlugin") as Class<out com.getcapacitor.Plugin>
+            registerPlugin(sms)
+        }
+        super.onCreate(savedInstanceState)
+
+        // Keep financial screens out of screenshots, screen recordings and the recent-apps preview.
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+}
