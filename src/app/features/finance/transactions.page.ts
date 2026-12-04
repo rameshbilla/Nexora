@@ -34,12 +34,19 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
         <section class="nx-hero">
           <div class="month">
             <button type="button" (click)="svc.shiftMonth(-1)" aria-label="Previous month"><ion-icon name="chevron-back"></ion-icon></button>
-            <span class="pill">{{ isThisMonth() ? 'This Month' : label() }} <ion-icon name="chevron-down"></ion-icon></span>
+            <button type="button" class="pill" (click)="picking.set(!picking())" [attr.aria-expanded]="picking()" aria-label="Choose month">{{ isThisMonth() ? 'This Month' : label() }} <ion-icon [name]="picking() ? 'chevron-up' : 'chevron-down'"></ion-icon></button>
             <button type="button" (click)="svc.shiftMonth(1)" [disabled]="isThisMonth()" aria-label="Next month"><ion-icon name="chevron-forward"></ion-icon></button>
           </div>
+          @if (picking()) {
+            <div class="picker" role="listbox" aria-label="Months">
+              @for (m of months(); track m.getTime()) {
+                <button type="button" role="option" [class.on]="sameMonth(m, svc.month())" [attr.aria-selected]="sameMonth(m, svc.month())" (click)="pickMonth(m)">{{ $index === 0 ? 'This Month' : monthName(m) }}</button>
+              }
+            </div>
+          }
           <div class="totals">
-            <div><span class="nx-amount v">{{ svc.summary().income | inr }}</span><span class="k">Income <ion-icon name="arrow-up" class="up"></ion-icon></span></div>
-            <div><span class="nx-amount v">{{ svc.summary().expenses | inr }} <ion-icon name="arrow-down" class="down"></ion-icon></span><span class="k">Expenses</span></div>
+            <div><span class="nx-amount v">{{ svc.summary().income | inr }}</span><span class="k">Income <ion-icon name="arrow-down" class="up"></ion-icon></span></div>
+            <div><span class="nx-amount v">{{ svc.summary().expenses | inr }} <ion-icon name="arrow-up" class="down"></ion-icon></span><span class="k">Expenses</span></div>
           </div>
           <nx-bar-chart [bars]="svc.bars()" />
         </section>
@@ -143,7 +150,7 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
         } @else {
           <div class="nx-list">
             @for (t of shown(); track t.id) {
-              <a class="nx-row" [routerLink]="['/finance/transactions', t.id]">
+              <a class="nx-row" [routerLink]="['/finance/transactions', t.id]" (click)="openTxn()">
                 <nx-txn-icon [bank]="svc.describe(t).bank" [icon]="tile(t).icon" [color]="tile(t).color" [direction]="t.direction" />
                 <span class="body">
                   <span class="title">{{ svc.describe(t).label }}</span>
@@ -153,7 +160,7 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
                   </span>
                 </span>
                 <span class="trail" [class.nx-in]="t.direction === 'credit'" [class.nx-out]="t.direction === 'debit'">
-                  @if (t.direction === 'credit') { <ion-icon name="arrow-up"></ion-icon> } @else { − }{{ t.amount | inr }}
+                  @if (t.direction === 'credit') { <ion-icon name="arrow-down"></ion-icon> } @else { <ion-icon name="arrow-up"></ion-icon> }{{ t.amount | inr }}
                 </span>
               </a>
             } @empty {
@@ -177,6 +184,10 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
     </ion-content>
   `,
   styles: `
+    .pill { border: 0; font: inherit; color: inherit; cursor: pointer; }
+    .picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 12px; max-height: 210px; overflow-y: auto; position: relative; }
+    .picker button { border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12); color: inherit; border-radius: 10px; padding: 7px 4px; font: 500 12.5px var(--nx-font-body); cursor: pointer; }
+    .picker button.on { background: #fff; color: var(--nx-primary); font-weight: 700; }
     .care { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
     .care .body { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
     .care .nx-muted { font-size: 12px; }
@@ -191,6 +202,7 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
     .month button { background: rgba(255,255,255,.14); border: 0; color: #fff; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; }
     .month button:disabled { opacity: .35; }
     .pill { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.16); border-radius: 999px; padding: 5px 12px; font-weight: 500; font-size: 14px; }
+    .month button.pill { width: auto; height: auto; display: inline-flex; padding: 5px 12px; border-radius: 999px; background: rgba(255,255,255,.16); font: 500 14px var(--nx-font-body); }
     .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
     .totals > div { display: flex; flex-direction: column; }
     .totals > div + div { border-left: 1px solid rgba(255,255,255,.22); padding-left: 14px; }
@@ -260,15 +272,41 @@ export class TransactionsPage implements OnInit {
     // "500" or "₹1,250" finds that exact amount.
     const amt = searchAmount(t);
     if (amt !== null) return list.filter((x) => x.amount === amt);
-    return t ? list.filter((x) => `${this.svc.describe(x).label} ${x.counterparty} ${x.description} ${x.reference ?? ''} ${this.svc.accountLabel(x.bank_account_id)}`.toLowerCase().includes(t)) : list;
+    return t ? list.filter((x) => `${this.svc.describe(x).label} ${x.counterparty} ${x.description} ${x.reference ?? ''} ${this.svc.noteFor(x)} ${this.svc.accountLabel(x.bank_account_id)}`.toLowerCase().includes(t)) : list;
   });
   readonly matchedTotals = computed(() =>
     this.matched().reduce((s, x) => (x.direction === 'credit' ? { ...s, in: s.in + x.amount } : { ...s, out: s.out + x.amount }), { in: 0, out: 0 }),
   );
   readonly shown = computed(() => (this.showAll() || this.narrowed() ? this.matched() : this.matched().slice(0, 6)));
 
+  readonly picking = signal(false);
+  /** Last 24 months for the month picker, newest first. */
+  readonly months = computed(() => {
+    const now = new Date();
+    return Array.from({ length: 24 }, (_, i) => new Date(now.getFullYear(), now.getMonth() - i, 1));
+  });
+
+  pickMonth(m: Date): void {
+    this.svc.setMonth(m);
+    this.picking.set(false);
+  }
+
+  monthName(m: Date): string {
+    return m.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+  }
+
+  sameMonth(a: Date, b: Date): boolean {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
+  }
+
+  /** Swiping on the transaction screen moves through this (filtered) list. */
+  openTxn(): void {
+    this.svc.setNav(this.matched().map((x) => x.id), this.isThisMonth() ? 'This month' : this.label());
+  }
+
   ngOnInit(): void {
     void this.svc.load();
+    void this.svc.loadNotes();
     void this.dataStore.budgets.load();
   }
 

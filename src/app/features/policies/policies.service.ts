@@ -94,6 +94,7 @@ export class PoliciesService {
       this.store.bankAccounts.load(force),
       this.loadExcluded(),
       this.loadOverrides(),
+      this.store.emiPayments.load(force),
     ]);
     await this.autoLinkLoans().catch(() => 0);
   }
@@ -145,9 +146,38 @@ export class PoliciesService {
     return [...linked, ...(this.accountMatches().get(loanId) ?? [])].sort((a, b) => b.txn_at.localeCompare(a.txn_at));
   }
 
-  /** EMI deduction status for the last months (newest first), from this loan's debits. */
+  /** The user's paid / not-paid marks for a loan, by instalment number. */
+  private readonly marksByLoan = computed(() => {
+    const out = new Map<string, Map<number, boolean>>();
+    for (const p of this.store.emiPayments.items()) {
+      if (p.deleted_at) continue;
+      const m = out.get(p.loan_id) ?? new Map<number, boolean>();
+      m.set(p.installment_no, p.paid);
+      out.set(p.loan_id, m);
+    }
+    return out;
+  });
+
+  /** EMI deduction status (newest first) from this loan's debits and the user's own marks. */
   emiRows(l: Loan, count = 6): EmiRow[] {
-    return emiHistory(l, this.loanTransactions(l.id).filter((t) => t.direction === 'debit'), new Date(), count);
+    return emiHistory(l, this.loanTransactions(l.id).filter((t) => t.direction === 'debit'), new Date(), count, this.marksByLoan().get(l.id));
+  }
+
+  /**
+   * "Mark paid" (true) / "Mark not paid" (false) for one EMI, saved to the account so every
+   * screen and phone agrees; null removes the mark and goes back to what the bank SMS show.
+   */
+  async setEmiPaid(l: Loan, row: EmiRow, paid: boolean | null): Promise<void> {
+    const existing = this.store.emiPayments.items().find((p) => p.loan_id === l.id && p.installment_no === row.no && !p.deleted_at);
+    if (paid === null) {
+      if (existing) {
+        await this.gateway.deleteRow('emi_payments', existing.id);
+        await this.store.emiPayments.load(true);
+      }
+      return;
+    }
+    if (existing) await this.store.emiPayments.patch(existing.id, { paid });
+    else await this.store.emiPayments.add({ loan_id: l.id, installment_no: row.no, due_date: row.date, amount: Math.max(1, row.amount), transaction_id: null, paid });
   }
 
   /** The latest EMI that is due or past (or the first upcoming one for a new loan). */

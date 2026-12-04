@@ -12,6 +12,9 @@ import { newestFirst, startOfMonth } from '../../shared/domain/dates';
 import { balanceSheet, bankWise, bucketBars, categoryWise, dailyBars, monthSummary, sheetTrend } from '../../shared/domain/summary';
 import { BankAccount, NewRow, Paise, Transaction, TxnChannel, TxnDirection } from '../../shared/models/domain';
 
+/** Transaction comments kept on this phone until the server has the `note` column. */
+const NOTES_KEY = 'txn.notes';
+
 export type TxnTypeFilter = 'all' | 'income' | 'expense' | 'transfer' | 'review';
 
 export interface TxnFilters {
@@ -167,6 +170,69 @@ export class FinanceService {
   /** Category the user taught for this payee ("Swiggy → Food & Dining"), if any. */
   learnedCategory(counterparty: string | null | undefined): string | null {
     return learnedCategory(this.store.rules.items(), counterparty);
+  }
+
+  // ---- next / previous on the transaction screen (the list it was opened from)
+
+  readonly navIds = signal<string[]>([]);
+  readonly navLabel = signal('');
+  /** Side the next transaction slides in from after a swipe (read once by the new screen). */
+  readonly enterFrom = signal<'left' | 'right' | null>(null);
+
+  setNav(ids: string[], label: string): void {
+    this.navIds.set(ids);
+    this.navLabel.set(label);
+  }
+
+  // ---- comments
+
+  /** Comments saved on this phone while the server had no `note` column yet: id → text. */
+  private readonly localNotes = signal<Readonly<Record<string, string>>>({});
+  private notesLoaded = false;
+
+  async loadNotes(): Promise<void> {
+    if (this.notesLoaded) return;
+    this.notesLoaded = true;
+    try {
+      this.localNotes.set(JSON.parse((await SecureStore.get({ key: NOTES_KEY })).value ?? '{}') as Record<string, string>);
+    } catch {
+      /* none */
+    }
+  }
+
+  /** The user's comment on a transaction (server copy first, else the one kept on this phone). */
+  noteFor(t: Transaction): string {
+    return t.note ?? this.localNotes()[t.id] ?? '';
+  }
+
+  /**
+   * Saves a comment. Needs the 2026-12-04 `note` column; until that migration is applied the
+   * server refuses it and the comment is kept on this phone instead (moved to the server on
+   * the next save once the column exists). Returns where it was saved.
+   */
+  async setNote(id: string, text: string): Promise<'server' | 'phone'> {
+    const note = text.trim().slice(0, 1000) || null;
+    await this.loadNotes();
+    try {
+      await this.store.transactions.patch(id, { note });
+      if (this.localNotes()[id] !== undefined) await this.saveLocalNote(id, null);
+      return 'server';
+    } catch {
+      await this.saveLocalNote(id, note);
+      return 'phone';
+    }
+  }
+
+  private async saveLocalNote(id: string, note: string | null): Promise<void> {
+    const next = { ...this.localNotes() };
+    if (note) next[id] = note;
+    else delete next[id];
+    this.localNotes.set(next);
+    await SecureStore.set({ key: NOTES_KEY, value: JSON.stringify(next) }).catch(() => undefined);
+  }
+
+  setMonth(m: Date): void {
+    this.month.set(startOfMonth(m));
   }
 
   shiftMonth(delta: number): void {

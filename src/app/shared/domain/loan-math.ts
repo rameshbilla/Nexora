@@ -109,51 +109,81 @@ export function prepaymentEffect(balance: Paise, annualRateBps: number, emi: Pai
 export type EmiState = 'deducted' | 'due' | 'overdue' | 'upcoming';
 
 export interface EmiRow {
+  /** Instalment number, 1 = first EMI. */
+  no: number;
   date: IsoDate;
+  amount: Paise;
   state: EmiState;
   /** When the EMI left the account (matched debit), if seen. */
   paidOn: IsoDate | null;
   paidAmount: Paise | null;
+  /** Set by the user ("Mark paid" / "Mark not paid"): overrides what the bank SMS show. */
+  manual: boolean;
 }
 
-/**
- * EMI deduction history: the last `count` EMI dates up to the next one, each marked
- * deducted (a debit for this loan within 15 days of the date), due (today), overdue (past,
- * not seen) or upcoming. `debits` are this loan's payments (linked or matched by account number).
- */
-export function emiHistory(loan: Loan, debits: readonly { txn_at: string; amount: Paise }[], today: Date = new Date(), count = 6): EmiRow[] {
+/** All EMI dates of the loan, first to last. */
+export function emiDates(loan: Loan): IsoDate[] {
   const first = fromIsoDate(firstEmiDate(loan));
-  const todayIso = toIsoDate(today);
-  const dates: IsoDate[] = [];
+  const out: IsoDate[] = [];
   for (let i = 0; i < loan.tenure_months; i++) {
     const d = new Date(first.getFullYear(), first.getMonth() + i, 1);
     d.setDate(Math.min(loan.emi_day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
-    const iso = toIsoDate(d);
-    dates.push(iso);
-    if (iso > todayIso) break; // include the next upcoming one, then stop
+    out.push(toIsoDate(d));
   }
-  const recent = dates.slice(-count);
-  // Each payment settles one EMI: nearest date first, within 15 days.
+  return out;
+}
+
+/**
+ * EMI deduction status: every EMI from the first one up to the next upcoming one (or the last
+ * `count`), newest first. Each is deducted (a debit for this loan within 15 days of the date, or
+ * marked paid by the user), due (today), overdue (past, not paid) or upcoming. `marks`: the
+ * user's choices by instalment number (true = paid, false = not paid).
+ */
+export function emiHistory(
+  loan: Loan,
+  debits: readonly { txn_at: string; amount: Paise }[],
+  today: Date = new Date(),
+  count = 6,
+  marks: ReadonlyMap<number, boolean> = new Map(),
+): EmiRow[] {
+  const todayIso = toIsoDate(today);
+  const all = emiDates(loan);
+  const next = all.findIndex((d) => d > todayIso);
+  const upto = next === -1 ? all.length : next + 1; // include the next upcoming one
+  const start = Math.max(0, upto - count);
   const pays = [...debits].sort((a, b) => a.txn_at.localeCompare(b.txn_at));
   const used = new Set<number>();
-  const rows: EmiRow[] = recent.map((date) => {
+  const rows: EmiRow[] = [];
+  for (let i = start; i < upto; i++) {
+    const date = all[i];
+    const no = i + 1;
+    const base = { no, date, amount: loan.emi_amount, paidOn: null, paidAmount: null };
+    const mark = marks.get(no);
+    if (mark === true) {
+      rows.push({ ...base, state: 'deducted', manual: true });
+      continue;
+    }
+    const open: EmiState = date === todayIso ? 'due' : date < todayIso ? 'overdue' : 'upcoming';
+    if (mark === false) {
+      rows.push({ ...base, state: open, manual: true });
+      continue;
+    }
+    // Each payment settles one EMI: nearest date, within 15 days.
     const due = fromIsoDate(date).getTime();
     let best = -1;
     let gap = Infinity;
-    pays.forEach((p, i) => {
-      if (used.has(i)) return;
+    pays.forEach((p, j) => {
+      if (used.has(j)) return;
       const g = Math.abs(new Date(p.txn_at).getTime() - due) / 86_400_000;
       if (g <= 15 && g < gap) {
-        best = i;
+        best = j;
         gap = g;
       }
     });
     if (best >= 0) {
       used.add(best);
-      return { date, state: 'deducted' as const, paidOn: toIsoDate(new Date(pays[best].txn_at)), paidAmount: pays[best].amount };
-    }
-    const state: EmiState = date === todayIso ? 'due' : date < todayIso ? 'overdue' : 'upcoming';
-    return { date, state, paidOn: null, paidAmount: null };
-  });
+      rows.push({ ...base, state: 'deducted', paidOn: toIsoDate(new Date(pays[best].txn_at)), paidAmount: pays[best].amount, manual: false });
+    } else rows.push({ ...base, state: open, manual: false });
+  }
   return rows.reverse(); // newest first
 }

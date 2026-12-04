@@ -3,7 +3,7 @@
  * overdue / upcoming from the payments linked to it. The calendar shows these; nothing here
  * is stored, so the calendar always reflects the latest bills, loans, policies and payments.
  */
-import { Bill, BillPayment, InsurancePolicy, IsoDate, Loan, Paise, Reminder, Subscription, TileColor, Transaction } from '../models/domain';
+import { Bill, BillPayment, EmiPayment, InsurancePolicy, IsoDate, Loan, Paise, Reminder, Subscription, TileColor, Transaction } from '../models/domain';
 import { computeBillStatus, nextDueDate } from './bill-status';
 import { BILL_TYPES } from './catalog';
 import { addDays, addMonths, daysBetween, fromIsoDate, toIsoDate } from './dates';
@@ -37,6 +37,8 @@ export interface CalendarInput {
   policies: readonly InsurancePolicy[];
   subscriptions: readonly Subscription[];
   reminders: readonly Reminder[];
+  /** EMIs the user marked paid / not paid (Loan screen or calendar). */
+  emiPayments?: readonly EmiPayment[];
   transactions: readonly Transaction[];
 }
 
@@ -127,18 +129,21 @@ export function buildDueEvents(input: CalendarInput, from: Date, to: Date, today
       dates.push(iso);
     }
     const pays = debits.filter((t) => t.linked_loan_id === l.id);
-    const matched = matchPayments(dates, pays, 15);
+    const marks = new Map((input.emiPayments ?? []).filter((p) => p.loan_id === l.id && !p.deleted_at).map((p) => [p.installment_no, p.paid] as const));
+    const matched = matchPayments(dates.filter((_, i) => !marks.has(i + 1)), pays, 15);
     for (const d of dates.filter(inRange)) {
-      const paidOn = matched.get(d) ?? null;
+      const mark = marks.get(dates.indexOf(d) + 1);
+      const paid = mark === true || (mark === undefined && matched.has(d));
+      const paidOn = mark === true ? null : mark === undefined ? (matched.get(d) ?? null) : null;
       out.push({
         id: `l-${l.id}-${d}`,
         date: d,
         kind: 'emi',
         entityId: l.id,
         title: `${l.lender} EMI`,
-        subtitle: paidOn ? 'EMI paid' : 'Loan EMI',
+        subtitle: paid ? (mark === true ? 'Marked paid' : 'EMI paid') : mark === false ? 'Marked not paid' : 'Loan EMI',
         amount: l.emi_amount,
-        status: paidOn ? 'paid' : openStatus(d, todayIso, pays.length > 0),
+        status: paid ? 'paid' : openStatus(d, todayIso, pays.length > 0 || mark === false),
         paidOn,
         icon: 'home-outline',
         color: 'amber',

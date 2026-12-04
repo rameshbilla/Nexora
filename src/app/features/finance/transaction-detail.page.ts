@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
@@ -28,8 +28,17 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
   template: `
     <ion-content>
       <nx-back-header title="Transaction" fallback="/tabs/finance" />
-      <main class="nx-page">
+      <main class="nx-page swipe" [class.settling]="!dragging()" [class.in-left]="slide() === 'left'" [class.in-right]="slide() === 'right'"
+        [style.transform]="pageTransform()" [style.opacity]="pageOpacity()"
+        (touchstart)="touchStart($event)" (touchmove)="touchMove($event)" (touchend)="touchEnd($event)" (touchcancel)="touchEnd($event)">
         @if (txn(); as t) {
+          @if (siblings().length > 1) {
+            <nav class="pager" aria-label="Next and previous transactions">
+              <button class="nx-icon-btn" type="button" (click)="go(-1)" [disabled]="!prevId()" aria-label="Previous transaction"><ion-icon name="chevron-back"></ion-icon></button>
+              <span class="nx-muted">{{ svc.navLabel() ? svc.navLabel() + ' · ' : '' }}{{ position() + 1 }} of {{ siblings().length }} · swipe to move</span>
+              <button class="nx-icon-btn" type="button" (click)="go(1)" [disabled]="!nextId()" aria-label="Next transaction"><ion-icon name="chevron-forward"></ion-icon></button>
+            </nav>
+          }
           <section class="nx-card head">
             <span class="nx-amount big" [class.nx-in]="t.direction === 'credit'" [class.nx-out]="t.direction === 'debit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ t.amount | inr }}</span>
             @if (svc.describe(t).bank; as b) { <span class="bankline"><nx-txn-icon [bank]="b" [direction]="t.direction" /> <span class="nx-muted">{{ b.name }}</span></span> }
@@ -37,6 +46,17 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
             <span class="nx-muted">{{ when(t.txn_at) }}</span>
             <span class="nx-pill" [class.ok]="t.direction === 'credit'" [class.bad]="t.direction === 'debit'">{{ t.is_self_transfer ? 'Self transfer' : t.direction === 'credit' ? 'Money received' : 'Money sent' }}</span>
             @if (t.status === 'suggested') { <span class="nx-pill warn">Found automatically: please check</span> }
+          </section>
+
+          <section class="nx-card note">
+            <label for="td-note"><ion-icon name="chatbox-ellipses-outline"></ion-icon> Comment</label>
+            <textarea id="td-note" rows="2" maxlength="1000" placeholder="Add a note, e.g. &quot;Rent for December&quot; or &quot;Paid back to Susmitha&quot;" [value]="noteDraft()" (input)="noteDraft.set($any($event.target).value)"></textarea>
+            @if (noteDraft().trim() !== svc.noteFor(t)) {
+              <div class="noteacts">
+                <button class="nx-btn sm" type="button" (click)="saveNote()" [disabled]="noteBusy()">{{ noteBusy() ? 'Saving…' : 'Save comment' }}</button>
+                <button class="nx-btn sm outline" type="button" (click)="noteDraft.set(svc.noteFor(t))">Cancel</button>
+              </div>
+            }
           </section>
 
           @if (t.status === 'suggested') {
@@ -168,6 +188,19 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
     .check { display: flex; gap: 10px; align-items: center; font-size: 14px; margin-top: 14px; }
     .check input { width: 18px; height: 18px; accent-color: var(--nx-primary); }
     .warnbox p { margin: 0 0 12px; }
+    .pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 8px; }
+    .pager .nx-icon-btn:disabled { opacity: .3; }
+    .swipe { will-change: transform; touch-action: pan-y; }
+    .swipe.settling { transition: transform .2s ease-out, opacity .2s ease-out; }
+    .swipe.in-right { animation: txInRight .28s cubic-bezier(.2,.8,.2,1); }
+    .swipe.in-left { animation: txInLeft .28s cubic-bezier(.2,.8,.2,1); }
+    @keyframes txInRight { from { transform: translateX(85%) rotate(3deg); opacity: .2; } to { transform: none; opacity: 1; } }
+    @keyframes txInLeft { from { transform: translateX(-85%) rotate(-3deg); opacity: .2; } to { transform: none; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .swipe.in-right, .swipe.in-left { animation: none; } .swipe.settling { transition: none; } }
+    .note label { display: flex; gap: 6px; align-items: center; font: 600 13.5px var(--nx-font-display); margin-bottom: 6px; }
+    .note textarea { width: 100%; box-sizing: border-box; border: 1.5px solid var(--nx-line); border-radius: 12px; padding: 9px 11px; font: 14px var(--nx-font-body); background: var(--nx-surface); color: var(--nx-ink); resize: vertical; }
+    .note textarea:focus { outline: none; border-color: var(--nx-primary); }
+    .noteacts { display: flex; gap: 8px; margin-top: 8px; }
   `,
 })
 export class TransactionDetailPage implements OnInit {
@@ -183,6 +216,123 @@ export class TransactionDetailPage implements OnInit {
   });
   readonly busy = signal(false);
   readonly confirmDelete = signal(false);
+
+  // ---- comment
+  readonly noteDraft = signal('');
+  readonly noteBusy = signal(false);
+  private readonly noteSync = effect(() => {
+    const t = this.txn();
+    this.svc.loadNotes();
+    this.noteDraft.set(t ? this.svc.noteFor(t) : '');
+  });
+
+  async saveNote(): Promise<void> {
+    const t = this.txn();
+    if (!t || this.noteBusy()) return;
+    this.noteBusy.set(true);
+    try {
+      const where = await this.svc.setNote(t.id, this.noteDraft());
+      this.noteDraft.set(this.svc.noteFor(this.txn() ?? t));
+      await this.toast.show(where === 'server' ? 'Comment saved' : 'Comment saved on this phone', 'success');
+    } finally {
+      this.noteBusy.set(false);
+    }
+  }
+
+  // ---- next / previous (swipe), like the message screen
+  readonly siblings = computed(() => {
+    const id = this.id();
+    const nav = this.svc.navIds();
+    const live = new Set(this.svc.transactions().map((t) => t.id));
+    return nav.includes(id) ? nav.filter((x) => x === id || live.has(x)) : [];
+  });
+  readonly position = computed(() => this.siblings().indexOf(this.id()));
+  readonly prevId = computed(() => (this.position() > 0 ? this.siblings()[this.position() - 1] : null));
+  readonly nextId = computed(() => {
+    const p = this.position();
+    return p >= 0 && p < this.siblings().length - 1 ? this.siblings()[p + 1] : null;
+  });
+  readonly slide = signal<'left' | 'right' | null>(null);
+  readonly dragX = signal(0);
+  readonly dragging = signal(false);
+  readonly pageTransform = computed(() => {
+    const x = this.dragX();
+    return x ? `translateX(${x}px) rotate(${x / 30}deg)` : null;
+  });
+  readonly pageOpacity = computed(() => {
+    const x = Math.abs(this.dragX());
+    return x ? String(Math.max(0.35, 1 - x / 600)) : null;
+  });
+  private touchX = 0;
+  private touchY = 0;
+  private axis: 'x' | 'y' | null = null;
+  private moving = false;
+
+  touchStart(e: TouchEvent) {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    this.axis = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || this.moving || this.siblings().length < 2 ? 'y' : null;
+    this.touchX = e.changedTouches[0].clientX;
+    this.touchY = e.changedTouches[0].clientY;
+  }
+
+  touchMove(e: TouchEvent) {
+    if (this.axis === 'y') return;
+    const dx = e.changedTouches[0].clientX - this.touchX;
+    const dy = e.changedTouches[0].clientY - this.touchY;
+    if (!this.axis) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      this.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (this.axis === 'y') return;
+      this.dragging.set(true);
+    }
+    const hasTarget = dx < 0 ? !!this.nextId() : !!this.prevId();
+    this.dragX.set(hasTarget ? dx : dx / 4);
+  }
+
+  touchEnd(e: TouchEvent) {
+    const wasDrag = this.axis === 'x';
+    this.axis = null;
+    if (!wasDrag) return;
+    this.dragging.set(false);
+    const dx = e.changedTouches[0].clientX - this.touchX;
+    const step = dx < 0 ? 1 : -1;
+    if (Math.abs(dx) < 80 || !(step > 0 ? this.nextId() : this.prevId())) {
+      this.dragX.set(0);
+      return;
+    }
+    this.go(step);
+  }
+
+  /** Slides this transaction off-screen and opens the next (+1) or previous (-1) one. */
+  go(step: 1 | -1) {
+    const target = step > 0 ? this.nextId() : this.prevId();
+    if (!target || this.moving) return;
+    this.moving = true;
+    this.dragging.set(false);
+    this.dragX.set(step > 0 ? -window.innerWidth : window.innerWidth);
+    setTimeout(() => {
+      this.confirmDelete.set(false);
+      this.expanded.set(false);
+      this.svc.enterFrom.set(step > 0 ? 'right' : 'left');
+      void this.nav.navigateForward(['/finance/transactions', target], { replaceUrl: true, animated: false }).finally(() => {
+        this.moving = false;
+        this.dragX.set(0);
+        this.playEnter();
+      });
+    }, 170);
+  }
+
+  private playEnter() {
+    const from = this.svc.enterFrom();
+    if (!from) return;
+    this.svc.enterFrom.set(null);
+    this.slide.set(from);
+    setTimeout(() => this.slide.set(null), 300);
+  }
+
+  constructor() {
+    this.playEnter();
+  }
   readonly expanded = signal(false);
 
   /** Who paid whom. My side is the linked account; the other side is the payee/payer from the alert. */

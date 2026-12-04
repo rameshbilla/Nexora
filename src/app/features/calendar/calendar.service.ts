@@ -4,6 +4,7 @@ import { SettingsService } from '../../core/settings/settings.service';
 import { DataStore } from '../../core/state/data-store';
 import { addDays, startOfMonth, toIsoDate } from '../../shared/domain/dates';
 import { buildReminderDrafts } from '../../shared/domain/reminders';
+import { emiDates } from '../../shared/domain/loan-math';
 import { buildDueEvents, DueEvent } from '../../shared/domain/calendar-events';
 import { IsoDate, Paise } from '../../shared/models/domain';
 import { SecureStore } from '../../core/native/secure-storage';
@@ -63,6 +64,7 @@ export class CalendarService {
         policies: this.store.policies.items(),
         subscriptions: this.store.subscriptions.items(),
         reminders: this.store.reminders.items(),
+        emiPayments: this.store.emiPayments.items(),
         transactions: this.store.transactions.items(),
       },
       r.from,
@@ -134,6 +136,7 @@ export class CalendarService {
       await this.store.reminders.patch(e.entityId, { done: true });
       return;
     }
+    if (e.kind === 'emi' && (await this.markEmi(e, true))) return;
     await this.saveMarked({ ...this.marked(), [e.id]: today });
   }
 
@@ -143,6 +146,7 @@ export class CalendarService {
       await this.store.reminders.patch(e.entityId, { done: false });
       return true;
     }
+    if (e.kind === 'emi' && (await this.markEmi(e, false))) return true;
     if (!this.marked()[e.id]) return false;
     const { [e.id]: _, ...rest } = this.marked();
     await this.saveMarked(rest);
@@ -163,6 +167,23 @@ export class CalendarService {
     if (e.kind === 'bill') await this.store.bills.patch(e.entityId, { recurrence: 'none' });
     else if (e.kind === 'subscription') await this.store.subscriptions.patch(e.entityId, { active: false });
     await this.scheduleNotifications().catch(() => 0);
+  }
+
+  /** EMI paid / not paid, saved to the account (same mark as on the Loan screen). False if the loan is gone. */
+  private async markEmi(e: CalendarEvent, paid: boolean): Promise<boolean> {
+    const loan = this.store.loans.items().find((l) => l.id === e.entityId);
+    if (!loan) return false;
+    const no = emiDates(loan).indexOf(e.date) + 1;
+    if (no <= 0) return false;
+    const existing = this.store.emiPayments.items().find((p) => p.loan_id === loan.id && p.installment_no === no && !p.deleted_at);
+    if (existing) await this.store.emiPayments.patch(existing.id, { paid });
+    else await this.store.emiPayments.add({ loan_id: loan.id, installment_no: no, due_date: e.date, amount: Math.max(1, loan.emi_amount), transaction_id: null, paid });
+    // An old phone-only mark for this EMI would otherwise keep it paid.
+    if (this.marked()[e.id]) {
+      const { [e.id]: _, ...rest } = this.marked();
+      await this.saveMarked(rest);
+    }
+    return true;
   }
 
   /** Hides any item (paid or not) from the calendar on this phone. */
@@ -220,7 +241,7 @@ export class CalendarService {
   });
 
   load(force = false) {
-    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.messages.load(), this.loadPrefs()]);
+    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.loadPrefs()]);
   }
 
 

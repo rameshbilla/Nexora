@@ -34,6 +34,8 @@ export class DataStore {
   readonly reminders = new Collection(this.gw, 'reminders', { orderBy: 'remind_at', ascending: true });
   readonly notifications = new Collection(this.gw, 'notifications', { orderBy: 'sent_at' });
   readonly documents = new Collection(this.gw, 'documents', { orderBy: 'created_at' });
+  /** EMIs the user marked paid / not paid by hand (one row per loan instalment). */
+  readonly emiPayments = new Collection(this.gw, 'emi_payments', { orderBy: 'due_date', ascending: true });
 
   private readonly all = [
     this.messages,
@@ -46,6 +48,7 @@ export class DataStore {
     this.billPayments,
     this.policies,
     this.loans,
+    this.emiPayments,
     this.subscriptions,
     this.expenses,
     this.budgets,

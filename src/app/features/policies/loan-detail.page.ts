@@ -4,7 +4,7 @@ import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
 import { LOAN_TYPES } from '../../shared/domain/catalog';
 import { relativeDue, shortDate } from '../../shared/domain/dates';
-import { installmentsElapsed, loanBreakup, prepaymentEffect } from '../../shared/domain/loan-math';
+import { EmiRow, installmentsElapsed, loanBreakup, prepaymentEffect } from '../../shared/domain/loan-math';
 import { parseRupees } from '../../shared/domain/money';
 import { maskNumber } from '../../shared/domain/policy-schedule';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
@@ -63,21 +63,38 @@ import { PoliciesService } from './policies.service';
 
           <section class="nx-card emis" aria-label="EMI deduction status">
             <h2><ion-icon name="calendar-outline"></ion-icon> EMI deduction status</h2>
+            <div class="tally">
+              <span class="t ok"><ion-icon name="checkmark-circle"></ion-icon><b>{{ tally().paid }}</b> Paid</span>
+              <span class="t bad"><ion-icon name="alert-circle"></ion-icon><b>{{ tally().unpaid }}</b> Not paid</span>
+              <span class="t up"><ion-icon name="time-outline"></ion-icon><b>{{ tally().upcoming }}</b> Upcoming</span>
+            </div>
             <ul>
-              @for (e of emiRows(); track e.date) {
-                <li [class]="e.state">
-                  <span class="d">{{ e.date | longDate }}</span>
-                  @switch (e.state) {
-                    @case ('deducted') { <span class="s">✓ Deducted {{ e.paidOn | longDate }} · {{ e.paidAmount | inr }}</span> }
-                    @case ('overdue') { <span class="s">⚠ Not deducted yet</span> }
-                    @case ('due') { <span class="s">Due today</span> }
-                    @default { <span class="s">Upcoming</span> }
-                  }
+              @for (e of shownEmis(); track e.no) {
+                <li [class]="e.state" [class.manual]="e.manual">
+                  <span class="ic" aria-hidden="true"><ion-icon [name]="emiIcon(e)"></ion-icon></span>
+                  <span class="body">
+                    <b>EMI {{ e.no }} · {{ e.date | longDate }}</b>
+                    <span class="s">{{ emiStatus(e) }}</span>
+                  </span>
+                  <span class="act">
+                    <span class="amt">{{ (e.paidAmount ?? e.amount) | inr }}</span>
+                    @if (e.state === 'deducted') {
+                      <button type="button" class="tg off" (click)="mark(e, false)" [disabled]="busy()">Mark not paid</button>
+                    } @else {
+                      <button type="button" class="tg on" (click)="mark(e, true)" [disabled]="busy()">Mark paid</button>
+                    }
+                    @if (e.manual) { <button type="button" class="auto" (click)="mark(e, null)" [disabled]="busy()">Use bank SMS</button> }
+                  </span>
                 </li>
               }
             </ul>
+            @if (allEmis().length > shownEmis().length) {
+              <button type="button" class="more" (click)="showAll.set(true)">Show all {{ allEmis().length }} EMIs</button>
+            } @else if (showAll() && allEmis().length > 12) {
+              <button type="button" class="more" (click)="showAll.set(false)">Show recent only</button>
+            }
             @if (hasOverdue()) {
-              <p class="nx-muted small">Not seen? The EMI debit SMS may name the loan differently: add the loan account number (Edit), or open the debit in Finance and choose this loan under "Paid for".</p>
+              <p class="nx-muted small">Paid but shown as not paid? Tap "Mark paid". To catch it automatically next time, add the loan account number (Edit), or open the debit in Finance and choose this loan under "Paid for".</p>
             }
           </section>
 
@@ -119,7 +136,7 @@ import { PoliciesService } from './policies.service';
           <div class="nx-list">
             @for (t of txns(); track t.id) {
               <div class="nx-row">
-                <nx-txn-icon [bank]="fin.describe(t).bank" [icon]="t.direction === 'credit' ? 'arrow-up' : 'arrow-down'" [color]="t.direction === 'credit' ? 'green' : 'red'" [direction]="t.direction" />
+                <nx-txn-icon [bank]="fin.describe(t).bank" [icon]="t.direction === 'credit' ? 'arrow-down' : 'arrow-up'" [color]="t.direction === 'credit' ? 'green' : 'red'" [direction]="t.direction" />
                 <a class="body" [routerLink]="['/finance/transactions', t.id]"><span class="title">{{ fin.describe(t).label }}</span><span class="sub">{{ date(t.txn_at) }}{{ t.direction === 'credit' ? ' · Credit' : '' }}</span></a>
                 <span class="trail"><b class="nx-amount" [class.nx-out]="t.direction === 'debit'" [class.nx-in]="t.direction === 'credit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ t.amount | inr }}</b><button class="unlink" type="button" (click)="unlink(t.id)">Remove</button></span>
               </div>
@@ -173,12 +190,32 @@ import { PoliciesService } from './policies.service';
     .family .small { font-size: 12px; margin: 2px 0 8px; }
     .sib { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--nx-line); color: var(--nx-ink); text-decoration: none; font-size: 14px; }
     .sib span:first-child { flex: 1; font-weight: 500; }
-    .emis h2 { font: 600 15px var(--nx-font-display); margin: 0 0 8px; display: flex; gap: 6px; align-items: center; }
+    .emis h2 { font: 600 15px var(--nx-font-display); margin: 0 0 10px; display: flex; gap: 6px; align-items: center; }
+    .tally { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+    .tally .t { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 4px; border-radius: 12px; font-size: 11.5px; }
+    .tally .t ion-icon { font-size: 18px; } .tally .t b { font: 700 16px var(--nx-font-display); }
+    .tally .ok { background: color-mix(in srgb, var(--nx-success) 12%, transparent); color: var(--nx-success); }
+    .tally .bad { background: color-mix(in srgb, var(--nx-danger) 12%, transparent); color: var(--nx-danger); }
+    .tally .up { background: color-mix(in srgb, var(--nx-warning) 14%, transparent); color: var(--nx-warning); }
     .emis ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .emis li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--nx-line); font-size: 13px; }
+    .emis li { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--nx-line); font-size: 13px; }
     .emis li:last-child { border-bottom: 0; }
-    .emis li .s { font-weight: 600; text-align: right; }
-    .emis li.deducted .s { color: var(--nx-success); } .emis li.overdue .s { color: var(--nx-danger); } .emis li.due .s, .emis li.upcoming .s { color: var(--nx-warning); }
+    .emis .ic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; flex: none; }
+    .emis li.deducted .ic { background: color-mix(in srgb, var(--nx-success) 14%, transparent); color: var(--nx-success); }
+    .emis li.deducted.manual .ic { background: var(--nx-primary-soft); color: var(--nx-primary); }
+    .emis li.overdue .ic { background: color-mix(in srgb, var(--nx-danger) 14%, transparent); color: var(--nx-danger); }
+    .emis li.due .ic, .emis li.upcoming .ic { background: color-mix(in srgb, var(--nx-warning) 16%, transparent); color: var(--nx-warning); }
+    .emis .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .emis .s { font-size: 12px; font-weight: 600; }
+    .emis li.deducted .s { color: var(--nx-success); } .emis li.deducted.manual .s { color: var(--nx-primary); }
+    .emis li.overdue .s { color: var(--nx-danger); } .emis li.due .s, .emis li.upcoming .s { color: var(--nx-warning); }
+    .emis .act { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+    .emis .amt { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .emis .tg { border-radius: 999px; padding: 4px 10px; font: 600 11.5px var(--nx-font-body); cursor: pointer; border: 1.5px solid; background: none; }
+    .emis .tg.on { border-color: var(--nx-success); color: var(--nx-success); }
+    .emis .tg.off { border-color: var(--nx-line); color: var(--nx-muted); }
+    .emis .auto { background: none; border: 0; padding: 0; color: var(--nx-muted); font-size: 11px; text-decoration: underline; cursor: pointer; }
+    .emis .more { display: block; margin: 10px auto 0; background: none; border: 0; color: var(--nx-primary); font: 600 13px var(--nx-font-body); cursor: pointer; }
     .emis .small { font-size: 12px; margin: 8px 0 0; }
     .calc h2 { font: 600 15px var(--nx-font-display); margin: 0; display: flex; gap: 6px; align-items: center; }
     .calc h3 { font: 600 14px var(--nx-font-display); margin: 14px 0 6px; }
@@ -224,8 +261,41 @@ export class LoanDetailPage implements OnInit {
   ltype(t: keyof typeof LOAN_TYPES) {
     return LOAN_TYPES[t].label;
   }
-  readonly emiRows = computed(() => (this.loan() ? this.svc.emiRows(this.loan()!) : []));
-  readonly hasOverdue = computed(() => this.emiRows().some((e) => e.state === 'overdue'));
+  /** Every EMI from the first up to the next one (newest first). */
+  readonly allEmis = computed(() => (this.loan() ? this.svc.emiRows(this.loan()!, Number.MAX_SAFE_INTEGER) : []));
+  readonly showAll = signal(false);
+  readonly shownEmis = computed(() => (this.showAll() ? this.allEmis() : this.allEmis().slice(0, 12)));
+  readonly emiRows = this.allEmis;
+  readonly hasOverdue = computed(() => this.allEmis().some((e) => e.state === 'overdue'));
+  readonly tally = computed(() => {
+    const r = this.allEmis();
+    return {
+      paid: r.filter((e) => e.state === 'deducted').length,
+      unpaid: r.filter((e) => e.state === 'overdue' || e.state === 'due').length,
+      upcoming: r.filter((e) => e.state === 'upcoming').length,
+    };
+  });
+
+  emiIcon(e: EmiRow): string {
+    if (e.state === 'deducted') return e.manual ? 'checkmark-done-circle' : 'checkmark-circle';
+    if (e.state === 'overdue') return 'alert-circle';
+    if (e.state === 'due') return 'time';
+    return 'time-outline';
+  }
+
+  emiStatus(e: EmiRow): string {
+    const d = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    if (e.state === 'deducted') return e.manual ? 'Paid (marked by you)' : `Deducted on ${d(e.paidOn!)}`;
+    if (e.state === 'overdue') return e.manual ? 'Not paid (marked by you)' : 'Not paid';
+    if (e.state === 'due') return 'Due today';
+    return 'Upcoming';
+  }
+
+  async mark(e: EmiRow, paid: boolean | null): Promise<void> {
+    const l = this.loan();
+    if (!l) return;
+    await this.run(() => this.svc.setEmiPaid(l, e, paid), paid === null ? `EMI ${e.no}: using bank SMS` : paid ? `EMI ${e.no} marked paid` : `EMI ${e.no} marked not paid`);
+  }
   /** Principal / interest split by the EMI schedule. */
   readonly breakup = computed(() => {
     const l = this.loan();

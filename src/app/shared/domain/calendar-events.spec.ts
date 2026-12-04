@@ -95,3 +95,12 @@ describe('calendar: guesses waiting in Review', () => {
     expect(buildDueEvents({ ...empty(), subscriptions: [s] }, from, to, today)).toEqual([]);
   });
 });
+
+describe('calendar: EMIs marked by the user', () => {
+  it('shows an EMI paid when marked paid on the Loan screen', () => {
+    const l = loan({ id: 'L9', start_date: '2026-10-20', emi_day: 10, tenure_months: 12 });
+    const mark = { id: 'e1', user_id: 'u1', created_at: '', updated_at: '', deleted_at: null, loan_id: 'L9', installment_no: 2, due_date: '2026-12-10', amount: l.emi_amount, transaction_id: null, paid: true };
+    const ev = buildDueEvents({ ...empty(), loans: [l], emiPayments: [mark] }, from, to, today);
+    expect(ev.find((e) => e.date === '2026-12-10')).toMatchObject({ status: 'paid', subtitle: 'Marked paid' });
+  });
+});

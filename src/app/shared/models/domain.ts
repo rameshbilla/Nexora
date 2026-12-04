@@ -156,6 +156,8 @@ export interface Transaction extends Owned {
   /** Policy or loan this payment was for (debits only; set by the user). */
   linked_policy_id?: Uuid | null;
   linked_loan_id?: Uuid | null;
+  /** The user's own comment ("Rent for Dec"). */
+  note?: string | null;
 }
 
 export type BillType =

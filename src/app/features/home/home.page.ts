@@ -73,11 +73,11 @@ import { DashboardService } from './dashboard.service';
         <div class="nx-grid-2">
           <a class="nx-card stat" routerLink="/tabs/finance">
             <span class="nx-muted">Income</span>
-            <span class="nx-amount nx-in">{{ dash.summary().income | inr }} <ion-icon name="arrow-up"></ion-icon></span>
+            <span class="nx-amount nx-in">{{ dash.summary().income | inr }} <ion-icon name="arrow-down"></ion-icon></span>
           </a>
           <a class="nx-card stat" routerLink="/tabs/finance">
             <span class="nx-muted">Expenses</span>
-            <span class="nx-amount nx-out">{{ dash.summary().expenses | inr }} <ion-icon name="arrow-down"></ion-icon></span>
+            <span class="nx-amount nx-out">{{ dash.summary().expenses | inr }} <ion-icon name="arrow-up"></ion-icon></span>
           </a>
         </div>
 
