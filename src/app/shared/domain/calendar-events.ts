@@ -84,6 +84,11 @@ export function buildDueEvents(input: CalendarInput, from: Date, to: Date, today
   const out: DueEvent[] = [];
 
   // Bills: the current due date with its payment status, plus projected future dates for recurring bills.
+  // A paid recurring bill is rolled forward into a new bill row. Only the latest row per
+  // provider projects future dates, so next month is never listed twice (once unpaid).
+  const billKey = (b: Bill) => `${b.bill_type}|${(b.provider ?? '').toLowerCase()}|${b.consumer_ref_last4 ?? ''}`;
+  const latestDue = new Map<string, IsoDate>();
+  for (const b of live(input.bills)) if ((latestDue.get(billKey(b)) ?? '') < b.due_date) latestDue.set(billKey(b), b.due_date);
   for (const b of live(input.bills)) {
     const view = computeBillStatus(b, input.billPayments, today);
     const meta = BILL_TYPES[b.bill_type];
@@ -101,7 +106,7 @@ export function buildDueEvents(input: CalendarInput, from: Date, to: Date, today
         paidOn: null,
       });
     }
-    let next = nextDueDate(b.due_date, b.recurrence);
+    let next = latestDue.get(billKey(b)) === b.due_date ? nextDueDate(b.due_date, b.recurrence) : null;
     for (let i = 0; next && next <= toIso && i < 60; i++, next = nextDueDate(next, b.recurrence)) {
       if (inRange(next)) out.push({ ...base, id: `b-${b.id}-${next}`, date: next, subtitle: 'Expected bill', amount: b.expected_amount, status: openStatus(next, todayIso, false), paidOn: null });
     }

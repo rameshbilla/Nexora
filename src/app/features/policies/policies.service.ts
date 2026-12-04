@@ -1,9 +1,13 @@
-import { computed, inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { DataGateway } from '../../core/data/data-gateway';
 import { DataStore } from '../../core/state/data-store';
 import { daysBetween, fromIsoDate } from '../../shared/domain/dates';
 import { nextEmiDate, paidPercent, remainingInstallments } from '../../shared/domain/loan-math';
-import { findPaymentCandidates, loanTarget, policyTarget, premiumSchedule } from '../../shared/domain/policy-schedule';
+import { findPaymentCandidates, loanTarget, matchesLoanAccount, policyTarget, premiumSchedule } from '../../shared/domain/policy-schedule';
+import { SecureStore } from '../../core/native/secure-storage';
+
+/** Transactions the user removed from a loan: never matched to a loan again by account number. */
+const LOAN_EXCLUDED_KEY = 'loan.excluded';
 import { InsurancePolicy, Loan, NewRow, Paise, Subscription, Transaction } from '../../shared/models/domain';
 
 export interface PolicyDraft {
@@ -52,14 +56,81 @@ export class PoliciesService {
   readonly subscriptionMonthly = computed(() => this.subscriptions().filter((s) => s.active && s.status === 'confirmed').reduce((t, s) => t + monthlyCost(s), 0));
   readonly subscriptionYearly = computed(() => this.subscriptionMonthly() * 12);
 
-  load(force = false) {
-    return Promise.all([
+  async load(force = false) {
+    await Promise.all([
       this.store.policies.load(force),
       this.store.loans.load(force),
       this.store.subscriptions.load(force),
       this.store.transactions.load(force),
       this.store.messages.load(force),
+      this.store.bankAccounts.load(force),
+      this.loadExcluded(),
     ]);
+    await this.autoLinkLoans().catch(() => 0);
+  }
+
+  // ---- loan transactions matched by loan account number
+
+  private readonly excluded = signal<ReadonlySet<string>>(new Set());
+  private excludedLoaded = false;
+
+  private async loadExcluded(): Promise<void> {
+    if (this.excludedLoaded) return;
+    this.excludedLoaded = true;
+    try {
+      this.excluded.set(new Set(JSON.parse((await SecureStore.get({ key: LOAN_EXCLUDED_KEY })).value ?? '[]') as string[]));
+    } catch {
+      /* first run */
+    }
+  }
+
+  private readonly ownLast4 = computed(() => new Map(this.store.bankAccounts.items().map((a) => [a.id, a.last4] as const)));
+
+  /** Unlinked transactions (debits and credits) whose text names the loan's account number, per loan id. */
+  private readonly accountMatches = computed(() => {
+    const out = new Map<string, Transaction[]>();
+    const loans = this.loans().filter((l) => l.account_last4 || (l.account_number ?? '').length >= 4);
+    if (!loans.length) return out;
+    const ex = this.excluded();
+    const msgs = this.messageMap();
+    const own = this.ownLast4();
+    for (const t of this.store.transactions.items()) {
+      if (t.status === 'rejected' || t.deleted_at || t.linked_loan_id || t.linked_policy_id || ex.has(t.id)) continue;
+      const m = t.source_message_id ? msgs.get(t.source_message_id) : undefined;
+      const ownL4 = t.bank_account_id ? (own.get(t.bank_account_id) ?? null) : null;
+      const hits = loans.filter((l) => matchesLoanAccount(l, t, m, ownL4));
+      if (hits.length === 1) out.set(hits[0].id, [...(out.get(hits[0].id) ?? []), t]);
+    }
+    return out;
+  });
+
+  /**
+   * Every transaction for this loan, newest first: payments linked to it plus any debit or
+   * credit whose SMS / note names the loan account number (EMIs, part-payments, disbursals, refunds).
+   */
+  loanTransactions(loanId: string): Transaction[] {
+    const linked = this.store.transactions.items().filter((t) => t.linked_loan_id === loanId && t.status !== 'rejected' && !t.deleted_at);
+    return [...linked, ...(this.accountMatches().get(loanId) ?? [])].sort((a, b) => b.txn_at.localeCompare(a.txn_at));
+  }
+
+  private autoLinking = false;
+
+  /** Saves the loan link on debits matched by account number, so EMI counts and the calendar see them. */
+  async autoLinkLoans(): Promise<number> {
+    if (this.autoLinking) return 0;
+    this.autoLinking = true;
+    let n = 0;
+    try {
+      for (const [loanId, txns] of this.accountMatches()) {
+        for (const t of txns.filter((x) => x.direction === 'debit')) {
+          await this.store.transactions.patch(t.id, { linked_loan_id: loanId });
+          n++;
+        }
+      }
+    } finally {
+      this.autoLinking = false;
+    }
+    return n;
   }
 
   private readonly messageMap = computed(() => new Map(this.store.messages.items().map((m) => [m.id, m])));
@@ -94,7 +165,14 @@ export class PoliciesService {
     return this.store.transactions.patch(transactionId, { linked_policy_id: to.policyId ?? null, linked_loan_id: to.loanId ?? null });
   }
 
-  unlinkPayment(transactionId: string) {
+  /** Removes a payment from its policy / loan; it is never matched to a loan by account number again. */
+  async unlinkPayment(transactionId: string) {
+    const next = new Set(this.excluded());
+    next.add(transactionId);
+    this.excluded.set(next);
+    await SecureStore.set({ key: LOAN_EXCLUDED_KEY, value: JSON.stringify([...next].slice(-1000)) }).catch(() => undefined);
+    const t = this.store.transactions.byId(transactionId);
+    if (t && !t.linked_loan_id && !t.linked_policy_id) return t;
     return this.store.transactions.patch(transactionId, { linked_policy_id: null, linked_loan_id: null });
   }
 

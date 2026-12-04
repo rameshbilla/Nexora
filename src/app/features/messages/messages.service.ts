@@ -1,9 +1,12 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { DataGateway } from '../../core/data/data-gateway';
 import { DataStore } from '../../core/state/data-store';
+import { SmsImportService } from './sms-import.service';
 import { MESSAGE_CATEGORIES, MESSAGE_CATEGORY_ORDER } from '../../shared/domain/catalog';
 import { newestFirst } from '../../shared/domain/dates';
 import { isOtpExpired } from '../../shared/domain/otp';
+import { isMoneyMessage } from '../../shared/domain/message-relevance';
+import { amountsIn, searchAmount } from '../../shared/domain/amount-search';
 import { Message, MessageCategorySlug, MessageChannel } from '../../shared/models/domain';
 
 export type ChannelFilter = 'all' | 'email' | 'sms';
@@ -38,6 +41,7 @@ export class MessagesService {
       .filter(
         (m) =>
           !m.is_archived &&
+          isMoneyMessage(m) &&
           (ch === 'all' || (ch === 'sms' ? m.channel !== 'email' : m.channel === 'email')) &&
           (acc === null || m.connected_account_id === acc),
       );
@@ -73,14 +77,33 @@ export class MessagesService {
     return Promise.all([this.store.messages.load(force), this.store.otpCodes.load(force), this.store.accounts.load(force)]);
   }
 
+  private readonly sms = inject(SmsImportService);
+  private readonly _refreshing = signal(false);
+  readonly refreshing = this._refreshing.asReadonly();
+
+  /** Refresh button: reads new SMS from the phone's inbox, then reloads the list from the server. Returns new SMS count. */
+  async refresh(): Promise<number> {
+    if (this._refreshing()) return 0;
+    this._refreshing.set(true);
+    try {
+      const r = this.sms.available() ? await this.sms.importNew().catch(() => null) : null;
+      await this.load(true);
+      return r?.messages ?? 0;
+    } finally {
+      this._refreshing.set(false);
+    }
+  }
+
   inCategory(slug: MessageCategorySlug): Message[] {
     return this.visible().filter((m) => m.category === slug);
   }
 
   search(term: string): Message[] {
     const t = term.trim().toLowerCase();
+    const amt = searchAmount(t);
+    if (amt !== null) return this.visible().filter((m) => amountsIn(`${m.subject} ${m.snippet}`).includes(amt)).slice(0, 50);
     if (t.length < 2) return [];
-    const hits = this.store.messages.items().filter((m) => `${m.sender} ${m.subject} ${m.snippet}`.toLowerCase().includes(t));
+    const hits = this.visible().filter((m) => `${m.sender} ${m.subject} ${m.snippet}`.toLowerCase().includes(t));
     return newestFirst(hits, (m) => m.received_at).slice(0, 50);
   }
 
@@ -157,6 +180,8 @@ export class MessagesService {
   readonly navIds = signal<string[]>([]);
   /** Where the list came from, for the detail screen header ("Banking · 3 of 25"). */
   readonly navLabel = signal('');
+  /** Side the next message card slides in from after a swipe (read once by the new screen). */
+  readonly enterFrom = signal<'left' | 'right' | null>(null);
 
   setNav(ids: string[], label: string): void {
     this.navIds.set(ids);
@@ -165,6 +190,8 @@ export class MessagesService {
 
   /** Text search within a list of messages (sender, subject, text). */
   filter(list: readonly Message[], term: string): Message[] {
+    const amt = searchAmount(term);
+    if (amt !== null) return list.filter((m) => amountsIn(`${m.subject} ${m.snippet}`).includes(amt));
     const words = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [...list];
     return list.filter((m) => {

@@ -1,3 +1,4 @@
+import { searchAmount } from '../../shared/domain/amount-search';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonFab, IonFabButton, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
@@ -123,7 +124,7 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
         }
 
         @if (searching()) {
-          <div class="nx-field"><input type="search" placeholder="Search payee, bank, reference or note" [value]="term()" (input)="term.set($any($event.target).value)" aria-label="Search transactions" /></div>
+          <div class="nx-field"><input type="search" placeholder="Search payee, bank, reference, note or amount" [value]="term()" (input)="term.set($any($event.target).value)" aria-label="Search transactions" /></div>
         }
 
         @if (svc.error(); as e) { <nx-error-state [message]="e"><button class="nx-btn sm" type="button" (click)="svc.load(true)">Retry</button></nx-error-state> }
@@ -256,6 +257,9 @@ export class TransactionsPage implements OnInit {
   readonly matched = computed(() => {
     const t = this.term().trim().toLowerCase();
     const list = this.svc.filteredMonthTransactions();
+    // "500" or "₹1,250" finds that exact amount.
+    const amt = searchAmount(t);
+    if (amt !== null) return list.filter((x) => x.amount === amt);
     return t ? list.filter((x) => `${this.svc.describe(x).label} ${x.counterparty} ${x.description} ${x.reference ?? ''} ${this.svc.accountLabel(x.bank_account_id)}`.toLowerCase().includes(t)) : list;
   });
   readonly matchedTotals = computed(() =>

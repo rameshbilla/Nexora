@@ -178,3 +178,32 @@ describe('assistant engine: questions', () => {
     expect(answerQuestion('tell me a joke', data(), today).understood).toBe(false);
   });
 });
+
+describe('assistant engine: people and loans', () => {
+  it('totals money sent to a person named only in the bank SMS', () => {
+    const m1 = msg({ id: 'mS1', snippet: 'Sent Rs.500.00 From HDFC Bank A/C *0522 To Susmitha Billa On 02/11/26 Ref 1' });
+    const m2 = msg({ id: 'mS2', snippet: 'Sent Rs.700.00 From HDFC Bank A/C *0522 To Ramesh Kumar On 03/11/26 Ref 2' });
+    const d = data({
+      messages: [m1, m2],
+      transactions: [
+        txn({ id: 'tS1', direction: 'debit', amount: 500_00, counterparty: 'Debit', description: 'HDFC alert', source_message_id: 'mS1', txn_at: at(2026, 10, 2) }),
+        txn({ id: 'tS2', direction: 'debit', amount: 700_00, counterparty: 'Debit', description: 'HDFC alert', source_message_id: 'mS2', txn_at: at(2026, 10, 3) }),
+      ],
+    });
+    const r = answerQuestion('How much did I send to Susmitha this month?', d, today);
+    expect(r.understood).toBe(true);
+    expect(r.reply.total).toBe(500_00);
+  });
+
+  it('counts payments linked to a loan as EMI even without the word "loan"', () => {
+    const d = data({
+      transactions: [
+        txn({ id: 'tL1', direction: 'debit', amount: 25_000_00, counterparty: 'HDFC LTD', description: 'ACH D', linked_loan_id: 'L1', txn_at: at(2026, 9, 5) }),
+        txn({ id: 'tL2', direction: 'debit', amount: 25_000_00, counterparty: 'HDFC LTD', description: 'ACH D', linked_loan_id: 'L1', txn_at: at(2026, 10, 5) }),
+        txn({ id: 'tX', direction: 'debit', amount: 300_00, counterparty: 'Swiggy', txn_at: at(2026, 10, 6) }),
+      ],
+    });
+    const r = answerQuestion('How much EMI did I pay this year?', d, today);
+    expect(r.reply.total).toBe(50_000_00);
+  });
+});

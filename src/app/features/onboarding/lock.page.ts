@@ -67,7 +67,8 @@ export class LockPage implements OnInit {
 
   /** Falls back to email + password: signs out of this device and opens the sign-in screen. */
   async usePassword(): Promise<void> {
-    await this.auth.signOut();
+    // Same person signing back in: keep the passwords and cards saved on this phone.
+    await this.auth.signOut({ keepVaults: true });
     await this.router.navigateByUrl('/auth/sign-in', { replaceUrl: true });
   }
 }

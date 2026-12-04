@@ -15,11 +15,20 @@ export function countable(t: Transaction): boolean {
   return t.status === 'confirmed' && !t.deleted_at && !t.is_self_transfer;
 }
 
+/**
+ * Transactions in the month's income / expense figures: everything the Transactions list shows
+ * (confirmed and still-to-review), not deleted, not rejected, not own-account transfers. So the
+ * home screen totals always add up to the list.
+ */
+export function inTotals(t: Transaction): boolean {
+  return t.status !== 'rejected' && !t.deleted_at && !t.is_self_transfer;
+}
+
 function totalsFor(month: Date, txns: readonly Transaction[], expenses: readonly Expense[]) {
   let income = 0;
   let spent = 0;
   for (const t of txns) {
-    if (!countable(t) || !isSameMonth(new Date(t.txn_at), month)) continue;
+    if (!inTotals(t) || !isSameMonth(new Date(t.txn_at), month)) continue;
     if (t.direction === 'credit') income += t.amount;
     else spent += t.amount;
   }
@@ -54,7 +63,7 @@ export function dailyBars(month: Date, txns: readonly Transaction[]): DayBar[] {
   const bars: DayBar[] = Array.from({ length: days }, (_, i) => ({ day: i + 1, income: 0, expense: 0 }));
   for (const t of txns) {
     const at = new Date(t.txn_at);
-    if (!countable(t) || !isSameMonth(at, month)) continue;
+    if (!inTotals(t) || !isSameMonth(at, month)) continue;
     const bar = bars[at.getDate() - 1];
     if (t.direction === 'credit') bar.income += t.amount;
     else bar.expense += t.amount;
@@ -87,7 +96,7 @@ export interface BankSpend {
 export function bankWise(month: Date, txns: readonly Transaction[], accounts: readonly BankAccount[]): BankSpend[] {
   const map = new Map<string, BankSpend>();
   for (const t of txns) {
-    if (!countable(t) || !isSameMonth(new Date(t.txn_at), month)) continue;
+    if (!inTotals(t) || !isSameMonth(new Date(t.txn_at), month)) continue;
     const acc = accounts.find((a) => a.id === t.bank_account_id) ?? null;
     const key = acc?.id ?? 'unknown';
     const row = map.get(key) ?? { account: acc, label: acc ? `${acc.bank_name} ••${acc.last4}` : 'Other', income: 0, expense: 0 };
@@ -112,7 +121,7 @@ export function categoryWise(
   const map = new Map<string, Paise>();
   const add = (id: string | null, amt: Paise) => map.set(id ?? 'none', (map.get(id ?? 'none') ?? 0) + amt);
   for (const t of txns) {
-    if (countable(t) && t.direction === 'debit' && isSameMonth(new Date(t.txn_at), month)) add(t.category_id, t.amount);
+    if (inTotals(t) && t.direction === 'debit' && isSameMonth(new Date(t.txn_at), month)) add(t.category_id, t.amount);
   }
   for (const e of expenses) {
     if (!e.deleted_at && isSameMonth(fromIsoDate(e.spent_on), month)) add(e.category_id, e.amount);

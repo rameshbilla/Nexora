@@ -18,11 +18,13 @@ const SHOW_MS = 30_000;
   template: `
     <ion-content>
       <nx-back-header title="Passwords" fallback="/tabs/profile">
+        <a class="nx-icon-btn" routerLink="/settings/passwords/backup" aria-label="Backup and restore"><ion-icon name="cloud-download-outline"></ion-icon></a>
         <a class="nx-icon-btn" routerLink="/settings/passwords/import" aria-label="Import passwords"><ion-icon name="cloud-upload-outline"></ion-icon></a>
         <a class="nx-icon-btn" routerLink="/settings/passwords/new" aria-label="Add password"><ion-icon name="add"></ion-icon></a>
       </nx-back-header>
       <main class="nx-page">
         @if (svc.entries().length) {
+          <a class="nx-banner warn bk" routerLink="/settings/passwords/backup"><ion-icon name="cloud-download-outline"></ion-icon><span>Saved only on this phone. <b>Save an encrypted backup</b> so you never lose them.</span></a>
           <div class="search">
             <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
             <input type="search" placeholder="Search {{ svc.entries().length }} logins" [value]="q()" (input)="q.set($any($event.target).value)" aria-label="Search passwords" />
@@ -60,6 +62,7 @@ const SHOW_MS = 30_000;
     </ion-content>
   `,
   styles: `
+    .bk { text-decoration: none; color: var(--nx-ink); margin-bottom: 12px; }
     .search { display: flex; align-items: center; gap: 8px; background: var(--nx-surface); border: 1.5px solid var(--nx-line); border-radius: 999px; padding: 0 14px; margin-bottom: 12px; }
     .search input { flex: 1; border: 0; background: none; color: var(--nx-ink); padding: 11px 0; font: 400 14.5px var(--nx-font-body); outline: none; min-width: 0; }
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; padding: 12px 12px 12px 16px; }

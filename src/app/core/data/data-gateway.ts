@@ -60,6 +60,10 @@ export interface SyncIssue {
  */
 export abstract class DataGateway {
   abstract list<K extends TableName>(table: K, opts?: ListOptions): Promise<Row<K>[]>;
+  /** Rows saved on this phone by the last successful `list` (shown instantly while the server answers). */
+  cachedList<K extends TableName>(_table: K, _opts?: ListOptions): Promise<Row<K>[]> {
+    return Promise.resolve([]);
+  }
   abstract get<K extends TableName>(table: K, id: string): Promise<Row<K> | null>;
   abstract insert<K extends TableName>(table: K, row: NewRow<K>): Promise<Row<K>>;
   abstract insertMany<K extends TableName>(table: K, rows: NewRow<K>[], ignoreDuplicatesOn?: string): Promise<Row<K>[]>;

@@ -69,6 +69,18 @@ export class PasswordVaultService {
     return v ? (JSON.parse(v) as PasswordSecret) : { password: '', notes: '' };
   }
 
+  /** Every login with its password, after one verification (for the encrypted backup). Null if cancelled. */
+  async exportAll(): Promise<PasswordInput[] | null> {
+    if (!(await this.unlock('Back up passwords'))) return null;
+    const out: PasswordInput[] = [];
+    for (const e of await this.load()) {
+      const v = (await SecureStore.get({ key: secKey(e.id) })).value;
+      const s = v ? (JSON.parse(v) as PasswordSecret) : { password: '', notes: '' };
+      out.push({ title: e.title, username: e.username, password: s.password, notes: s.notes });
+    }
+    return out;
+  }
+
   /** Creates (no id) or updates an entry. Needs a secured phone. Returns the id. */
   async save(input: PasswordInput, id?: string): Promise<string> {
     if (!(await this.deviceSecure())) throw new Error('Set a screen lock or fingerprint on your phone to save passwords.');

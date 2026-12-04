@@ -16,6 +16,8 @@ const STARTERS = [
   'Who owes whom in my trip?',
   'Latest OTP',
   'My saved passwords',
+  'How much EMI did I pay this year?',
+  'How much did I send to Susmitha this month?',
   'Messages about Netflix',
   'Category-wise spending this month',
   'How much did I spend on Swiggy this year?',

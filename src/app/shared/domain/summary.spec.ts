@@ -13,12 +13,12 @@ describe('summary', () => {
   ];
   const cash = [{ amount: 300_00, spent_on: '2026-04-05', deleted_at: null } as Expense];
 
-  it('excludes self-transfers and unconfirmed rows, includes cash expenses', () => {
-    const s = monthSummary(april, list, cash);
+  it('excludes self-transfers and rejected rows; includes to-review rows and cash expenses', () => {
+    const s = monthSummary(april, [...list, txn({ direction: 'debit', amount: 50_00, status: 'rejected', txn_at: new Date(2026, 3, 22, 10).toISOString() })], cash);
     expect(s.income).toBe(75_000_00);
-    expect(s.expenses).toBe(2_499_00 + 300_00);
-    expect(s.savings).toBe(75_000_00 - 2_799_00);
-    expect(s.expenseChangePct).toBe(179.9);
+    expect(s.expenses).toBe(2_499_00 + 999_00 + 300_00);
+    expect(s.savings).toBe(75_000_00 - 3_798_00);
+    expect(s.expenseChangePct).toBe(279.8);
   });
 
   it('builds daily bars and buckets them', () => {
@@ -27,7 +27,7 @@ describe('summary', () => {
     expect(bars[24].income).toBe(75_000_00);
     const b = bucketBars(bars, 15);
     expect(b).toHaveLength(15);
-    expect(b.reduce((s, x) => s + x.expense, 0)).toBe(2_499_00);
+    expect(b.reduce((s, x) => s + x.expense, 0)).toBe(2_499_00 + 999_00);
   });
 
   it('estimates balance from opening balance and countable rows', () => {

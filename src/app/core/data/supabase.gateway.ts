@@ -56,6 +56,17 @@ export class SupabaseGateway extends DataGateway {
     }
   }
 
+  override async cachedList<K extends TableName>(table: K, opts: ListOptions = {}): Promise<Row<K>[]> {
+    if (opts.eq || opts.limit) return [];
+    const rows = await this.local.cachedRows<Row<K>>(table).catch(() => [] as Row<K>[]);
+    const col = opts.orderBy;
+    if (col) {
+      const dir = opts.ascending ? 1 : -1;
+      rows.sort((a, b) => String((a as unknown as Record<string, unknown>)[col] ?? '').localeCompare(String((b as unknown as Record<string, unknown>)[col] ?? '')) * dir);
+    }
+    return rows;
+  }
+
   async get<K extends TableName>(table: K, id: string): Promise<Row<K> | null> {
     const { data, error } = await this.sb.from(table).select('*').eq('id', id).maybeSingle();
     if (error) throw toDataError(error);

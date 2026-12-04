@@ -69,6 +69,25 @@ const OTHER_ACCOUNT_CREDIT = /\b(?:from|by|debited\s+from|trf\s+from)\s+(?:a\/c|
 const TRF_NAME = /\b(?:trf|transfer(?:red)?|sent|paid)\s+(?:to|from)\s+([A-Za-z][A-Za-z0-9 .&'-]{1,40}?)(?=\s+(?:ref(?:no)?|refno|on|via|upi|imps|neft|utr|avl|bal|if|not|\(|\.|,|$))/i;
 const NAME_AFTER = /\b(?:from|by)\s+([A-Z][A-Za-z.&' -]{2,40}?)(?=\s+(?:on|via|ref|upi|imps|neft|utr|avl|bal|\(|\.|,|$))/;
 const VPA = /\b([a-z0-9._-]{2,}@[a-z][a-z0-9]{1,})\b/i;
+/** Where a name ends: "On 02/12", "Ref", "via IMPS", "(UPI…", ".", end of text. Any letter case. */
+const NAME_END = String.raw`(?=\s+(?:on|via|ref|refno|upi|imps|neft|rtgs|utr|avl|bal|for|dated|at|not|info)\b|\s*[(.,;:]|\s*$)`;
+/** "To Susmitha Billa On …", "to RAMESH KUMAR via IMPS" (debits). */
+const PARTY_TO = new RegExp(String.raw`\bto\s+(?:vpa\s+)?([A-Za-z][A-Za-z.&' ]{1,40}?)` + NAME_END, 'gi');
+/** "from Susmitha Billa (UPI…", "by SUSMITHA BILLA Ref …" (credits). */
+const PARTY_FROM = new RegExp(String.raw`\b(?:from|by)\s+(?:vpa\s+)?([A-Za-z][A-Za-z.&' ]{1,40}?)` + NAME_END, 'gi');
+/** Captures that are the user's own side or bank words, never a payee. */
+const NOT_A_NAME = /^(?:a\/?c|ac|acct|account|your|you|self|own|bank|[a-z]+ bank|card|credit card|debit card|upi|vpa|beneficiary|merchant|mobile|wallet|the|sms|block|call)\b/i;
+
+/** First "to <Name>" (debit) or "from / by <Name>" (credit) that is a real name. */
+function namedParty(text: string, direction: Transaction['direction']): string | null {
+  const re = direction === 'debit' ? PARTY_TO : PARTY_FROM;
+  re.lastIndex = 0;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const name = m[1].trim();
+    if (name.length >= 2 && !NOT_A_NAME.test(name) && !GENERIC.test(name)) return name;
+  }
+  return null;
+}
 
 function tidy(name: string): string {
   const n = name.replace(/\s+/g, ' ').trim().replace(/[.,;:-]+$/, '');
@@ -88,6 +107,9 @@ export function counterpartyOf(t: Transaction, message: Pick<Message, 'snippet' 
   if (vpa && !/^(?:x+|\d+)@/i.test(vpa)) return vpa.toLowerCase();
   const named = TRF_NAME.exec(text)?.[1] ?? (t.direction === 'credit' ? NAME_AFTER.exec(text)?.[1] : null);
   if (named && !/^(?:a\/c|ac|account|your|you)\b/i.test(named)) return tidy(named);
+  // Names are read from the bank's own message only (a note the user typed is not a payee).
+  const party = message ? namedParty(text, t.direction) : null;
+  if (party) return tidy(party);
   const acc = (t.direction === 'debit' ? OTHER_ACCOUNT_DEBIT : OTHER_ACCOUNT_CREDIT).exec(text)?.[1];
   if (acc && acc !== ownLast4) return `A/c ••${acc.slice(-4)}`;
   return null;
@@ -111,4 +133,16 @@ export function describeTransaction(t: Transaction, message: Message | null, acc
   }
   const who = party ?? 'Other';
   return { label: t.direction === 'debit' ? `Debited to ${who}` : `Credited from ${who}`, party, bank };
+}
+
+/**
+ * Headline for a bank alert message: "Debited to Ramesh", "Credited from Susmitha".
+ * Null when the message is not a debit / credit alert or does not name the other party.
+ */
+export function messageHeadline(message: Pick<Message, 'snippet' | 'subject'>): string | null {
+  const parsed = parseBankAlert(message.snippet);
+  if (!parsed) return null;
+  const party = counterpartyOf({ counterparty: parsed.counterparty, description: null, direction: parsed.direction } as unknown as Transaction, message);
+  if (!party) return null;
+  return parsed.direction === 'debit' ? `Debited to ${party}` : `Credited from ${party}`;
 }

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { IonContent, IonIcon } from '@ionic/angular';
+import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
 import { parseBankAlert } from '../../shared/domain/bank-alert-parser';
 import { parseRupees } from '../../shared/domain/money';
@@ -13,7 +13,7 @@ import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
 import { DataStore } from '../../core/state/data-store';
 import { looksLikeCardDue } from '../../shared/domain/card-statement';
-import { detectBank } from '../../shared/domain/txn-label';
+import { detectBank, messageHeadline } from '../../shared/domain/txn-label';
 import { CardBillsService } from '../bills/card-bills.service';
 import { BillsService } from '../bills/bills.service';
 import { CalendarService } from '../calendar/calendar.service';
@@ -32,7 +32,7 @@ import { MessagesService } from './messages.service';
           <button class="nx-icon-btn" type="button" (click)="remove()" aria-label="Delete message"><ion-icon name="trash-outline"></ion-icon></button>
         }
       </nx-back-header>
-      <main class="nx-page" (touchstart)="touchStart($event)" (touchend)="touchEnd($event)">
+      <main class="nx-page" (touchstart)="touchStart($event)" (touchmove)="touchMove($event)" (touchend)="touchEnd($event)" (touchcancel)="touchEnd($event)">
         @if (msg(); as m) {
           @if (siblings().length > 1) {
             <nav class="pager" aria-label="Next and previous messages">
@@ -41,12 +41,12 @@ import { MessagesService } from './messages.service';
               <button class="nx-icon-btn" type="button" (click)="go(1)" [disabled]="!nextId()" aria-label="Next message"><ion-icon name="chevron-forward"></ion-icon></button>
             </nav>
           }
-          <article class="nx-card msgcard" [class.in-left]="slide() === 'left'" [class.in-right]="slide() === 'right'">
+          <article class="nx-card msgcard" [class.in-left]="slide() === 'left'" [class.in-right]="slide() === 'right'" [class.settling]="!dragging()" [style.transform]="cardTransform()" [style.opacity]="cardOpacity()">
             <div class="meta">
               <span class="nx-pill info">{{ channel(m.channel) }}</span>
               <span class="nx-muted">{{ when(m.received_at) }}</span>
             </div>
-            <h2>{{ m.subject }}</h2>
+            @if (headline(); as h) { <h2>{{ h }}</h2><p class="subj nx-muted">{{ m.subject }}</p> } @else { <h2>{{ m.subject }}</h2> }
             <p class="from">From <b>{{ m.sender }}</b></p>
             <p class="snippet">{{ m.snippet }}</p>
             <p class="note nx-muted">Nexora keeps only this short preview. Open your mail app to read the full message.</p>
@@ -134,14 +134,17 @@ import { MessagesService } from './messages.service';
   styles: `
     .pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
     .pager .nx-icon-btn:disabled { opacity: .3; }
-    .msgcard.in-right { animation: nxInRight .25s ease-out; }
-    .msgcard.in-left { animation: nxInLeft .25s ease-out; }
-    @keyframes nxInRight { from { transform: translateX(40px); opacity: .3; } to { transform: none; opacity: 1; } }
-    @keyframes nxInLeft { from { transform: translateX(-40px); opacity: .3; } to { transform: none; opacity: 1; } }
-    @media (prefers-reduced-motion: reduce) { .msgcard.in-right, .msgcard.in-left { animation: none; } }
+    .msgcard { will-change: transform; touch-action: pan-y; }
+    .msgcard.settling { transition: transform .2s ease-out, opacity .2s ease-out; }
+    .msgcard.in-right { animation: nxInRight .28s cubic-bezier(.2,.8,.2,1); }
+    .msgcard.in-left { animation: nxInLeft .28s cubic-bezier(.2,.8,.2,1); }
+    @keyframes nxInRight { from { transform: translateX(85%) rotate(4deg); opacity: .2; } to { transform: none; opacity: 1; } }
+    @keyframes nxInLeft { from { transform: translateX(-85%) rotate(-4deg); opacity: .2; } to { transform: none; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .msgcard.in-right, .msgcard.in-left { animation: none; } .msgcard.settling { transition: none; } }
     .meta { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; }
     h2 { font-family: var(--nx-font-display); font-size: 18px; margin: 12px 0 4px; }
     h3 { font-family: var(--nx-font-display); font-size: 15px; margin: 0 0 6px; display: flex; gap: 6px; align-items: center; }
+    .subj { margin: 0 0 4px; font-size: 13px; }
     .from { margin: 0 0 12px; color: var(--nx-muted); font-size: 13px; }
     .snippet { margin: 0; line-height: 1.55; }
     .note, .small { font-size: 12px; margin: 10px 0 0; }
@@ -165,12 +168,17 @@ export class MessageDetailPage implements OnInit {
   readonly finance = inject(FinanceService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly nav = inject(NavController);
   private readonly store = inject(DataStore);
   private readonly cardBills = inject(CardBillsService);
   private readonly billsSvc = inject(BillsService);
   private readonly calendar = inject(CalendarService);
   readonly id = input.required<string>();
   readonly msg = computed(() => this.svc.byId(this.id()));
+  readonly headline = computed(() => {
+    const m = this.msg();
+    return m && m.category !== 'otp' ? messageHeadline(m) : null;
+  });
   readonly parsed = computed(() => {
     const m = this.msg();
     return m && m.category !== 'otp' ? (parseBankAlert(m.snippet, new Date(m.received_at)) ?? parseBankAlert(`${m.subject} ${m.snippet}`, new Date(m.received_at))) : null;
@@ -243,6 +251,7 @@ ${m.snippet}`) : null;
   }
 
   constructor() {
+    this.playEnter();
     effect(() => {
       const m = this.msg();
       if (m && !m.is_read) void this.svc.markRead(m);
@@ -305,32 +314,86 @@ ${m.snippet}`) : null;
     return p >= 0 && p < this.siblings().length - 1 ? this.siblings()[p + 1] : null;
   });
   readonly slide = signal<'left' | 'right' | null>(null);
+  /** Card follows the finger while swiping (px), like a deck of cards. */
+  readonly dragX = signal(0);
+  readonly dragging = signal(false);
+  readonly cardTransform = computed(() => {
+    const x = this.dragX();
+    return x ? `translateX(${x}px) rotate(${x / 25}deg)` : null;
+  });
+  readonly cardOpacity = computed(() => {
+    const x = Math.abs(this.dragX());
+    return x ? String(Math.max(0.35, 1 - x / 600)) : null;
+  });
   private touchX = 0;
   private touchY = 0;
+  /** null until the gesture is known to be sideways (drag) or vertical (scroll). */
+  private axis: 'x' | 'y' | null = null;
+  private moving = false;
 
   touchStart(e: TouchEvent) {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    this.axis = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || this.moving ? 'y' : null;
     this.touchX = e.changedTouches[0].clientX;
     this.touchY = e.changedTouches[0].clientY;
   }
 
-  touchEnd(e: TouchEvent) {
+  touchMove(e: TouchEvent) {
+    if (this.axis === 'y') return;
     const dx = e.changedTouches[0].clientX - this.touchX;
     const dy = e.changedTouches[0].clientY - this.touchY;
-    // A clear sideways swipe, not a scroll; ignore swipes that start on form fields.
-    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
-    const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-    this.go(dx < 0 ? 1 : -1);
+    if (!this.axis) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      this.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (this.axis === 'y') return;
+      this.dragging.set(true);
+    }
+    // Resist at the ends of the list, so the card only stretches a little.
+    const hasTarget = dx < 0 ? !!this.nextId() : !!this.prevId();
+    this.dragX.set(hasTarget ? dx : dx / 4);
   }
 
-  /** Opens the next (+1) or previous (-1) message in the list. */
+  touchEnd(e: TouchEvent) {
+    const wasDrag = this.axis === 'x';
+    this.axis = null;
+    if (!wasDrag) return;
+    this.dragging.set(false);
+    const dx = e.changedTouches[0].clientX - this.touchX;
+    const step = dx < 0 ? 1 : -1;
+    const target = step > 0 ? this.nextId() : this.prevId();
+    if (Math.abs(dx) < 80 || !target) {
+      this.dragX.set(0); // snap back
+      return;
+    }
+    this.go(step);
+  }
+
+  /** Throws the card off-screen, then opens the next (+1) or previous (-1) message; it slides in from the other side. */
   go(step: 1 | -1) {
     const target = step > 0 ? this.nextId() : this.prevId();
-    if (!target) return;
-    this.resetForms();
-    this.slide.set(step > 0 ? 'right' : 'left');
-    setTimeout(() => this.slide.set(null), 260);
-    void this.router.navigate(['/messages', target], { replaceUrl: true });
+    if (!target || this.moving) return;
+    this.moving = true;
+    this.dragging.set(false);
+    this.dragX.set(step > 0 ? -window.innerWidth : window.innerWidth);
+    setTimeout(() => {
+      this.resetForms();
+      this.svc.enterFrom.set(step > 0 ? 'right' : 'left');
+      void this.nav.navigateForward(['/messages', target], { replaceUrl: true, animated: false }).finally(() => {
+        // Same screen reused for the next message: bring the card back in.
+        this.moving = false;
+        this.dragX.set(0);
+        this.playEnter();
+      });
+    }, 170);
+  }
+
+  /** Plays the slide-in when this screen was opened by a swipe. */
+  private playEnter() {
+    const from = this.svc.enterFrom();
+    if (!from) return;
+    this.svc.enterFrom.set(null);
+    this.slide.set(from);
+    setTimeout(() => this.slide.set(null), 300);
   }
 
   /** Per-message form state starts fresh on each message. */

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nexora_primary">#5B3FE4</color>
+    <color name="nexora_splash">#4B2BD6</color>
+    <color name="widget_ink">#FFFFFF</color>
+    <color name="widget_muted">#D9D2FF</color>
+</resources>

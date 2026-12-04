@@ -4,7 +4,8 @@ import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
 import { LOAN_TYPES } from '../../shared/domain/catalog';
 import { relativeDue, shortDate } from '../../shared/domain/dates';
-import { installmentsElapsed } from '../../shared/domain/loan-math';
+import { installmentsElapsed, loanBreakup, prepaymentEffect } from '../../shared/domain/loan-math';
+import { parseRupees } from '../../shared/domain/money';
 import { maskNumber } from '../../shared/domain/policy-schedule';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
@@ -50,16 +51,50 @@ import { PoliciesService } from './policies.service';
             <dt>EMI day</dt><dd>{{ l.emi_day }} of each month</dd>
           </dl>
 
-          <div class="nx-section-head"><h2>EMI payments</h2><span class="nx-muted total">{{ paidTotal() | inr }} paid</span></div>
+          @if (breakup(); as b) {
+            <section class="nx-card calc" aria-label="Principal and interest">
+              <h2><ion-icon name="calculator-outline"></ion-icon> Principal &amp; interest</h2>
+              <p class="nx-muted small">From the EMI schedule after {{ b.paidEmis }} of {{ l.tenure_months }} EMIs.</p>
+              <div class="split" role="img" [attr.aria-label]="'Principal ' + pctP() + ' percent of paid amount'">
+                <i class="p" [style.width.%]="pctP()"></i><i class="i" [style.width.%]="100 - pctP()"></i>
+              </div>
+              <div class="kv4">
+                <div><span><i class="dot p"></i>Principal paid</span><b>{{ b.principalPaid | inr }}</b></div>
+                <div><span><i class="dot i"></i>Interest paid</span><b>{{ b.interestPaid | inr }}</b></div>
+                <div><span>Balance (est.)</span><b>{{ b.balance | inr }}</b></div>
+                <div><span>Interest still to pay</span><b class="nx-out">{{ b.interestLeft | inr }}</b></div>
+              </div>
+
+              <h3>Prepayment calculator</h3>
+              <div class="pre">
+                <label for="ld-pre">Pay extra now (₹)</label>
+                <input id="ld-pre" inputmode="decimal" placeholder="1,00,000" [value]="prepay()" (input)="prepay.set($any($event.target).value)" />
+              </div>
+              @if (prepayEffect(); as e) {
+                @if (e.monthsSaved > 0) {
+                  <p class="save">Saves <b>{{ e.interestSaved | inr }}</b> interest and finishes <b>{{ monthsText(e.monthsSaved) }}</b> earlier (same EMI).</p>
+                } @else {
+                  <p class="nx-muted small">That amount is too small to shorten the loan.</p>
+                }
+              }
+            </section>
+          }
+
+          <div class="nx-section-head"><h2>{{ meta().label }} transactions</h2><span class="nx-muted total">{{ paidTotal() | inr }} paid</span></div>
+          @if (l.account_last4 || l.account_number) {
+            <p class="nx-muted byacct">Every debit and credit that mentions loan account {{ mask(l.account_last4 ?? l.account_number?.slice(-4) ?? null) }} is shown here automatically.</p>
+          } @else {
+            <p class="nx-muted byacct">Add the loan account number (Edit) to collect all its transactions here automatically.</p>
+          }
           <div class="nx-list">
-            @for (t of payments(); track t.id) {
+            @for (t of txns(); track t.id) {
               <div class="nx-row">
-                <nx-txn-icon [bank]="fin.describe(t).bank" icon="arrow-up" color="red" direction="debit" />
-                <a class="body" [routerLink]="['/finance/transactions', t.id]"><span class="title">{{ fin.describe(t).label }}</span><span class="sub">{{ date(t.txn_at) }}</span></a>
-                <span class="trail"><b class="nx-amount nx-out">−{{ t.amount | inr }}</b><button class="unlink" type="button" (click)="unlink(t.id)">Remove</button></span>
+                <nx-txn-icon [bank]="fin.describe(t).bank" [icon]="t.direction === 'credit' ? 'arrow-up' : 'arrow-down'" [color]="t.direction === 'credit' ? 'green' : 'red'" [direction]="t.direction" />
+                <a class="body" [routerLink]="['/finance/transactions', t.id]"><span class="title">{{ fin.describe(t).label }}</span><span class="sub">{{ date(t.txn_at) }}{{ t.direction === 'credit' ? ' · Credit' : '' }}</span></a>
+                <span class="trail"><b class="nx-amount" [class.nx-out]="t.direction === 'debit'" [class.nx-in]="t.direction === 'credit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ t.amount | inr }}</b><button class="unlink" type="button" (click)="unlink(t.id)">Remove</button></span>
               </div>
             } @empty {
-              <nx-empty-state icon="receipt-outline" title="No EMI payments linked yet" text="EMI debits for this loan appear here. Only expenses are shown." />
+              <nx-empty-state icon="receipt-outline" title="No transactions for this loan yet" text="EMIs and other debits or credits for this loan account appear here." />
             }
           </div>
 
@@ -104,6 +139,20 @@ import { PoliciesService } from './policies.service';
     .total { font-size: 13px; }
     .nx-row .body { text-decoration: none; color: inherit; }
     .trail { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+    .calc h2 { font: 600 15px var(--nx-font-display); margin: 0; display: flex; gap: 6px; align-items: center; }
+    .calc h3 { font: 600 14px var(--nx-font-display); margin: 14px 0 6px; }
+    .calc .small { font-size: 12px; margin: 2px 0 8px; }
+    .split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--nx-surface-2); }
+    .split .p, .dot.p { background: var(--nx-primary); } .split .i, .dot.i { background: var(--nx-warning); }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+    .kv4 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .kv4 div { display: flex; flex-direction: column; gap: 2px; }
+    .kv4 span { font-size: 12px; color: var(--nx-muted); }
+    .pre { display: flex; gap: 8px; align-items: center; }
+    .pre label { font-size: 13px; color: var(--nx-muted); flex: none; }
+    .pre input { flex: 1; min-width: 0; border: 1.5px solid var(--nx-line); border-radius: 10px; padding: 8px 10px; font: 14px var(--nx-font-body); background: var(--nx-surface); color: var(--nx-ink); }
+    .save { margin: 8px 0 0; font-size: 13.5px; color: var(--nx-success); }
+    .byacct { font-size: 12px; margin: -4px 2px 8px; }
     .unlink { background: none; border: 0; padding: 0; color: var(--nx-muted); font: 12px var(--nx-font-body); cursor: pointer; text-decoration: underline; }
     .sugg { display: flex; flex-direction: column; gap: 10px; border: 1.5px dashed color-mix(in srgb, var(--nx-primary) 40%, transparent); }
     .sh { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -122,11 +171,38 @@ export class LoanDetailPage implements OnInit {
   readonly meta = computed(() => LOAN_TYPES[this.loan()?.loan_type ?? 'other']);
   readonly info = computed(() => (this.loan() ? this.svc.loanInfo(this.loan()!) : { next: null, remaining: 0, paidPct: 0 }));
   readonly elapsed = computed(() => (this.loan() ? installmentsElapsed(this.loan()!) : 0));
-  readonly payments = computed(() => this.svc.loanPayments(this.id()));
+  /** All debits and credits for this loan (linked or matched by account number). */
+  readonly txns = computed(() => this.svc.loanTransactions(this.id()));
+  readonly payments = computed(() => this.txns().filter((t) => t.direction === 'debit'));
   readonly paidTotal = computed(() => this.payments().reduce((s, t) => s + t.amount, 0));
   readonly missed = computed(() => Math.max(0, this.elapsed() - this.payments().length));
   readonly suggestions = computed(() => (this.loan() ? this.svc.loanSuggestions(this.loan()!) : []));
   readonly confirmDelete = signal(false);
+  /** Principal / interest split by the EMI schedule. */
+  readonly breakup = computed(() => {
+    const l = this.loan();
+    if (!l || l.principal <= 0 || l.emi_amount <= 0) return null;
+    return loanBreakup(l.principal, l.interest_rate_bps, l.emi_amount, l.tenure_months, this.elapsed());
+  });
+  readonly pctP = computed(() => {
+    const b = this.breakup();
+    const paid = b ? b.principalPaid + b.interestPaid : 0;
+    return paid > 0 ? Math.round((b!.principalPaid / paid) * 100) : 0;
+  });
+  readonly prepay = signal('');
+  readonly prepayEffect = computed(() => {
+    const l = this.loan();
+    const b = this.breakup();
+    const amt = parseRupees(this.prepay());
+    if (!l || !b || !amt || amt <= 0) return null;
+    return prepaymentEffect(b.balance, l.interest_rate_bps, l.emi_amount, Math.min(amt, b.balance));
+  });
+
+  monthsText(m: number) {
+    const y = Math.floor(m / 12);
+    const r = m % 12;
+    return [y ? `${y} year${y === 1 ? '' : 's'}` : '', r ? `${r} month${r === 1 ? '' : 's'}` : ''].filter(Boolean).join(' ');
+  }
   readonly busy = signal(false);
 
   ngOnInit(): void {

@@ -255,7 +255,7 @@ function parseQuery(question: string, data: AssistantData, today: Date): Query {
   else if (wantsCard && !accountIds.size) channel = 'card';
 
   const creditWords = /\b(receiv\w*|got|credited|credits|incom\w*|earn\w*|deposit\w*)\b/.test(q);
-  const debitWords = /\b(paid|pay|paying|spen[dt]\w*|debited|debits|expens\w*|cost\w*|bought|purchas\w*|bills?|outgo\w*)\b/.test(q);
+  const debitWords = /\b(paid|pay|paying|spen[dt]\w*|debited|debits|expens\w*|cost\w*|bought|purchas\w*|bills?|outgo\w*|send|sent|sending|transferr?\w*|gave|give|given|lent)\b/.test(q);
   let direction: Query['direction'] = null;
   if (topics.length && topics.every((t) => t.income)) direction = 'credit';
   else if (creditWords && !debitWords) direction = 'credit';
@@ -352,7 +352,9 @@ function collect(query: Query, data: AssistantData): Rec[] {
     const msg = t.source_message_id ? messages.get(t.source_message_id) : undefined;
     const text = `${t.counterparty} ${t.description} ${t.reference ?? ''} ${cat?.name ?? ''} ${msg ? `${msg.sender} ${msg.subject} ${msg.snippet}` : ''}`;
     const billType = billTypeByTxn.get(t.id) ?? null;
-    if (!matches(text, t.category_id, billType, t.channel)) continue;
+    // Payments linked to a loan / policy count as EMI / insurance even if the alert never says so.
+    const linkedHit = (!!t.linked_loan_id && query.topics.some((x) => x.key === 'emi')) || (!!t.linked_policy_id && query.topics.some((x) => x.key === 'insurance'));
+    if (!linkedHit && !matches(text, t.category_id, billType, t.channel)) continue;
     out.push({
       at,
       amount: t.amount,

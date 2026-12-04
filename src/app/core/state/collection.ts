@@ -30,6 +30,15 @@ export class Collection<K extends TableName> {
     if (!force && (this._status() === 'ready' || this.inflight)) return this.inflight ?? Promise.resolve();
     this._status.set('loading');
     this._error.set(null);
+    // First open: show the copy saved on this phone straight away; the server list replaces it.
+    if (!this._items().length) {
+      void this.gateway
+        .cachedList(this.table, this.opts)
+        .then((rows) => {
+          if (rows.length && this._status() === 'loading' && !this._items().length) this._items.set(rows);
+        })
+        .catch(() => undefined);
+    }
     this.inflight = this.gateway
       .list(this.table, this.opts)
       .then((rows) => {
@@ -48,6 +57,11 @@ export class Collection<K extends TableName> {
     const saved = await this.gateway.insert(this.table, row);
     this._items.update((list) => this.ordered([saved, ...list]));
     return saved;
+  }
+
+  /** Adds rows already saved on the server (batch inserts). */
+  addSaved(rows: Row<K>[]): void {
+    if (rows.length) this._items.update((list) => [...rows, ...list]);
   }
 
   async patch(id: string, patch: Partial<NewRow<K>>): Promise<Row<K>> {

@@ -26,7 +26,7 @@ const ACCOUNT = /(?:a\/c|acct|account|card)(?:\s*no\.?)?\s*(?:ending\s*(?:with)?
 const MONEY = String.raw`(?:rs\.?|inr|₹)\s*[\d,]+(?:\.\d{1,2})?`;
 const DEBIT = new RegExp(String.raw`\b(debited|spent|withdrawn|withdrawal|paid|purchase|deducted|dr\b|sent\s+(?:rs\.?|inr|₹))|${MONEY}\s+(?:has\s+been\s+|was\s+)?sent\b`, 'i');
 const CREDIT = new RegExp(
-  String.raw`\b(credited|deposited|refunded|reversed|cr\b|received\s+(?:rs\.?|inr|₹)|you\s+have\s+received|received\s+(?:in|into)\s+your|refund\s+of\s+${MONEY}\s+(?:has\s+been\s+)?(?:credited|processed))|${MONEY}\s+(?:has\s+been\s+|was\s+|is\s+)?received\s+(?:in|into|from)\b`,
+  String.raw`\b(credited|deposited|refunded|reversed|cr\b|received\s*[-:]?\s*(?:rs\.?|inr|₹)|you\s+have\s+received|received\s+(?:in|into)\s+your|refund\s+of\s+${MONEY}\s+(?:has\s+been\s+)?(?:credited|processed))|${MONEY}\s+(?:has\s+been\s+|was\s+|is\s+)?received\s+(?:in|into|from)\b`,
   'i',
 );
 const BALANCE = /\b(?:avl\.?\s*bal(?:ance)?|avbl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|a\/c\s+bal(?:ance)?|clear\s+bal(?:ance)?|bal(?:ance)?)\s*(?:is|:|-|of)?\s*:?\s*(?:rs\.?|inr|₹)\s*(-?[\d,]+(?:\.\d{1,2})?)/i;

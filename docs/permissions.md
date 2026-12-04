@@ -17,7 +17,8 @@ Nexora requests the smallest set of permissions it needs. This list matches
 
 | Permission | Reason |
 |---|---|
-| `SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM` | Reminders use inexact alarms; a few minutes' drift is fine for due dates. Removed from merged manifests with `tools:node="remove"`. |
+| `SCHEDULE_EXACT_ALARM` | Optional exact-time bill / EMI reminders. Not granted by default; the user turns it on from App Settings → Exact-time reminders. Without it reminders still arrive (inexact, a few minutes' drift). |
+| `USE_EXACT_ALARM` | Not used (alarm-clock apps only). Removed from merged manifests with `tools:node="remove"`. |
 | `BIND_NOTIFICATION_LISTENER_SERVICE` | Reading other apps' notifications to get SMS content would work around the SMS policy. Not used. |
 | `RECEIVE_SMS`, `SEND_SMS` | Not needed. |
 | Camera / storage / media | Documents come from the system photo picker, document picker and the share sheet, which need no permission. |

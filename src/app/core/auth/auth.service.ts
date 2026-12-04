@@ -6,6 +6,9 @@ import { Profile } from '../../shared/models/domain';
 import { LocalDbService } from '../db/local-db.service';
 import { CardVaultService } from '../security/card-vault.service';
 import { PasswordVaultService } from '../security/password-vault.service';
+import { SecureStore } from '../native/secure-storage';
+
+const VAULT_OWNER_KEY = 'vault.owner';
 import { AppLockService } from '../security/app-lock.service';
 import { AuthBackend, AuthSession, SignUpResult } from './auth-backend';
 
@@ -69,6 +72,7 @@ export class AuthService {
   private async apply(s: AuthSession | null) {
     this._session.set(s);
     this._status.set(s ? 'signed_in' : 'signed_out');
+    if (s) await this.claimVaults(s.userId);
     if (s) {
       try {
         this._profile.set(await this.backend.loadProfile(s.userId));
@@ -77,6 +81,20 @@ export class AuthService {
       }
     } else {
       this._profile.set(null);
+    }
+  }
+
+  /** Passwords and cards saved on this phone belong to one account: another account never sees them. */
+  private async claimVaults(userId: string): Promise<void> {
+    try {
+      const owner = (await SecureStore.get({ key: VAULT_OWNER_KEY })).value;
+      if (owner && owner !== userId) {
+        await this.vault.wipe();
+        await this.passwords.wipe();
+      }
+      if (owner !== userId) await SecureStore.set({ key: VAULT_OWNER_KEY, value: userId });
+    } catch {
+      /* storage unavailable: leave the vaults as they are */
     }
   }
 
@@ -104,14 +122,21 @@ export class AuthService {
     this._profile.set(await this.backend.updateProfile(id, patch));
   }
 
-  /** Signs out and wipes every local copy of the user's data. */
-  async signOut(): Promise<void> {
+  /**
+   * Signs out and wipes every local copy of the user's data. Saved passwords and card
+   * details exist only on this phone, so they are kept when `keepVaults` is set (the lock
+   * screen's "use your password" fallback: the same person signs straight back in). They are
+   * still removed if a different account signs in next (see claimVaults).
+   */
+  async signOut(opts: { keepVaults?: boolean } = {}): Promise<void> {
     await this.backend.signOut();
     await this.lock.reset();
     await this.local.wipe();
-    // Card numbers, CVVs and PINs live only on this phone: remove them with the account.
-    await this.vault.wipe().catch(() => undefined);
-    await this.passwords.wipe().catch(() => undefined);
+    if (!opts.keepVaults) {
+      await this.vault.wipe().catch(() => undefined);
+      await this.passwords.wipe().catch(() => undefined);
+      await SecureStore.remove({ key: VAULT_OWNER_KEY }).catch(() => undefined);
+    }
     await this.apply(null);
     await this.router.navigateByUrl('/welcome', { replaceUrl: true });
   }

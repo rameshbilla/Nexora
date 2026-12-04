@@ -11,6 +11,8 @@ import { BillsService } from '../bills/bills.service';
 
 const HIDDEN_KEY = 'calendar.hidden';
 const HIDE_PAID_KEY = 'calendar.hidePaid';
+/** EMIs, premiums, renewals and subscriptions the user marked paid by hand: event id → date. */
+const MARKED_KEY = 'calendar.markedPaid';
 
 /** A due date shown on the calendar (see shared/domain/calendar-events.ts). */
 export type CalendarEvent = DueEvent;
@@ -52,6 +54,7 @@ export class CalendarService {
   /** Every due date in range, with paid / due / overdue status from linked payments. */
   readonly events = computed<CalendarEvent[]>(() => {
     const r = this.range();
+    const marked = this.marked();
     return buildDueEvents(
       {
         bills: this.store.bills.items(),
@@ -65,8 +68,11 @@ export class CalendarService {
       r.from,
       r.to,
       new Date(),
-    );
+    ).map((e) => (e.status !== 'paid' && marked[e.id] ? { ...e, status: 'paid' as const, paidOn: marked[e.id], subtitle: 'Marked paid' } : e));
   });
+
+  /** Manual "paid" marks (kept on this phone). */
+  readonly marked = signal<Readonly<Record<string, IsoDate>>>({});
 
   /** Paid items the user removed from the calendar, and the "hide paid" switch (kept on this phone). */
   readonly hidden = signal<ReadonlySet<string>>(new Set());
@@ -86,6 +92,7 @@ export class CalendarService {
     try {
       this.hidden.set(new Set(JSON.parse((await SecureStore.get({ key: HIDDEN_KEY })).value ?? '[]') as string[]));
       this.hidePaid.set((await SecureStore.get({ key: HIDE_PAID_KEY })).value === '1');
+      this.marked.set(JSON.parse((await SecureStore.get({ key: MARKED_KEY })).value ?? '{}') as Record<string, IsoDate>);
     } catch {
       /* first run */
     }
@@ -108,6 +115,59 @@ export class CalendarService {
     this.hidden.set(next);
     await SecureStore.set({ key: HIDDEN_KEY, value: JSON.stringify([...next].slice(-500)) }).catch(() => undefined);
     return paid.length;
+  }
+
+  /**
+   * Marks a due item paid. A bill's current due records a real payment (so the next cycle is
+   * created); a personal reminder is marked done; other items are marked on this phone.
+   */
+  async markPaid(e: CalendarEvent): Promise<void> {
+    const today = toIsoDate(new Date());
+    if (e.kind === 'bill') {
+      const bill = this.store.bills.items().find((b) => b.id === e.entityId);
+      if (bill && bill.due_date === e.date) {
+        await this.bills.recordPayment(bill, { amount: e.amount ?? bill.expected_amount, paidAt: new Date().toISOString(), reference: null, transactionId: null });
+        return;
+      }
+    }
+    if (e.kind === 'reminder') {
+      await this.store.reminders.patch(e.entityId, { done: true });
+      return;
+    }
+    await this.saveMarked({ ...this.marked(), [e.id]: today });
+  }
+
+  /** Undoes a manual mark. Recorded bill payments are undone from the bill screen. */
+  async markUnpaid(e: CalendarEvent): Promise<boolean> {
+    if (e.kind === 'reminder') {
+      await this.store.reminders.patch(e.entityId, { done: false });
+      return true;
+    }
+    if (!this.marked()[e.id]) return false;
+    const { [e.id]: _, ...rest } = this.marked();
+    await this.saveMarked(rest);
+    return true;
+  }
+
+  /** Hides any item (paid or not) from the calendar on this phone. */
+  async hide(e: CalendarEvent): Promise<void> {
+    const next = new Set(this.hidden());
+    next.add(e.id);
+    this.hidden.set(next);
+    await SecureStore.set({ key: HIDDEN_KEY, value: JSON.stringify([...next].slice(-500)) }).catch(() => undefined);
+  }
+
+  /** Shows every hidden item again. */
+  async unhideAll(): Promise<void> {
+    this.hidden.set(new Set());
+    await SecureStore.remove({ key: HIDDEN_KEY }).catch(() => undefined);
+  }
+
+  private async saveMarked(m: Record<string, IsoDate>): Promise<void> {
+    this.marked.set(m);
+    // Keep the most recent 500 marks.
+    const trimmed = Object.fromEntries(Object.entries(m).slice(-500));
+    await SecureStore.set({ key: MARKED_KEY, value: JSON.stringify(trimmed) }).catch(() => undefined);
   }
 
   readonly eventDates = computed(() => new Set(this.shown().map((e) => e.date)));
@@ -144,7 +204,7 @@ export class CalendarService {
   });
 
   load(force = false) {
-    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force)]);
+    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.loadPrefs()]);
   }
 
 
