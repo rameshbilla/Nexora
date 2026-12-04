@@ -88,3 +88,10 @@ describe('calendar due events', () => {
     expect(m.has('2026-11-05') !== m.has('2026-12-05')).toBe(true);
   });
 });
+
+describe('calendar: guesses waiting in Review', () => {
+  it('does not list subscriptions the app only suggested', () => {
+    const s: Subscription = { id: 'S2', user_id: 'u1', created_at: '', updated_at: '', deleted_at: null, service: 'Gym', amount: 999_00, cycle: 'monthly', next_renewal: '2026-12-20', active: true, status: 'suggested' };
+    expect(buildDueEvents({ ...empty(), subscriptions: [s] }, from, to, today)).toEqual([]);
+  });
+});

@@ -9,7 +9,7 @@ export interface MatchCandidate {
 
 /** Provider names reduced to comparable tokens: "BSES Rajdhani Power Ltd" → ["bses", "rajdhani", "power"]. */
 export function providerTokens(name: string): string[] {
-  const stop = new Set(['ltd', 'limited', 'pvt', 'private', 'the', 'india', 'co', 'company', 'services', 'and']);
+  const stop = new Set(['ltd', 'limited', 'pvt', 'private', 'the', 'india', 'co', 'company', 'services', 'and', 'bank', 'credit', 'card', 'bill', 'payment']);
   return name
     .toLowerCase()
     .replace(/[^a-z0-9 ]/g, ' ')
@@ -28,7 +28,8 @@ export function providerTokens(name: string): string[] {
  */
 export const AUTO_MATCH_SCORE = 90;
 
-export function findPaymentCandidates(bill: Bill, transactions: readonly Transaction[]): MatchCandidate[] {
+/** `textOf`: extra text for a transaction (its original SMS / e-mail), searched for the provider and consumer number. */
+export function findPaymentCandidates(bill: Bill, transactions: readonly Transaction[], textOf: (t: Transaction) => string = () => ''): MatchCandidate[] {
   const due = fromIsoDate(bill.due_date);
   const tokens = providerTokens(bill.provider);
   const tolerance = Math.max(100, Math.round(bill.expected_amount * 0.02));
@@ -51,7 +52,7 @@ export function findPaymentCandidates(bill: Bill, transactions: readonly Transac
         reasons.push('Amount within 2%');
       }
 
-      const haystack = `${t.counterparty} ${t.description}`.toLowerCase();
+      const haystack = `${t.counterparty} ${t.description} ${t.reference ?? ''} ${textOf(t)}`.toLowerCase();
       const hits = tokens.filter((tok) => haystack.includes(tok)).length;
       if (tokens.length && hits > 0) {
         score += hits === tokens.length ? 35 : 20;

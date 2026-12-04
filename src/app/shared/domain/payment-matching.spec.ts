@@ -42,3 +42,13 @@ describe('payment matching', () => {
     expect(canAutoMatch(b, c)).toBe(false);
   });
 });
+
+describe('payment matching with the bank message', () => {
+  it('finds the provider and consumer number in the original SMS, so the bill auto-matches', () => {
+    const cc = bill({ provider: 'HDFC Bank Credit Card', bill_type: 'credit_card', expected_amount: 12_500_00, due_date: '2026-12-10', consumer_ref_last4: '9001' });
+    const t = txn({ amount: 12_500_00, counterparty: 'Debit', description: 'HDFC alert', txn_at: '2026-12-08T10:00:00Z', source_message_id: 'm1' });
+    const sms = 'Rs.12,500.00 paid from A/c XX0522 to HDFC Credit Card XX9001 via NetBanking';
+    const [c] = findPaymentCandidates(cc, [t], () => sms);
+    expect(canAutoMatch(cc, c)).toBe(true);
+  });
+});

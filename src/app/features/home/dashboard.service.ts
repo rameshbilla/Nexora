@@ -27,6 +27,7 @@ export class DashboardService {
   readonly loading = computed(() => this.store.transactions.loading() || this.store.bills.loading());
   readonly error = computed(() => this.store.transactions.error() ?? this.store.bills.error());
   readonly balance = this.finance.balance;
+  readonly sheet = this.finance.sheet;
   readonly trend = this.finance.trend;
   /** Always the current month (the Finance screen's month picker must not change the home figures). */
   readonly summary = computed(() => {

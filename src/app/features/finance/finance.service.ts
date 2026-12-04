@@ -9,7 +9,7 @@ import { parseCardStatement } from '../../shared/domain/card-statement';
 import { isCategoryRule, learnedCategory, payeeKey, samePayee } from '../../shared/domain/category-rules';
 import { duplicateCopies, transactionDedupeKey } from '../../shared/domain/dedupe';
 import { newestFirst, startOfMonth } from '../../shared/domain/dates';
-import { bankWise, bucketBars, categoryWise, dailyBars, estimatedBalance, balanceTrend, monthSummary } from '../../shared/domain/summary';
+import { balanceSheet, bankWise, bucketBars, categoryWise, dailyBars, monthSummary, sheetTrend } from '../../shared/domain/summary';
 import { BankAccount, NewRow, Paise, Transaction, TxnChannel, TxnDirection } from '../../shared/models/domain';
 
 export type TxnTypeFilter = 'all' | 'income' | 'expense' | 'transfer' | 'review';
@@ -84,8 +84,13 @@ export class FinanceService {
   readonly byCategory = computed(() => categoryWise(this.month(), this.transactions(), this.store.expenses.items(), this.categories()));
 
   readonly openingBalance = computed(() => this.accounts().filter((a) => a.is_own && a.account_type !== 'credit_card').reduce((s, a) => s + a.opening_balance, 0));
-  readonly balance = computed(() => estimatedBalance(this.transactions(), this.openingBalance()));
-  readonly trend = computed(() => balanceTrend(this.transactions(), this.openingBalance()));
+  /** Money in own bank accounts / debit cards / wallets (credit cards excluded), after every expense. */
+  readonly sheet = computed(() => {
+    this.store.messages.items(); // re-read quoted balances when new alerts arrive
+    return balanceSheet(this.accounts(), this.transactions(), (id) => this.reportedBalance(id));
+  });
+  readonly balance = computed(() => this.sheet().total);
+  readonly trend = computed(() => sheetTrend(this.sheet().total, this.accounts(), this.transactions()));
 
   readonly filters = signal<TxnFilters>(NO_FILTERS);
   readonly filtersActive = computed(() => {
@@ -470,14 +475,14 @@ export class FinanceService {
    * Latest balance quoted in this account's alerts ("Avl Bal Rs 12,345"), so a debit card /
    * bank account shows what the bank last reported. Null when no alert quoted one.
    */
-  reportedBalance(accountId: string): { balance: Paise; at: string } | null {
+  reportedBalance(accountId: string): { balance: Paise; at: string; txnId: string } | null {
     const messages = new Map(this.store.messages.items().map((m) => [m.id, m]));
     const list = this.cardTransactions(accountId).sort((a, b) => b.txn_at.localeCompare(a.txn_at));
     for (const t of list) {
       const m = t.source_message_id ? messages.get(t.source_message_id) : undefined;
       if (!m) continue;
       const b = parseBankAlert(m.snippet, new Date(m.received_at))?.balance;
-      if (b !== null && b !== undefined) return { balance: b, at: m.received_at };
+      if (b !== null && b !== undefined) return { balance: b, at: m.received_at, txnId: t.id };
     }
     return null;
   }

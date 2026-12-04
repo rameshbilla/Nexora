@@ -101,6 +101,9 @@ import { CalendarEvent, CalendarService } from './calendar.service';
                   @if (e.kind !== 'reminder') {
                     <a [routerLink]="e.link"><ion-icon name="create-outline"></ion-icon> Open / edit</a>
                   }
+                  @if (svc.canStopRepeating(e)) {
+                    <button type="button" (click)="stopRepeating(e)" [disabled]="busy()"><ion-icon name="close-circle-outline"></ion-icon> Not recurring</button>
+                  }
                   <button type="button" (click)="hideOne(e)" [disabled]="busy()"><ion-icon name="eye-off-outline"></ion-icon> Hide</button>
                 </div>
               }
@@ -208,6 +211,10 @@ export class CalendarPage implements OnInit, OnDestroy {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  stopRepeating(e: CalendarEvent) {
+    return this.act(() => this.svc.stopRepeating(e), e.kind === 'subscription' ? `${e.title} switched off` : `${e.title} will not repeat`);
   }
 
   hideOne(e: CalendarEvent) {

@@ -32,6 +32,7 @@ insert into public.transaction_categories (user_id, name, kind, icon, color) val
   (null, 'Education', 'expense', 'school-outline', 'green'),
   (null, 'Subscriptions', 'expense', 'repeat-outline', 'violet'),
   (null, 'Rent', 'expense', 'home-outline', 'teal'),
+  (null, 'Family', 'expense', 'people-outline', 'violet'),
   (null, 'Transfers', 'transfer', 'swap-horizontal-outline', 'violet')
 on conflict do nothing;
 

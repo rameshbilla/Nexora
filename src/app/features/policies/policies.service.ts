@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { DataGateway } from '../../core/data/data-gateway';
 import { DataStore } from '../../core/state/data-store';
 import { daysBetween, fromIsoDate } from '../../shared/domain/dates';
-import { nextEmiDate, paidPercent, remainingInstallments } from '../../shared/domain/loan-math';
+import { EmiRow, emiHistory, nextEmiDate, paidPercent, remainingInstallments } from '../../shared/domain/loan-math';
 import { findPaymentCandidates, loanTarget, matchesLoanAccount, policyTarget, premiumSchedule } from '../../shared/domain/policy-schedule';
 import { SecureStore } from '../../core/native/secure-storage';
 
@@ -111,6 +111,17 @@ export class PoliciesService {
   loanTransactions(loanId: string): Transaction[] {
     const linked = this.store.transactions.items().filter((t) => t.linked_loan_id === loanId && t.status !== 'rejected' && !t.deleted_at);
     return [...linked, ...(this.accountMatches().get(loanId) ?? [])].sort((a, b) => b.txn_at.localeCompare(a.txn_at));
+  }
+
+  /** EMI deduction status for the last months (newest first), from this loan's debits. */
+  emiRows(l: Loan, count = 6): EmiRow[] {
+    return emiHistory(l, this.loanTransactions(l.id).filter((t) => t.direction === 'debit'), new Date(), count);
+  }
+
+  /** The latest EMI that is due or past (or the first upcoming one for a new loan). */
+  latestEmi(l: Loan): EmiRow | null {
+    const rows = this.emiRows(l, 2);
+    return rows.find((r) => r.state !== 'upcoming') ?? rows[0] ?? null;
   }
 
   private autoLinking = false;
