@@ -3,12 +3,16 @@ import { DataGateway } from '../../core/data/data-gateway';
 import { DataStore } from '../../core/state/data-store';
 import { daysBetween, fromIsoDate } from '../../shared/domain/dates';
 import { EmiRow, emiHistory, nextEmiDate, paidPercent, remainingInstallments } from '../../shared/domain/loan-math';
-import { findPaymentCandidates, loanTarget, matchesLoanAccount, policyTarget, premiumSchedule } from '../../shared/domain/policy-schedule';
+import { findPaymentCandidates, loanTarget, matchesLoanAccount, matchesLoanEmi, policyTarget, premiumSchedule } from '../../shared/domain/policy-schedule';
+import { providerTokens } from '../../shared/domain/payment-matching';
+import { DataError } from '../../core/data/data-gateway';
 import { SecureStore } from '../../core/native/secure-storage';
 
 /** Transactions the user removed from a loan: never matched to a loan again by account number. */
 const LOAN_EXCLUDED_KEY = 'loan.excluded';
-import { InsurancePolicy, Loan, NewRow, Paise, Subscription, Transaction } from '../../shared/models/domain';
+/** Loan types the server did not accept yet, kept on this phone: loan id → type. */
+const LOAN_TYPES_KEY = 'loan.types';
+import { InsurancePolicy, Loan, LoanType, NewRow, Paise, Subscription, Transaction } from '../../shared/models/domain';
 
 export interface PolicyDraft {
   insurer: string;
@@ -47,7 +51,31 @@ export class PoliciesService {
   private readonly gateway = inject(DataGateway);
 
   readonly policies = computed(() => this.store.policies.items().filter((p) => p.status !== 'rejected'));
-  readonly loans = computed(() => this.store.loans.items().filter((l) => l.status !== 'rejected'));
+  /** Loan types saved on this phone while the server did not accept them yet (see typeFallback). */
+  private readonly typeOverrides = signal<Readonly<Record<string, LoanType>>>({});
+  readonly loans = computed(() => {
+    const o = this.typeOverrides();
+    return this.store.loans.items().filter((l) => l.status !== 'rejected').map((l) => (o[l.id] && l.loan_type === 'other' ? { ...l, loan_type: o[l.id] } : l));
+  });
+
+  /** Loans grouped by lender (e.g. Tata Capital: home loan, loan against property, insurance loan). */
+  readonly loanGroups = computed(() => {
+    const groups = new Map<string, { lender: string; loans: Loan[]; monthlyEmi: Paise; outstanding: Paise }>();
+    for (const l of this.loans()) {
+      const key = providerTokens(l.lender).join(' ') || l.lender.toLowerCase();
+      const g = groups.get(key) ?? { lender: l.lender, loans: [], monthlyEmi: 0, outstanding: 0 };
+      g.loans.push(l);
+      g.monthlyEmi += l.emi_amount;
+      g.outstanding += l.outstanding;
+      groups.set(key, g);
+    }
+    return [...groups.values()];
+  });
+
+  /** Other loans from the same lender. */
+  sameLender(l: Loan): Loan[] {
+    return this.loanGroups().find((g) => g.loans.some((x) => x.id === l.id))?.loans.filter((x) => x.id !== l.id) ?? [];
+  }
   readonly subscriptions = computed(() => this.store.subscriptions.items().filter((s) => s.status !== 'rejected'));
   readonly loading = computed(() => this.store.policies.loading() || this.store.loans.loading());
 
@@ -65,6 +93,7 @@ export class PoliciesService {
       this.store.messages.load(force),
       this.store.bankAccounts.load(force),
       this.loadExcluded(),
+      this.loadOverrides(),
     ]);
     await this.autoLinkLoans().catch(() => 0);
   }
@@ -90,7 +119,8 @@ export class PoliciesService {
   private readonly accountMatches = computed(() => {
     const out = new Map<string, Transaction[]>();
     const loans = this.loans().filter((l) => l.account_last4 || (l.account_number ?? '').length >= 4);
-    if (!loans.length) return out;
+    const emiLoans = this.loans().filter((l) => l.emi_amount > 0 && l.lender.trim());
+    if (!loans.length && !emiLoans.length) return out;
     const ex = this.excluded();
     const msgs = this.messageMap();
     const own = this.ownLast4();
@@ -98,7 +128,9 @@ export class PoliciesService {
       if (t.status === 'rejected' || t.deleted_at || t.linked_loan_id || t.linked_policy_id || ex.has(t.id)) continue;
       const m = t.source_message_id ? msgs.get(t.source_message_id) : undefined;
       const ownL4 = t.bank_account_id ? (own.get(t.bank_account_id) ?? null) : null;
-      const hits = loans.filter((l) => matchesLoanAccount(l, t, m, ownL4));
+      let hits = loans.filter((l) => matchesLoanAccount(l, t, m, ownL4));
+      // No loan account in the SMS (e.g. "ACH D- TATACAPITAL…"): lender name + exact EMI amount.
+      if (!hits.length) hits = emiLoans.filter((l) => matchesLoanEmi(l, t, m));
       if (hits.length === 1) out.set(hits[0].id, [...(out.get(hits[0].id) ?? []), t]);
     }
     return out;
@@ -205,11 +237,57 @@ export class PoliciesService {
     return this.store.policies.remove(id);
   }
 
-  addLoan(row: NewRow<'loans'>) {
-    return this.store.loans.add(row);
+  async addLoan(row: NewRow<'loans'>) {
+    try {
+      return await this.store.loans.add(row);
+    } catch (e) {
+      if (!this.isNewType(row.loan_type, e)) throw e;
+      const saved = await this.store.loans.add({ ...row, loan_type: 'other' });
+      await this.setOverride(saved.id, row.loan_type);
+      return saved;
+    }
   }
-  updateLoan(id: string, patch: Partial<NewRow<'loans'>>) {
-    return this.store.loans.patch(id, patch);
+
+  async updateLoan(id: string, patch: Partial<NewRow<'loans'>>) {
+    try {
+      const saved = await this.store.loans.patch(id, patch);
+      if (patch.loan_type) await this.setOverride(id, null);
+      return saved;
+    } catch (e) {
+      if (!patch.loan_type || !this.isNewType(patch.loan_type, e)) throw e;
+      const saved = await this.store.loans.patch(id, { ...patch, loan_type: 'other' });
+      await this.setOverride(id, patch.loan_type);
+      return saved;
+    }
+  }
+
+  /**
+   * "Loan against property" / "Insurance loan" need the 2026-12-04 database migration. Until it
+   * is applied the server refuses them: the loan is saved as "other" and its real type is kept
+   * on this phone, so it still shows correctly.
+   */
+  private isNewType(type: LoanType, e: unknown): boolean {
+    return (type === 'property' || type === 'insurance') && e instanceof DataError && e.code === 'validation';
+  }
+
+  private overridesLoaded = false;
+  private async loadOverrides(): Promise<void> {
+    if (this.overridesLoaded) return;
+    this.overridesLoaded = true;
+    try {
+      this.typeOverrides.set(JSON.parse((await SecureStore.get({ key: LOAN_TYPES_KEY })).value ?? '{}') as Record<string, LoanType>);
+    } catch {
+      /* none */
+    }
+  }
+
+  private async setOverride(id: string, type: LoanType | null): Promise<void> {
+    await this.loadOverrides();
+    const next = { ...this.typeOverrides() };
+    if (type) next[id] = type;
+    else delete next[id];
+    this.typeOverrides.set(next);
+    await SecureStore.set({ key: LOAN_TYPES_KEY, value: JSON.stringify(next) }).catch(() => undefined);
   }
   removeLoan(id: string) {
     return this.store.loans.remove(id);

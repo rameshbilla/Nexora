@@ -1,5 +1,5 @@
 import { Transaction } from '../models/domain';
-import { matchesLoanAccount } from './policy-schedule';
+import { matchesLoanAccount, matchesLoanEmi } from './policy-schedule';
 
 const txn = (description: string, direction: 'debit' | 'credit' = 'debit') => ({ counterparty: '', description, reference: null, direction }) as unknown as Transaction;
 const loan = { account_last4: '5678', account_number: 'HL00125678' };
@@ -17,5 +17,21 @@ describe('matchesLoanAccount', () => {
 
   it("ignores digits that are the user's own bank account", () => {
     expect(matchesLoanAccount(loan, txn('EMI debited from A/c XX5678'), undefined, '5678')).toBe(false);
+  });
+});
+
+describe('matchesLoanEmi (lender + EMI amount)', () => {
+  const home = { lender: 'Tata Capital', emi_amount: 32_450_00 };
+  const lap = { lender: 'Tata Capital', emi_amount: 18_200_00 };
+  const nach = (amount: number, text: string) => ({ counterparty: '', description: text, reference: null, direction: 'debit', amount }) as unknown as Transaction;
+
+  it('matches an auto-debit naming the lender (even squeezed) with the exact EMI', () => {
+    expect(matchesLoanEmi(home, nach(32_450_00, 'ACH D- TATACAPITALHSG-TCHHL0012345'), undefined)).toBe(true);
+    expect(matchesLoanEmi(lap, nach(18_200_00, 'NACH DR TATA CAPITAL LTD'), undefined)).toBe(true);
+  });
+
+  it('tells the three loans apart by amount, and ignores other Tata companies', () => {
+    expect(matchesLoanEmi(home, nach(18_200_00, 'ACH D- TATACAPITAL'), undefined)).toBe(false);
+    expect(matchesLoanEmi(home, nach(32_450_00, 'Tata Power electricity'), undefined)).toBe(false);
   });
 });

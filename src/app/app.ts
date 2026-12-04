@@ -5,16 +5,19 @@ import { IonApp, IonRouterOutlet, NavController, Platform } from '@ionic/angular
 import { AuthService } from './core/auth/auth.service';
 import { registerAppIcons } from './core/icons';
 import { isNative } from './core/native/platform';
+import { TourComponent } from './shared/ui/tour.component';
 
 /** Screens where Android back leaves the app instead of navigating. */
 const EXIT_ON_BACK = /^\/(tabs\/home|welcome|lock|auth\/sign-in|onboarding\/(consent|permissions))(\?|$)/;
 
 @Component({
   selector: 'nx-root',
-  imports: [IonApp, IonRouterOutlet],
+  imports: [IonApp, IonRouterOutlet, TourComponent],
   template: `
     <ion-app>
       <ion-router-outlet />
+      <!-- First-visit guided tours (skippable). -->
+      <nx-tour />
     </ion-app>
   `,
 })

@@ -51,6 +51,16 @@ import { PoliciesService } from './policies.service';
             <dt>EMI day</dt><dd>{{ l.emi_day }} of each month</dd>
           </dl>
 
+          @if (siblings().length) {
+            <section class="nx-card family" aria-label="Other loans from this lender">
+              <h2>{{ l.lender }}: {{ siblings().length + 1 }} loans</h2>
+              <p class="nx-muted small">Total EMIs {{ groupEmi() | inr }} per month.</p>
+              @for (o of siblings(); track o.id) {
+                <a class="sib" [routerLink]="['/finance/loans', o.id]"><span>{{ ltype(o.loan_type) }}</span><span class="nx-muted">EMI {{ o.emi_amount | inr }}</span><ion-icon name="chevron-forward"></ion-icon></a>
+              }
+            </section>
+          }
+
           <section class="nx-card emis" aria-label="EMI deduction status">
             <h2><ion-icon name="calendar-outline"></ion-icon> EMI deduction status</h2>
             <ul>
@@ -159,6 +169,10 @@ import { PoliciesService } from './policies.service';
     .total { font-size: 13px; }
     .nx-row .body { text-decoration: none; color: inherit; }
     .trail { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+    .family h2 { font: 600 15px var(--nx-font-display); margin: 0; }
+    .family .small { font-size: 12px; margin: 2px 0 8px; }
+    .sib { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--nx-line); color: var(--nx-ink); text-decoration: none; font-size: 14px; }
+    .sib span:first-child { flex: 1; font-weight: 500; }
     .emis h2 { font: 600 15px var(--nx-font-display); margin: 0 0 8px; display: flex; gap: 6px; align-items: center; }
     .emis ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .emis li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--nx-line); font-size: 13px; }
@@ -205,6 +219,11 @@ export class LoanDetailPage implements OnInit {
   readonly missed = computed(() => Math.max(0, this.elapsed() - this.payments().length));
   readonly suggestions = computed(() => (this.loan() ? this.svc.loanSuggestions(this.loan()!) : []));
   readonly confirmDelete = signal(false);
+  readonly siblings = computed(() => (this.loan() ? this.svc.sameLender(this.loan()!) : []));
+  readonly groupEmi = computed(() => (this.loan()?.emi_amount ?? 0) + this.siblings().reduce((s, o) => s + o.emi_amount, 0));
+  ltype(t: keyof typeof LOAN_TYPES) {
+    return LOAN_TYPES[t].label;
+  }
   readonly emiRows = computed(() => (this.loan() ? this.svc.emiRows(this.loan()!) : []));
   readonly hasOverdue = computed(() => this.emiRows().some((e) => e.state === 'overdue'));
   /** Principal / interest split by the EMI schedule. */

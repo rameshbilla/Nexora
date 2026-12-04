@@ -104,11 +104,18 @@ type Tab = 'insurance' | 'loans' | 'subscriptions';
           }
 
           @if (tab() !== 'subscriptions') {
-            <div class="nx-section-head"><h2>My Loans</h2></div>
-            <div class="nx-list">
-              @for (l of svc.loans(); track l.id) {
+            <div class="nx-section-head"><h2>My Loans</h2><a routerLink="/finance/loans/new">+ Add loan</a></div>
+            @for (g of svc.loanGroups(); track g.lender) {
+              @if (g.loans.length > 1) {
+                <div class="lender">
+                  <b>{{ g.lender }}</b>
+                  <span class="nx-muted">{{ g.loans.length }} loans · EMIs {{ g.monthlyEmi | inr }}/month · outstanding {{ g.outstanding | inr }}</span>
+                </div>
+              }
+            <div class="nx-list" [class.grouped]="g.loans.length > 1">
+              @for (l of g.loans; track l.id) {
                 <a class="nx-row" [routerLink]="['/finance/loans', l.id]">
-                  <span class="nx-tile blue"><ion-icon [name]="ltype(l.loan_type).icon"></ion-icon></span>
+                  <span [class]="'nx-tile ' + ltype(l.loan_type).color"><ion-icon [name]="ltype(l.loan_type).icon"></ion-icon></span>
                   <span class="body"><span class="title">{{ ltype(l.loan_type).label }}</span><span class="sub">{{ l.lender }}{{ l.account_last4 ? ' · •••• ' + l.account_last4 : '' }}</span>
                     @if (svc.latestEmi(l); as e) {
                       <span class="emi" [class]="'emi ' + e.state">{{ emiText(e) }}</span>
@@ -116,16 +123,21 @@ type Tab = 'insurance' | 'loans' | 'subscriptions';
                   </span>
                   <span class="trail loan"><span class="nx-muted">Outstanding</span>{{ l.outstanding | inr }}<span class="nx-muted">EMI: {{ l.emi_amount | inr }}</span></span>
                 </a>
-              } @empty {
-                <nx-empty-state icon="home-outline" title="No loans" text="Add a loan to track EMIs and the outstanding balance." />
               }
             </div>
+            } @empty {
+              <nx-empty-state icon="home-outline" title="No loans" text="Add each loan (home loan, loan against property, insurance loan…) to track its EMIs." />
+            }
           }
         }
       </main>
     </ion-content>
   `,
   styles: `
+    .lender { display: flex; flex-direction: column; gap: 2px; margin: 10px 4px 6px; }
+    .lender b { font: 600 14.5px var(--nx-font-display); }
+    .lender span { font-size: 12px; }
+    .nx-list.grouped { border-left: 3px solid var(--nx-primary-soft); padding-left: 4px; margin-bottom: 10px; }
     .emi { display: inline-block; margin-top: 4px; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; width: fit-content; }
     .emi.deducted { background: color-mix(in srgb, var(--nx-success) 15%, transparent); color: var(--nx-success); }
     .emi.overdue { background: color-mix(in srgb, var(--nx-danger) 15%, transparent); color: var(--nx-danger); }

@@ -171,6 +171,21 @@ export function loanTarget(l: Loan): Target {
 }
 
 /**
+ * Whether a debit is this loan's EMI by lender and amount: the lender's name appears in the
+ * payee / note / SMS (also squeezed, as in "ACH D- TATACAPITALHSG") and the amount is the EMI
+ * (within 1%, at least ₹1). Used when the bank's auto-debit SMS does not quote the loan account.
+ */
+export function matchesLoanEmi(l: Pick<Loan, 'lender' | 'emi_amount'>, t: Transaction, message: Message | undefined): boolean {
+  if (t.direction !== 'debit' || l.emi_amount <= 0) return false;
+  if (Math.abs(t.amount - l.emi_amount) > Math.max(100, Math.round(l.emi_amount * 0.01))) return false;
+  const tokens = providerTokens(l.lender).filter((tok) => !/^(?:finance|financial|fin|housing|home|loans?|ltd)$/.test(tok));
+  const words = tokens.length ? tokens : providerTokens(l.lender);
+  if (!words.length) return false;
+  const text = `${t.counterparty} ${t.description} ${t.reference ?? ''} ${message ? `${message.sender} ${message.subject} ${message.snippet}` : ''}`.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return words.every((w) => text.includes(w));
+}
+
+/**
  * Whether a transaction (or its original SMS / e-mail) is about this loan's account: the full
  * loan account number appears, or its last 4 digits appear together with a loan word ("loan",
  * "EMI", "instalment"). Last 4 digits equal to the user's own bank account (`ownLast4`) are

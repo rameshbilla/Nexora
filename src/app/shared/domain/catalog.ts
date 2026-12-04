@@ -54,6 +54,8 @@ export const POLICY_TYPES: Record<PolicyType, CategoryMeta> = {
 
 export const LOAN_TYPES: Record<LoanType, CategoryMeta> = {
   home: { label: 'Home Loan', icon: 'home', color: 'blue' },
+  property: { label: 'Loan Against Property', icon: 'business-outline', color: 'teal' },
+  insurance: { label: 'Insurance Loan', icon: 'shield-checkmark-outline', color: 'violet' },
   personal: { label: 'Personal Loan', icon: 'person-outline', color: 'violet' },
   vehicle: { label: 'Vehicle Loan', icon: 'car-outline', color: 'teal' },
   education: { label: 'Education Loan', icon: 'school-outline', color: 'green' },

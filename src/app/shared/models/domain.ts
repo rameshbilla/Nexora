@@ -222,7 +222,7 @@ export interface InsurancePolicy extends Owned {
   status: RecordStatus;
 }
 
-export type LoanType = 'personal' | 'home' | 'vehicle' | 'education' | 'gold' | 'other';
+export type LoanType = 'personal' | 'home' | 'property' | 'insurance' | 'vehicle' | 'education' | 'gold' | 'other';
 
 export interface Loan extends Owned {
   lender: string;

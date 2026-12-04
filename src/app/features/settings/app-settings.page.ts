@@ -5,6 +5,7 @@ import { TEXT_SIZES, TextZoom } from '../../core/native/text-zoom';
 import { IonContent } from '@ionic/angular';
 import { SettingsService } from '../../core/settings/settings.service';
 import { ToastService } from '../../core/ui/toast.service';
+import { TourService } from '../../core/ui/tour.service';
 import { ThemePreference } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 
@@ -39,6 +40,11 @@ import { BackHeaderComponent } from '../../shared/ui/back-header.component';
           <button class="nx-btn sm outline" type="button" (click)="exactAlarms()">Open alarm permission</button>
         </section>
         <section class="nx-card">
+          <h2>Tips &amp; tours</h2>
+          <p class="nx-muted sample">Short guided tours show the first time you open each screen. You can skip them anytime.</p>
+          <button class="nx-btn sm outline" type="button" (click)="showTips()">Show tips again</button>
+        </section>
+        <section class="nx-card">
           <h2>Region</h2>
           <dl class="nx-kv"><dt>Currency</dt><dd>Indian Rupee (₹)</dd><dt>Time zone</dt><dd>Asia/Kolkata</dd></dl>
         </section>
@@ -54,6 +60,7 @@ import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 export class AppSettingsPage implements OnInit {
   private readonly settings = inject(SettingsService);
   private readonly toast = inject(ToastService);
+  private readonly tours = inject(TourService);
   readonly themes: Array<{ id: ThemePreference; label: string }> = [
     { id: 'system', label: 'System' },
     { id: 'light', label: 'Light' },
@@ -74,6 +81,11 @@ export class AppSettingsPage implements OnInit {
     } catch (e) {
       await this.toast.error(e);
     }
+  }
+
+  async showTips(): Promise<void> {
+    this.tours.reset();
+    await this.toast.show('Tips will show again on each screen. Go back to see them.', 'success');
   }
 
   async exactAlarms(): Promise<void> {
