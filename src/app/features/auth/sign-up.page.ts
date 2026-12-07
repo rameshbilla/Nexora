@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { AbstractControl, ValidationErrors } from '@angular/forms';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
+import { AuthChannel, normalizeEmail, normalizePhone } from '../../core/auth/identifier';
 import { LogoComponent } from '../../shared/ui/logo.component';
 import { errorText, matches, strongPassword } from '../../shared/validators/validators';
 
@@ -14,15 +16,7 @@ import { errorText, matches, strongPassword } from '../../shared/validators/vali
     <ion-content>
       <main class="auth">
         <nx-logo [size]="32" />
-        @if (confirmSent()) {
-          <div class="nx-card done">
-            <ion-icon name="mail-unread-outline" aria-hidden="true"></ion-icon>
-            <h1 class="nx-title">Check your email</h1>
-            <p class="nx-muted">We sent a confirmation link to <b>{{ form.controls.email.value }}</b>. Open it on this phone to finish creating your account.</p>
-            <a class="nx-btn" routerLink="/auth/sign-in">Back to Sign In</a>
-          </div>
-        } @else {
-          <div>
+        <div>
             <h1 class="nx-title">Create your account</h1>
             <p class="nx-muted">Messages, money, bills and reminders in one place.</p>
           </div>
@@ -35,11 +29,26 @@ import { errorText, matches, strongPassword } from '../../shared/validators/vali
               <input id="su-name" formControlName="fullName" autocomplete="name" />
               @if (err('fullName', 'Full name'); as e) { <span class="err">{{ e }}</span> }
             </div>
-            <div class="nx-field">
-              <label for="su-email">Email</label>
-              <input id="su-email" type="email" formControlName="email" autocomplete="email" inputmode="email" />
-              @if (err('email', 'Email'); as e) { <span class="err">{{ e }}</span> }
+            <div class="nx-segment" role="tablist" aria-label="Sign up with">
+              <button type="button" role="tab" [class.active]="channel() === 'email'" [attr.aria-selected]="channel() === 'email'" (click)="setChannel('email')"><ion-icon name="mail-outline"></ion-icon> Email</button>
+              <button type="button" role="tab" [class.active]="channel() === 'phone'" [attr.aria-selected]="channel() === 'phone'" (click)="setChannel('phone')"><ion-icon name="phone-portrait-outline"></ion-icon> Mobile number</button>
             </div>
+            @if (channel() === 'phone' && auth.phoneEnabled() === false) {
+              <div class="nx-banner info" role="status"><ion-icon name="information-circle-outline"></ion-icon><span>Mobile number sign-in is not switched on yet. Please use your email for now.</span></div>
+            }
+            @if (channel() === 'email') {
+              <div class="nx-field">
+                <label for="su-email">Email</label>
+                <input id="su-email" type="email" formControlName="email" autocomplete="email" inputmode="email" />
+                @if (err('email', 'Email'); as e) { <span class="err">{{ e }}</span> }
+              </div>
+            } @else {
+              <div class="nx-field">
+                <label for="su-phone">Mobile number</label>
+                <div class="cc"><span>+91</span><input id="su-phone" type="tel" formControlName="phone" autocomplete="tel-national" inputmode="tel" placeholder="98765 43210" /></div>
+                @if (err('phone', 'Mobile number'); as e) { <span class="err">{{ e }}</span> }
+              </div>
+            }
             <div class="nx-field">
               <label for="su-password">Password</label>
               <div class="pw">
@@ -60,11 +69,10 @@ import { errorText, matches, strongPassword } from '../../shared/validators/vali
               </div>
               @if (err('confirm', 'Confirmation'); as e) { <span class="err">{{ e }}</span> }
             </div>
-            <p class="fine">You'll review our Terms, Privacy Policy and AI processing choices on the next screen.</p>
-            <button class="nx-btn" type="submit" [disabled]="busy()">{{ busy() ? 'Creating account…' : 'Create Account' }}</button>
+            <p class="fine">We'll send a one-time code {{ channel() === 'phone' ? 'by SMS' : 'to your email' }} to verify it's you. Then you'll review our Terms, Privacy Policy and AI processing choices.</p>
+            <button class="nx-btn" type="submit" [disabled]="busy() || phoneOff()">{{ busy() ? 'Creating account…' : 'Create Account' }}</button>
           </form>
           <p class="switch">Already have an account? <a routerLink="/auth/sign-in">Sign In</a></p>
-        }
       </main>
     </ion-content>
   `,
@@ -77,28 +85,54 @@ import { errorText, matches, strongPassword } from '../../shared/validators/vali
     .pw .nx-icon-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--nx-muted); }
     .switch { text-align: center; color: var(--nx-muted); }
     .switch a { color: var(--nx-primary); font-weight: 600; text-decoration: none; }
-    .done { display: flex; flex-direction: column; gap: 12px; text-align: center; align-items: center; }
-    .done ion-icon { font-size: 48px; color: var(--nx-primary); }
+    .nx-segment button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
+    .cc { display: flex; align-items: stretch; gap: 8px; }
+    .cc span { display: grid; place-items: center; padding: 0 12px; border-radius: 12px; background: var(--nx-surface-2); color: var(--nx-ink); font-weight: 600; }
+    .cc input { flex: 1; min-width: 0; }
   `,
 })
-export class SignUpPage {
-  private readonly auth = inject(AuthService);
+export class SignUpPage implements OnInit {
+  readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   readonly busy = signal(false);
+
+  ngOnInit(): void {
+    void this.auth.loadCapabilities();
+  }
+
   readonly error = signal<string | null>(null);
-  readonly confirmSent = signal(false);
+  readonly channel = signal<AuthChannel>('email');
+  /** Mobile chosen but SMS codes are switched off on the server. */
+  readonly phoneOff = computed(() => this.channel() === 'phone' && this.auth.phoneEnabled() === false);
   readonly showPw = signal(false);
   readonly showConfirm = signal(false);
 
   readonly form = inject(NonNullableFormBuilder).group({
     fullName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(80)]],
     email: ['', [Validators.required, Validators.email]],
+    phone: [{ value: '', disabled: true }, [Validators.required, mobile]],
     password: ['', [Validators.required, strongPassword]],
     confirm: ['', [Validators.required, matches('password')]],
   });
 
   err(name: keyof typeof this.form.controls, label: string) {
-    return errorText(this.form.controls[name], label);
+    const c = this.form.controls[name];
+    if (c.touched && c.hasError('mobile')) return 'Enter a valid 10-digit mobile number.';
+    return errorText(c, label);
+  }
+
+  /** Only the chosen field is validated and sent. */
+  setChannel(ch: AuthChannel): void {
+    this.channel.set(ch);
+    this.error.set(null);
+    const { email, phone } = this.form.controls;
+    if (ch === 'email') {
+      email.enable();
+      phone.disable();
+    } else {
+      phone.enable();
+      email.disable();
+    }
   }
 
   async submit(): Promise<void> {
@@ -108,14 +142,19 @@ export class SignUpPage {
     this.busy.set(true);
     this.error.set(null);
     try {
-      const { fullName, email, password } = this.form.getRawValue();
-      const res = await this.auth.signUp(fullName, email, password);
-      if (res.status === 'confirm_email') this.confirmSent.set(true);
-      else await this.router.navigateByUrl('/onboarding/consent', { replaceUrl: true });
+      const { fullName, email, phone, password } = this.form.getRawValue();
+      const id = this.channel() === 'email' ? { kind: 'email' as const, value: normalizeEmail(email)! } : { kind: 'phone' as const, value: normalizePhone(phone)! };
+      const res = await this.auth.signUp(fullName, id, password);
+      await this.router.navigateByUrl(res.status === 'verify_otp' ? '/auth/verify' : '/onboarding/consent', { replaceUrl: res.status !== 'verify_otp' });
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : 'Could not create the account.');
     } finally {
       this.busy.set(false);
     }
   }
+}
+
+/** A valid mobile number (Indian numbers may be typed without +91). */
+function mobile(c: AbstractControl): ValidationErrors | null {
+  return !c.value || normalizePhone(String(c.value)) ? null : { mobile: true };
 }

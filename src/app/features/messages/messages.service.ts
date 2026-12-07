@@ -11,6 +11,10 @@ import { Message, MessageCategorySlug, MessageChannel } from '../../shared/model
 
 export type ChannelFilter = 'all' | 'email' | 'sms';
 
+/** Route slug of the group that holds non-transaction messages (not a stored category). */
+export const OTHER_GROUP = 'other';
+export const OTHER_GROUP_META = { label: 'Other messages', icon: 'chatbubble-ellipses-outline', color: 'teal' } as const;
+
 export interface CategorySummary {
   slug: MessageCategorySlug;
   label: string;
@@ -33,7 +37,8 @@ export class MessagesService {
   readonly loading = computed(() => this.store.messages.loading());
   readonly error = this.store.messages.error;
 
-  readonly visible = computed(() => {
+  /** Every message for the chosen source / mailbox, newest first (money and other). */
+  readonly all = computed(() => {
     const ch = this.channel();
     const acc = this.account();
     const list = this.store.messages
@@ -41,12 +46,23 @@ export class MessagesService {
       .filter(
         (m) =>
           !m.is_archived &&
-          isMoneyMessage(m) &&
           (ch === 'all' || (ch === 'sms' ? m.channel !== 'email' : m.channel === 'email')) &&
           (acc === null || m.connected_account_id === acc),
       );
     return newestFirst(list, (m) => m.received_at);
   });
+
+  /** Transactions, reminders and account updates: shown in their categories. */
+  readonly visible = computed(() => this.all().filter((m) => isMoneyMessage(m)));
+
+  /** Promotions, service and other non-transaction messages: shown together in "Other messages". */
+  readonly others = computed(() => this.all().filter((m) => m.category !== 'spam' && m.category !== 'personal' && !isMoneyMessage(m)));
+
+  /** Spam (marked by the classifier or the user). */
+  private readonly spam = computed(() => this.all().filter((m) => m.category === 'spam'));
+
+  /** Messages from people (SMS from phone numbers): their own "Personal" group. */
+  private readonly personal = computed(() => this.all().filter((m) => m.category === 'personal'));
 
   readonly activeOtps = computed(() => {
     const now = new Date();
@@ -58,7 +74,7 @@ export class MessagesService {
 
   /** Rows for the Messages screen: one per category that has messages, unread count first. */
   readonly categories = computed<CategorySummary[]>(() => {
-    const msgs = this.visible();
+    const msgs = [...this.visible().filter((m) => m.category !== 'personal'), ...this.personal(), ...this.spam()];
     return MESSAGE_CATEGORY_ORDER.map((slug) => {
       const meta = MESSAGE_CATEGORIES[slug];
       const inCat = msgs.filter((m) => m.category === slug);
@@ -69,6 +85,13 @@ export class MessagesService {
       if (slug === 'spam') subtitle = String(inCat.length);
       return { slug, label: meta.label, icon: meta.icon, color: meta.color, total: inCat.length, unread: slug === 'spam' ? 0 : unread, subtitle };
     }).filter((c) => c.total > 0 || c.slug === 'important' || c.slug === 'otp');
+  });
+
+  /** The "Other messages" row: everything that is not a transaction, reminder or account update. */
+  readonly otherSummary = computed(() => {
+    const list = this.others();
+    const unread = list.filter((m) => !m.is_read).length;
+    return { total: list.length, unread, subtitle: unread ? `${unread} new · not transactions` : `${list.length} messages · not transactions` };
   });
 
   readonly unreadTotal = computed(() => this.visible().filter((m) => !m.is_read && m.category !== 'spam').length);
@@ -94,16 +117,19 @@ export class MessagesService {
     }
   }
 
-  inCategory(slug: MessageCategorySlug): Message[] {
+  inCategory(slug: MessageCategorySlug | typeof OTHER_GROUP): Message[] {
+    if (slug === OTHER_GROUP) return this.others();
+    if (slug === 'spam') return this.spam();
+    if (slug === 'personal') return this.personal();
     return this.visible().filter((m) => m.category === slug);
   }
 
   search(term: string): Message[] {
     const t = term.trim().toLowerCase();
     const amt = searchAmount(t);
-    if (amt !== null) return this.visible().filter((m) => amountsIn(`${m.subject} ${m.snippet}`).includes(amt)).slice(0, 50);
+    if (amt !== null) return this.all().filter((m) => amountsIn(`${m.subject} ${m.snippet}`).includes(amt)).slice(0, 50);
     if (t.length < 2) return [];
-    const hits = this.visible().filter((m) => `${m.sender} ${m.subject} ${m.snippet}`.toLowerCase().includes(t));
+    const hits = this.all().filter((m) => `${m.sender} ${m.subject} ${m.snippet}`.toLowerCase().includes(t));
     return newestFirst(hits, (m) => m.received_at).slice(0, 50);
   }
 

@@ -1,19 +1,53 @@
 import { Profile } from '../../shared/models/domain';
+import { AuthIdentifier } from './identifier';
 
 export interface AuthSession {
   userId: string;
+  /** '' for accounts created with a mobile number. */
   email: string;
+  /** E.164 mobile number, or '' for email accounts. */
+  phone: string;
   emailConfirmed: boolean;
 }
 
-export type SignUpResult = { status: 'signed_in'; session: AuthSession } | { status: 'confirm_email' };
+export type SignUpResult = { status: 'signed_in'; session: AuthSession } | { status: 'verify_otp'; to: AuthIdentifier };
+
+/** Why a one-time code was sent: to confirm a new account, or to sign in without a password. */
+export type OtpPurpose = 'signup' | 'login';
+
+/** Sign-up / sign-in events recorded for the admin console (never the code itself). */
+export type AuthEventName = 'signup_started' | 'otp_sent' | 'otp_resent' | 'otp_verified' | 'otp_failed' | 'signed_in' | 'sign_in_failed' | 'signed_out';
+
+export interface AuthEvent {
+  event: AuthEventName;
+  channel: AuthIdentifier['kind'] | 'google';
+  identifier: string | null;
+  /** Short reason, e.g. the error code of a failed attempt. */
+  detail?: string | null;
+}
+
+/** What the auth server has switched on (from its public settings). */
+export interface AuthCapabilities {
+  /** Mobile number sign-up / sign-in by SMS code. */
+  phone: boolean;
+  /** New email accounts must enter a code before they can use the app. */
+  emailNeedsCode: boolean;
+}
 
 /** Authentication provider. SupabaseAuthBackend in production, DevAuthBackend in development. */
 export abstract class AuthBackend {
   abstract currentSession(): Promise<AuthSession | null>;
   abstract onChange(cb: (s: AuthSession | null) => void): () => void;
-  abstract signUp(fullName: string, email: string, password: string): Promise<SignUpResult>;
-  abstract signIn(email: string, password: string): Promise<AuthSession>;
+  /** Creates the account. A code is sent to the email / mobile to confirm it (status `verify_otp`). */
+  abstract signUp(fullName: string, id: AuthIdentifier, password: string): Promise<SignUpResult>;
+  abstract signIn(id: AuthIdentifier, password: string): Promise<AuthSession>;
+  /** Sends (or re-sends) a one-time code. `login` never creates an account. */
+  abstract sendOtp(id: AuthIdentifier, purpose: OtpPurpose): Promise<void>;
+  abstract verifyOtp(id: AuthIdentifier, code: string, purpose: OtpPurpose): Promise<AuthSession>;
+  /** Which sign-up methods are available right now. Assumes everything is on when it cannot tell. */
+  abstract capabilities(): Promise<AuthCapabilities>;
+  /** Records a sign-up / sign-in event for the admin console. Never throws. */
+  abstract logEvent(e: AuthEvent): Promise<void>;
   /** Google sign-in using an ID token obtained from Android Credential Manager. */
   abstract signInWithGoogleIdToken(idToken: string, nonce: string): Promise<AuthSession>;
   abstract sendPasswordReset(email: string): Promise<void>;
@@ -25,10 +59,24 @@ export abstract class AuthBackend {
   abstract updateProfile(userId: string, patch: Partial<Pick<Profile, 'full_name' | 'avatar_path'>>): Promise<Profile>;
 }
 
+export type AuthErrorCode =
+  | 'invalid_credentials'
+  | 'email_not_confirmed'
+  | 'phone_not_confirmed'
+  | 'weak_password'
+  | 'email_taken'
+  | 'phone_taken'
+  | 'invalid_otp'
+  | 'no_account'
+  | 'otp_unavailable'
+  | 'rate_limited'
+  | 'network'
+  | 'unknown';
+
 export class AuthError extends Error {
   constructor(
     message: string,
-    readonly code: 'invalid_credentials' | 'email_not_confirmed' | 'weak_password' | 'email_taken' | 'rate_limited' | 'network' | 'unknown',
+    readonly code: AuthErrorCode,
   ) {
     super(message);
     this.name = 'AuthError';

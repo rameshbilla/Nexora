@@ -3,13 +3,24 @@ import { DataError, DataGateway } from '../../core/data/data-gateway';
 
 export interface AdminUser {
   id: string;
+  /** '' for accounts created with a mobile number. */
   email: string;
+  phone: string | null;
+  /** How the account was created: 'email', 'phone' or 'google'. */
+  method: string;
   full_name: string;
   plan: 'free' | 'premium';
   created_at: string;
   last_sign_in_at: string | null;
   last_active: string | null;
   confirmed: boolean;
+  email_verified: boolean;
+  phone_verified: boolean;
+  verified_at: string | null;
+  otp_sent: number;
+  otp_verified: number;
+  otp_failed: number;
+  last_otp_at: string | null;
   transactions: number;
   messages: number;
   sms: number;
@@ -27,6 +38,13 @@ export interface AdminOverview {
   totals: {
     users: number;
     confirmed: number;
+    unverified: number;
+    phone_users: number;
+    email_users: number;
+    otp_sent_today: number;
+    otp_verified_today: number;
+    otp_failed_today: number;
+    sign_ins_today: number;
     premium: number;
     new_today: number;
     new_7d: number;
@@ -43,7 +61,20 @@ export interface AdminOverview {
   };
   signups: { day: string; count: number }[];
   users: AdminUser[];
+  /** Sign-ups, OTP sent / verified / failed, sign-ins and sign-outs, newest first (codes are never stored). */
+  auth_events: AdminAuthEvent[];
   events: { at: string; action: string; email: string | null }[];
+}
+
+export interface AdminAuthEvent {
+  at: string;
+  event: 'signup_started' | 'otp_sent' | 'otp_resent' | 'otp_verified' | 'otp_failed' | 'signed_in' | 'sign_in_failed' | 'signed_out';
+  channel: 'email' | 'phone' | 'google';
+  identifier: string | null;
+  detail: string | null;
+  ip: string | null;
+  user_id: string | null;
+  name: string | null;
 }
 
 const TOKEN_KEY = 'nx.admin.session';

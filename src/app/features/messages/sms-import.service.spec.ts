@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { DataGateway } from '../../core/data/data-gateway';
 import { MockGateway } from '../../core/data/dev/mock.gateway';
-import { SMS_SOURCE, SmsSource } from '../../core/native/sms-inbox';
+import { isPersonalSender, SMS_SOURCE, SmsSource } from '../../core/native/sms-inbox';
 import { DataStore } from '../../core/state/data-store';
 import { senderName, SmsImportService } from './sms-import.service';
 
@@ -11,6 +11,8 @@ const INBOX = [
   { id: '1', sender: 'VM-HDFCBK', body: 'Rs.640.00 debited from A/c XX4521 on 20-11-26 to VPA zomato@hdfc UPI Ref 412399887766. -HDFC Bank', receivedAt: now - 3_600_000 },
   { id: '2', sender: 'AX-ICICIB', body: '123456 is your OTP for login. Do not share it with anyone.', receivedAt: now - 600_000 },
   { id: '3', sender: 'VM-SBIINB', body: 'Get a pre-approved loan today! Click to apply.', receivedAt: now - 7_200_000 },
+  // A friend forwarding a bank alert: listed as personal, never a transaction.
+  { id: '4', sender: '+919800000000', body: 'Rs.500.00 debited from A/c XX4521 on 20-11-26 UPI Ref 412399887700', receivedAt: now - 300_000 },
 ];
 
 const fakeSource: SmsSource = {
@@ -39,7 +41,8 @@ describe('SmsImportService', () => {
     const store = TestBed.inject(DataStore);
 
     const first = await svc.importNew();
-    expect(first).toMatchObject({ scanned: 3, messages: 3, transactions: 1, otps: 1 });
+    expect(first).toMatchObject({ scanned: 4, messages: 4, transactions: 1, otps: 1 });
+    expect(store.messages.items().find((m) => m.external_id === 'sms:4')!.category).toBe('personal');
     expect(first.newOtps).toEqual([{ sender: expect.any(String), code: '123456' }]);
     expect(store.transactions.items().some((t) => t.source === 'sms' && t.amount === 64000)).toBe(true);
     expect(store.otpCodes.items().some((o) => o.code === '123456')).toBe(true);
@@ -56,6 +59,13 @@ describe('SmsImportService', () => {
     const svc = TestBed.inject(SmsImportService);
     expect(await svc.permission()).toBe('unavailable');
     expect((await svc.importNew()).scanned).toBe(0);
+  });
+
+  it('tells people apart from bank senders and short codes', () => {
+    expect(isPersonalSender('+919800000000')).toBe(true);
+    expect(isPersonalSender('09800000000')).toBe(true);
+    expect(isPersonalSender('VM-HDFCBK')).toBe(false);
+    expect(isPersonalSender('567676')).toBe(false);
   });
 
   it('shortens Indian sender ids', () => {

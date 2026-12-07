@@ -8,7 +8,7 @@ import { Message, MessageCategorySlug } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { messageHeadline } from '../../shared/domain/txn-label';
-import { MessagesService } from './messages.service';
+import { MessagesService, OTHER_GROUP, OTHER_GROUP_META } from './messages.service';
 
 @Component({
   selector: 'nx-message-category',
@@ -81,8 +81,11 @@ import { MessagesService } from './messages.service';
 export class CategoryPage implements OnInit {
   readonly svc = inject(MessagesService);
   private readonly toast = inject(ToastService);
-  readonly slug = input.required<MessageCategorySlug>();
-  readonly meta = computed(() => MESSAGE_CATEGORIES[this.slug()] ?? MESSAGE_CATEGORIES.uncategorized);
+  readonly slug = input.required<MessageCategorySlug | typeof OTHER_GROUP>();
+  readonly meta = computed(() => {
+    const s = this.slug();
+    return s === OTHER_GROUP ? OTHER_GROUP_META : (MESSAGE_CATEGORIES[s] ?? MESSAGE_CATEGORIES.uncategorized);
+  });
   readonly searching = signal(false);
   readonly term = signal('');
   readonly all = computed(() => this.svc.inCategory(this.slug()));

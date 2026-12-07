@@ -18,6 +18,8 @@ const REAL_EVENT = /\b(debited|credited|spent|withdrawn|refund(?:ed)?|reversed|t
  */
 export function isMoneyMessage(m: Pick<Message, 'category' | 'subject' | 'snippet' | 'category_source'>): boolean {
   if (m.category === 'spam') return false;
+  // SMS / mail from people: shown in the Personal group, not among money messages.
+  if (m.category === 'personal' && m.category_source !== 'user') return false;
   // Moved into a category by the user: always respect that choice.
   if (m.category_source === 'user') return true;
   if (m.category === 'otp') return true;

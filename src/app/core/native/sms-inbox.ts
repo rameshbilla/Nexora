@@ -18,13 +18,19 @@ export interface DeviceSms {
 interface SmsInboxPlugin {
   checkPermissions(): Promise<{ sms: PermissionState }>;
   requestPermissions(): Promise<{ sms: PermissionState }>;
-  readBankMessages(options: { sinceMs?: number; limit?: number }): Promise<{ messages: DeviceSms[] }>;
+  readBankMessages(options: { sinceMs?: number; limit?: number; includePersonal?: boolean }): Promise<{ messages: DeviceSms[] }>;
   /** Starts the native observer that fires `smsChanged` when a new SMS arrives (app running). */
   startWatching(): Promise<{ watching: boolean }>;
   addListener(event: 'smsChanged', fn: (e: { at: number }) => void): Promise<PluginListenerHandle>;
 }
 
 export const SmsInbox = registerPlugin<SmsInboxPlugin>('NexoraSmsInbox');
+
+/** A person (phone number), not a bank / business sender id or short code: "+919876543210", "09876543210". */
+export function isPersonalSender(address: string): boolean {
+  const a = address.replace(/[\s()-]/g, '');
+  return /^\+?\d{7,15}$/.test(a);
+}
 
 export function smsReadingAvailable(): boolean {
   return isNative() && Capacitor.isPluginAvailable('NexoraSmsInbox');

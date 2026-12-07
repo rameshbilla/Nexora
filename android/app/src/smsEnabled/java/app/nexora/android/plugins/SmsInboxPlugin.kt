@@ -19,8 +19,8 @@ import com.getcapacitor.annotation.PermissionCallback
 /**
  * ONLY in the `smsEnabled` flavour, which must not be published until Google Play approves
  * the Permissions Declaration Form. Reads recent SMS from bank-style sender IDs (e.g.
- * "VM-HDFCBK") so they can be parsed ON THE DEVICE. Personal SMS (from phone numbers) are
- * never read into the app, and raw SMS are never uploaded.
+ * "VM-HDFCBK") so they can be parsed ON THE DEVICE. SMS from phone numbers are read only when
+ * the app asks with `includePersonal` (shown in the "Personal" group, never parsed as money).
  */
 @CapacitorPlugin(
     name = "NexoraSmsInbox",
@@ -31,7 +31,8 @@ class SmsInboxPlugin : Plugin() {
     // Indian commercial sender IDs look like "AX-HDFCBK" / "VM-SBIINB-S": letters, not phone numbers.
     // Some phones and networks drop the 2-letter prefix ("HDFCBK", "SBICRD"), so a bare ID that
     // starts with a letter is accepted too. Personal numbers (+91..., digits) never match.
-    private val senderPattern = Regex("^(?:[A-Z]{2}[-:])?[A-Z][A-Z0-9]{4,9}(?:-[A-Z])?$")
+    // Short codes (5–6 digits, e.g. "567676") are business senders too; 10-digit numbers are people.
+    private val senderPattern = Regex("^(?:(?:[A-Z]{2}[-:])?[A-Z][A-Z0-9]{4,9}(?:-[A-Z])?|\\d{5,6})$")
 
     // Tells the app the moment a new SMS lands (while the app process is alive), so OTPs and
     // bank alerts show up within a second instead of waiting for the next check.
@@ -89,7 +90,8 @@ class SmsInboxPlugin : Plugin() {
 
     private fun read(call: PluginCall) {
         val sinceMs = (call.getLong("sinceMs") ?: (System.currentTimeMillis() - 30L * 86_400_000L))
-        val limit = (call.getInt("limit") ?: 200).coerceIn(1, 500)
+        val limit = (call.getInt("limit") ?: 200).coerceIn(1, 3000)
+        val includePersonal = call.getBoolean("includePersonal") ?: false
         val out = JSArray()
         context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
@@ -100,7 +102,7 @@ class SmsInboxPlugin : Plugin() {
         )?.use { c ->
             while (c.moveToNext() && out.length() < limit) {
                 val address = c.getString(1)?.uppercase() ?: continue
-                if (!senderPattern.matches(address)) continue
+                if (!senderPattern.matches(address) && !(includePersonal && address.isNotBlank())) continue
                 out.put(
                     JSObject()
                         .put("id", c.getString(0))

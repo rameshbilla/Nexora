@@ -26,7 +26,7 @@ interface Item {
           <nx-avatar [name]="auth.profile()?.full_name ?? ''" [size]="80" />
           <div>
             <h2>{{ auth.profile()?.full_name ?? 'Your profile' }}</h2>
-            <p class="nx-muted">{{ auth.profile()?.email ?? auth.session()?.email }}</p>
+            <p class="nx-muted">{{ auth.profile()?.email || auth.profile()?.phone || auth.session()?.email || auth.session()?.phone }}</p>
             @if (auth.profile()?.plan === 'premium') {
               <span class="nx-pill info"><ion-icon name="diamond"></ion-icon> Premium</span>
             } @else {
@@ -75,7 +75,6 @@ export class ProfilePage {
     { icon: 'settings-outline', label: 'App Settings', link: '/settings/app' },
     { icon: 'help-circle-outline', label: 'Help & Support', link: '/settings/help' },
     { icon: 'information-circle-outline', label: 'About Nexora', link: '/settings/about' },
-    { icon: 'shield-checkmark-outline', label: 'Admin Console', link: '/admin' },
   ];
 
   async signOut(): Promise<void> {

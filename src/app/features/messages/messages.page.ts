@@ -76,7 +76,15 @@ import { ChannelFilter, MessagesService } from './messages.service';
                     <span class="nx-badge">{{ c.unread }}</span>
                   }
                 </a>
-              } @empty {
+              }
+              @if (svc.otherSummary().total > 0) {
+                <a class="nx-row" [routerLink]="['/messages/category', 'other']">
+                  <span class="nx-tile teal"><ion-icon name="chatbubble-ellipses-outline"></ion-icon></span>
+                  <span class="body"><span class="title">Other messages</span><span class="sub">{{ svc.otherSummary().subtitle }}</span></span>
+                  @if (svc.otherSummary().unread > 0) { <span class="nx-badge plain">{{ svc.otherSummary().unread }}</span> }
+                </a>
+              }
+              @if (!svc.categories().length && !svc.otherSummary().total) {
                 <nx-empty-state icon="mail-open-outline" title="No messages yet" text="Connect an email account, or share a bank SMS to Nexora from your messages app.">
                   <a class="nx-btn sm" routerLink="/settings/accounts">Connect email</a>
                 </nx-empty-state>

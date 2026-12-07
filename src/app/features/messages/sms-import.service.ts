@@ -1,7 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { DataError, DataGateway } from '../../core/data/data-gateway';
 import { SecureStore } from '../../core/native/secure-storage';
-import { DeviceSms, SMS_SOURCE } from '../../core/native/sms-inbox';
+import { DeviceSms, isPersonalSender, SMS_SOURCE } from '../../core/native/sms-inbox';
 import { DataStore } from '../../core/state/data-store';
 import { Message, NewRow } from '../../shared/models/domain';
 import { parseBankAlert } from '../../shared/domain/bank-alert-parser';
@@ -14,7 +14,7 @@ const LAST_IMPORT_KEY = 'sms.lastImport';
 const FIRST_IMPORT_DAYS = 90;
 const READER_VERSION_KEY = 'sms.reader.version';
 /** Bump when the native reader starts accepting messages it used to skip. */
-const READER_VERSION = '2';
+const READER_VERSION = '4';
 
 export type SmsPermission = 'granted' | 'denied' | 'prompt' | 'unavailable';
 
@@ -29,8 +29,13 @@ export interface SmsImportResult {
   cardBills?: number;
 }
 
-/** Re-read a short overlap each time so an SMS that lands during a read is never missed. */
-const OVERLAP_MS = 5 * 60_000;
+/**
+ * Re-read the last 2 days each time. Android stamps an SMS with the time the network says it was
+ * sent, so a message delivered late (phone off, weak signal) can carry a time well before the last
+ * read and would be skipped by a short overlap. Already-saved SMS are filtered out on the phone,
+ * so the wider window costs nothing extra on the server.
+ */
+const OVERLAP_MS = 48 * 3600_000;
 /** New SMS saved per request. */
 const BATCH = 100;
 
@@ -48,6 +53,8 @@ export class SmsImportService {
   private readonly source = inject(SMS_SOURCE);
   private readonly gateway = inject(DataGateway);
   readonly running = signal(false);
+  /** An SMS arrived while an import was running: read again as soon as it finishes. */
+  private again = false;
 
   available(): boolean {
     return this.source.available();
@@ -68,7 +75,11 @@ export class SmsImportService {
   /** Imports bank SMS received since the last import (first run: last 90 days). */
   async importNew(): Promise<SmsImportResult> {
     const result: SmsImportResult = { scanned: 0, messages: 0, transactions: 0, otps: 0, newOtps: [] };
-    if (this.running() || (await this.permission()) !== 'granted') return result;
+    if (this.running()) {
+      this.again = true;
+      return result;
+    }
+    if ((await this.permission()) !== 'granted') return result;
     this.running.set(true);
     try {
       await Promise.all([this.finance.load(), this.store.messages.load()]);
@@ -79,7 +90,8 @@ export class SmsImportService {
       if (rescan) last = 0;
       const startedAt = Date.now();
       const sinceMs = last ? last - OVERLAP_MS : startedAt - FIRST_IMPORT_DAYS * 86_400_000;
-      const { messages } = await this.source.plugin.readBankMessages({ sinceMs, limit: 500 });
+      // Personal SMS are read too, so a full rescan needs a bigger window than bank alerts alone.
+      const { messages } = await this.source.plugin.readBankMessages({ sinceMs, limit: last ? 500 : 3000, includePersonal: true });
       result.scanned = messages.length;
 
       // Skip what is already saved, so frequent checks cost nothing when there is nothing new.
@@ -92,6 +104,10 @@ export class SmsImportService {
       return result;
     } finally {
       this.running.set(false);
+      if (this.again) {
+        this.again = false;
+        setTimeout(() => void this.importNew().catch(() => undefined), 0);
+      }
     }
   }
 
@@ -126,12 +142,15 @@ export class SmsImportService {
 
   private classify(sms: DeviceSms) {
     const receivedAt = new Date(sms.receivedAt);
-    const isOtp = looksLikeOtp(sms.body);
+    // From a person's phone number: listed under "Personal", never read as money or an OTP
+    // (a forwarded bank SMS must not add a transaction twice).
+    const personal = isPersonalSender(sms.sender);
+    const isOtp = !personal && looksLikeOtp(sms.body);
     // Credit card statements ("Total due… due date…") are bills, never income / expenses, even when
     // they also mention spends. Checked first so they are not read as a transaction.
-    const statement = isOtp ? null : parseCardStatement(sms.body, receivedAt, sms.sender);
-    const parsed = isOtp || statement ? null : parseBankAlert(sms.body, receivedAt);
-    const card = statement ? 'Card statement' : isOtp || parsed ? null : parseCardPayment(sms.body, sms.sender) ? 'Card payment received' : null;
+    const statement = isOtp || personal ? null : parseCardStatement(sms.body, receivedAt, sms.sender);
+    const parsed = isOtp || statement || personal ? null : parseBankAlert(sms.body, receivedAt);
+    const card = statement ? 'Card statement' : isOtp || parsed || personal ? null : parseCardPayment(sms.body, sms.sender) ? 'Card payment received' : null;
     const preview = (isOtp ? sms.body.replace(/\b\d{4,8}\b/g, '••••') : sms.body).replace(/\s+/g, ' ').slice(0, 500);
     const row: NewRow<'messages'> = {
       connected_account_id: null,
@@ -141,7 +160,7 @@ export class SmsImportService {
       subject: isOtp ? 'One-time password' : parsed ? `${parsed.direction === 'credit' ? 'Credit' : 'Debit'} alert` : (card ?? preview.slice(0, 60)),
       snippet: preview,
       received_at: receivedAt.toISOString(),
-      category: isOtp ? 'otp' : parsed || card ? 'banking' : 'uncategorized',
+      category: personal ? 'personal' : isOtp ? 'otp' : parsed || card ? 'banking' : 'uncategorized',
       category_source: 'rule',
       confidence: null,
       is_important: false,

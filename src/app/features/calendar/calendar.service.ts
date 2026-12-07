@@ -26,6 +26,17 @@ export interface CalendarDay {
   hasEvents: boolean;
 }
 
+/** Coming dates first: open items by due date (earliest on top), paid items after them, latest paid first. */
+export function soonestFirst(list: readonly CalendarEvent[]): CalendarEvent[] {
+  return [...list].sort((a, b) => {
+    const ap = a.status === 'paid' ? 1 : 0;
+    const bp = b.status === 'paid' ? 1 : 0;
+    if (ap !== bp) return ap - bp;
+    if (ap) return (b.paidOn ?? b.date).localeCompare(a.paidOn ?? a.date);
+    return a.date.localeCompare(b.date) || a.title.localeCompare(b.title);
+  });
+}
+
 @Injectable({ providedIn: 'root' })
 export class CalendarService {
   private readonly store = inject(DataStore);
@@ -78,7 +89,8 @@ export class CalendarService {
 
   /** Paid items the user removed from the calendar, and the "hide paid" switch (kept on this phone). */
   readonly hidden = signal<ReadonlySet<string>>(new Set());
-  readonly hidePaid = signal(false);
+  /** On by default: an item marked paid leaves the list (the switch shows paid ones again). */
+  readonly hidePaid = signal(true);
   private prefsLoaded = false;
 
   /** Events shown on the calendar: without removed items, and without paid ones when hidden. */
@@ -93,7 +105,7 @@ export class CalendarService {
     this.prefsLoaded = true;
     try {
       this.hidden.set(new Set(JSON.parse((await SecureStore.get({ key: HIDDEN_KEY })).value ?? '[]') as string[]));
-      this.hidePaid.set((await SecureStore.get({ key: HIDE_PAID_KEY })).value === '1');
+      this.hidePaid.set((await SecureStore.get({ key: HIDE_PAID_KEY })).value !== '0');
       this.marked.set(JSON.parse((await SecureStore.get({ key: MARKED_KEY })).value ?? '{}') as Record<string, IsoDate>);
     } catch {
       /* first run */
@@ -194,6 +206,16 @@ export class CalendarService {
     await SecureStore.set({ key: HIDDEN_KEY, value: JSON.stringify([...next].slice(-500)) }).catch(() => undefined);
   }
 
+  /**
+   * Removes an item from the calendar. A personal reminder is deleted; a bill, EMI, premium or
+   * renewal date is removed from this list only (the bill / loan / policy itself is kept, and
+   * "Show hidden" brings it back).
+   */
+  async remove(e: CalendarEvent): Promise<void> {
+    if (e.kind === 'reminder') await this.store.reminders.remove(e.entityId);
+    await this.hide(e);
+  }
+
   /** Shows every hidden item again. */
   async unhideAll(): Promise<void> {
     this.hidden.set(new Set());
@@ -235,9 +257,10 @@ export class CalendarService {
   });
 
   readonly selectedEvents = computed(() => this.shown().filter((e) => e.date === this.selected()));
+  /** Open items, soonest first: overdue, then due today, then the next coming dates. Paid ones are left out. */
   readonly upcomingEvents = computed(() => {
     const today = toIsoDate(new Date());
-    return this.shown().filter((e) => (e.date >= today && e.status !== 'paid') || (e.status === 'overdue')).slice(0, 8);
+    return soonestFirst(this.shown().filter((e) => e.status !== 'paid' && (e.date >= today || e.status === 'overdue')));
   });
 
   load(force = false) {

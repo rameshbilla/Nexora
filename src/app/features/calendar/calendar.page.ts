@@ -3,12 +3,12 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
-import { fromIsoDate, longDate, monthLabel, newestFirst, shortDate, toIsoDate } from '../../shared/domain/dates';
+import { fromIsoDate, longDate, monthLabel, shortDate, toIsoDate } from '../../shared/domain/dates';
 import { parseRupees } from '../../shared/domain/money';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
 import { errorText, rupeeAmount } from '../../shared/validators/validators';
-import { CalendarEvent, CalendarService } from './calendar.service';
+import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service';
 
 @Component({
   selector: 'nx-calendar',
@@ -104,7 +104,7 @@ import { CalendarEvent, CalendarService } from './calendar.service';
                   @if (svc.canStopRepeating(e)) {
                     <button type="button" (click)="stopRepeating(e)" [disabled]="busy()"><ion-icon name="close-circle-outline"></ion-icon> Not recurring</button>
                   }
-                  <button type="button" (click)="hideOne(e)" [disabled]="busy()"><ion-icon name="eye-off-outline"></ion-icon> Hide</button>
+                  <button type="button" class="danger" (click)="removeOne(e)" [disabled]="busy()"><ion-icon name="trash-outline"></ion-icon> Remove</button>
                 </div>
               }
             </div>
@@ -151,6 +151,7 @@ import { CalendarEvent, CalendarService } from './calendar.service';
     .acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 12px 12px 60px; }
     .acts button, .acts a { display: inline-flex; gap: 5px; align-items: center; border: 1px solid var(--nx-line); background: var(--nx-surface); color: var(--nx-ink); border-radius: 999px; padding: 6px 12px; font: 500 12.5px var(--nx-font-body); text-decoration: none; cursor: pointer; }
     .acts .primary { background: var(--nx-primary); border-color: var(--nx-primary); color: var(--nx-primary-contrast); }
+    .acts .danger { color: var(--nx-danger); border-color: var(--nx-danger); }
     .acts button:disabled { opacity: .5; }
   `,
 })
@@ -167,13 +168,16 @@ export class CalendarPage implements OnInit, OnDestroy {
   readonly openId = signal<string | null>(null);
   readonly busy = signal(false);
   readonly selShort = computed(() => shortDate(this.svc.selected()));
-  /** "All": every item in range. Day: that day's items; on today, also everything upcoming and overdue. */
+  /**
+   * "All": every item in range. Day: that day's items; on today, also everything upcoming and
+   * overdue. Always the coming dates first (overdue, today, then the next due dates).
+   */
   readonly list = computed(() => {
-    if (this.view() === 'all') return this.svc.shown();
+    if (this.view() === 'all') return soonestFirst(this.svc.shown());
     const sel = this.svc.selectedEvents();
-    if (!this.isToday()) return newestFirst(sel, (e) => e.paidOn ?? e.date);
+    if (!this.isToday()) return soonestFirst(sel);
     const extra = this.svc.upcomingEvents().filter((e) => !sel.some((s) => s.id === e.id));
-    return newestFirst([...sel, ...extra].slice(0, 6), (e) => e.date);
+    return soonestFirst([...sel, ...extra]).slice(0, 12);
   });
   readonly paidInList = computed(() => this.list().filter((e) => e.status === 'paid'));
 
@@ -195,7 +199,7 @@ export class CalendarPage implements OnInit, OnDestroy {
     return this.act(async () => {
       await this.svc.markPaid(e);
       await this.svc.scheduleNotifications().catch(() => 0);
-    }, e.kind === 'reminder' ? `${e.title} done` : `${e.title} marked paid`);
+    }, e.kind === 'reminder' ? `${e.title} done` : this.svc.hidePaid() ? `${e.title} marked paid and removed from the list` : `${e.title} marked paid`);
   }
 
   async unpay(e: CalendarEvent): Promise<void> {
@@ -217,8 +221,8 @@ export class CalendarPage implements OnInit, OnDestroy {
     return this.act(() => this.svc.stopRepeating(e), e.kind === 'subscription' ? `${e.title} switched off` : `${e.title} will not repeat`);
   }
 
-  hideOne(e: CalendarEvent) {
-    return this.act(() => this.svc.hide(e), `${e.title} hidden from the calendar`);
+  removeOne(e: CalendarEvent) {
+    return this.act(() => this.svc.remove(e), e.kind === 'reminder' ? `${e.title} deleted` : `${e.title} removed from the calendar`);
   }
 
   unhideAll() {

@@ -132,7 +132,9 @@ export async function extractTransaction(db: SupabaseClient, msg: IncomingMessag
     bankAccountId = hit?.id ?? null;
   }
   const txnAt = v.txn_date ? `${v.txn_date}T12:00:00+05:30` : msg.received_at;
-  const dedupe = `acct:${v.account_last4 ?? 'na'}|${v.direction}|${amount}|${txnAt.slice(0, 10)}`;
+  // One transaction per message: two same-amount alerts on one day are two transactions. The SMS
+  // copy of the same alert is set aside by the app (duplicateCopies).
+  const dedupe = `msg:${msg.id}`;
   const status = v.confidence >= config.auto_accept_threshold && v.txn_date && v.account_last4 ? 'confirmed' : 'suggested';
 
   const { data, error } = await db

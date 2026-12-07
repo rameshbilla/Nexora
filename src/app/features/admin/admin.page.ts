@@ -3,10 +3,23 @@ import { Router } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
-import { AdminService, AdminUser } from './admin.service';
+import { formatPhone } from '../../core/auth/identifier';
+import { AdminAuthEvent, AdminService, AdminUser } from './admin.service';
 
 type SortKey = 'newest' | 'active' | 'transactions' | 'messages';
-type ActivityFilter = 'all' | 'active7' | 'inactive30' | 'mailbox' | 'sms';
+type ActivityFilter = 'all' | 'active7' | 'inactive30' | 'unverified' | 'phone' | 'mailbox' | 'sms';
+type AuthFilter = 'all' | 'signup' | 'otp' | 'failed' | 'signin';
+
+const AUTH_EVENT: Record<AdminAuthEvent['event'], { label: string; icon: string; color: string }> = {
+  signup_started: { label: 'Signed up', icon: 'person-add-outline', color: 'blue' },
+  otp_sent: { label: 'OTP sent', icon: 'key-outline', color: 'violet' },
+  otp_resent: { label: 'OTP re-sent', icon: 'key-outline', color: 'violet' },
+  otp_verified: { label: 'OTP verified', icon: 'checkmark-done-outline', color: 'green' },
+  otp_failed: { label: 'OTP failed', icon: 'alert-circle-outline', color: 'red' },
+  signed_in: { label: 'Signed in', icon: 'log-in-outline', color: 'green' },
+  sign_in_failed: { label: 'Sign-in failed', icon: 'alert-circle-outline', color: 'red' },
+  signed_out: { label: 'Signed out', icon: 'log-out-outline', color: 'teal' },
+};
 
 const dateFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 const timeFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -52,7 +65,14 @@ export function ago(iso: string | null, now = Date.now()): string {
             <div class="nx-card stat"><span class="nx-muted">New (30 days)</span><b>{{ o.totals.new_30d }}</b></div>
             <div class="nx-card stat"><span class="nx-muted">Active today</span><b>{{ o.totals.active_1d }}</b></div>
             <div class="nx-card stat"><span class="nx-muted">Active (30 days)</span><b>{{ o.totals.active_30d }}</b></div>
-            <div class="nx-card stat"><span class="nx-muted">Email verified</span><b>{{ o.totals.confirmed }}</b></div>
+            <div class="nx-card stat"><span class="nx-muted">Verified</span><b>{{ o.totals.confirmed }}</b></div>
+            <div class="nx-card stat"><span class="nx-muted">Not verified</span><b>{{ o.totals.unverified ?? 0 }}</b></div>
+            <div class="nx-card stat"><span class="nx-muted">Mobile accounts</span><b>{{ o.totals.phone_users ?? 0 }}</b></div>
+            <div class="nx-card stat"><span class="nx-muted">Email accounts</span><b>{{ o.totals.email_users ?? 0 }}</b></div>
+            <div class="nx-card stat"><span class="nx-muted">OTPs sent today</span><b>{{ o.totals.otp_sent_today ?? 0 }}</b></div>
+            <div class="nx-card stat"><span class="nx-muted">OTPs verified today</span><b>{{ o.totals.otp_verified_today ?? 0 }}</b></div>
+            <div class="nx-card stat"><span class="nx-muted">OTP failures today</span><b>{{ o.totals.otp_failed_today ?? 0 }}</b></div>
+            <div class="nx-card stat"><span class="nx-muted">Sign-ins today</span><b>{{ o.totals.sign_ins_today ?? 0 }}</b></div>
             <div class="nx-card stat"><span class="nx-muted">Premium</span><b>{{ o.totals.premium }}</b></div>
             <div class="nx-card stat"><span class="nx-muted">Transactions</span><b>{{ o.totals.transactions }}</b></div>
             <div class="nx-card stat"><span class="nx-muted">Messages</span><b>{{ o.totals.messages }}</b></div>
@@ -73,7 +93,7 @@ export function ago(iso: string | null, now = Date.now()): string {
           </section>
 
           <div class="nx-section-head"><h2>Users ({{ users().length }})</h2></div>
-          <div class="nx-field"><input type="search" placeholder="Search name or email" [value]="term()" (input)="term.set($any($event.target).value)" aria-label="Search users" /></div>
+          <div class="nx-field"><input type="search" placeholder="Search name, email or mobile" [value]="term()" (input)="term.set($any($event.target).value)" aria-label="Search users" /></div>
           <div class="nx-segment chips" role="tablist" aria-label="Filter users">
             @for (f of filters; track f.value) {
               <button type="button" role="tab" [class.active]="filter() === f.value" [attr.aria-selected]="filter() === f.value" (click)="filter.set(f.value)">{{ f.label }}</button>
@@ -95,18 +115,23 @@ export function ago(iso: string | null, now = Date.now()): string {
                 <button class="nx-row head" type="button" (click)="toggle(u.id)" [attr.aria-expanded]="open() === u.id">
                   <span class="nx-tile" [class]="'nx-tile ' + (isActive(u) ? 'green' : 'blue')">{{ initials(u) }}</span>
                   <span class="body">
-                    <span class="title">{{ u.full_name || u.email }}</span>
-                    <span class="sub">{{ u.full_name ? u.email + ' · ' : '' }}Active {{ ago(u.last_active) }}</span>
+                    <span class="title">{{ u.full_name || contact(u) }}</span>
+                    <span class="sub">{{ u.full_name ? contact(u) + ' · ' : '' }}{{ u.confirmed ? '' : 'Not verified · ' }}Active {{ ago(u.last_active) }}</span>
                   </span>
                   <span class="trail nx-muted">{{ u.transactions }} txns</span>
                 </button>
                 @if (open() === u.id) {
                   <div class="detail">
                     <dl class="nx-kv">
+                      <dt>Email</dt><dd>{{ u.email || '—' }}{{ u.email ? (u.email_verified ? ' ✓' : ' (not verified)') : '' }}</dd>
+                      <dt>Mobile</dt><dd>{{ u.phone ? phone(u.phone) : '—' }}{{ u.phone ? (u.phone_verified ? ' ✓' : ' (not verified)') : '' }}</dd>
+                      <dt>Signed up with</dt><dd>{{ method(u.method) }}</dd>
                       <dt>Joined</dt><dd>{{ date(u.created_at) }}</dd>
+                      <dt>Verified</dt><dd>{{ u.verified_at ? time(u.verified_at) : 'Not yet' }}</dd>
+                      <dt>OTPs</dt><dd>{{ u.otp_sent ?? 0 }} sent · {{ u.otp_verified ?? 0 }} verified · {{ u.otp_failed ?? 0 }} failed</dd>
+                      <dt>Last OTP</dt><dd>{{ u.last_otp_at ? time(u.last_otp_at) : '—' }}</dd>
                       <dt>Last sign-in</dt><dd>{{ u.last_sign_in_at ? time(u.last_sign_in_at) : 'Never' }}</dd>
                       <dt>Last activity</dt><dd>{{ u.last_active ? time(u.last_active) : '—' }}</dd>
-                      <dt>Email verified</dt><dd>{{ u.confirmed ? 'Yes' : 'No' }}</dd>
                       <dt>Plan</dt><dd>{{ u.plan === 'premium' ? 'Premium' : 'Free' }}</dd>
                     </dl>
                     <div class="counts">
@@ -127,6 +152,26 @@ export function ago(iso: string | null, now = Date.now()): string {
               </div>
             } @empty {
               <nx-empty-state icon="person-outline" title="No users match" />
+            }
+          </div>
+
+          <div class="nx-section-head"><h2>Sign-ups &amp; OTP ({{ authEvents().length }})</h2></div>
+          <div class="nx-segment chips" role="tablist" aria-label="Filter sign-up and OTP events">
+            @for (f of authFilters; track f.value) {
+              <button type="button" role="tab" [class.active]="authFilter() === f.value" [attr.aria-selected]="authFilter() === f.value" (click)="authFilter.set(f.value)">{{ f.label }}</button>
+            }
+          </div>
+          <div class="nx-list">
+            @for (e of authEvents(); track $index) {
+              <div class="nx-row">
+                <span [class]="'nx-tile ' + ev(e).color"><ion-icon [name]="ev(e).icon"></ion-icon></span>
+                <span class="body">
+                  <span class="title">{{ ev(e).label }}{{ e.detail ? ' · ' + detail(e.detail) : '' }}</span>
+                  <span class="sub">{{ who(e) }} · {{ e.channel === 'phone' ? 'Mobile' : e.channel === 'google' ? 'Google' : 'Email' }} · {{ time(e.at) }}{{ e.ip ? ' · IP ' + e.ip : '' }}</span>
+                </span>
+              </div>
+            } @empty {
+              <nx-empty-state icon="key-outline" title="No sign-up or OTP events" text="New sign-ups, OTP codes sent and verified, and sign-ins appear here." />
             }
           </div>
 
@@ -193,6 +238,8 @@ export class AdminPage implements OnInit {
     { value: 'all', label: 'All' },
     { value: 'active7', label: 'Active 7 days' },
     { value: 'inactive30', label: 'Inactive 30+ days' },
+    { value: 'unverified', label: 'Not verified' },
+    { value: 'phone', label: 'Mobile sign-up' },
     { value: 'mailbox', label: 'Email connected' },
     { value: 'sms', label: 'Using SMS' },
   ];
@@ -208,13 +255,22 @@ export class AdminPage implements OnInit {
     const t = this.term().trim().toLowerCase();
     const now = Date.now();
     const days = (iso: string | null) => (iso ? (now - new Date(iso).getTime()) / 86_400_000 : Infinity);
-    let list = (this.admin.overview()?.users ?? []).filter((u) => !t || `${u.email} ${u.full_name}`.toLowerCase().includes(t));
+    const digits = t.replace(/\D/g, '');
+    let list = (this.admin.overview()?.users ?? []).filter(
+      (u) => !t || `${u.email} ${u.full_name} ${u.phone ?? ''}`.toLowerCase().includes(t) || (digits.length >= 4 && (u.phone ?? '').includes(digits)),
+    );
     switch (this.filter()) {
       case 'active7':
         list = list.filter((u) => days(u.last_active) <= 7);
         break;
       case 'inactive30':
         list = list.filter((u) => days(u.last_active) > 30);
+        break;
+      case 'unverified':
+        list = list.filter((u) => !u.confirmed);
+        break;
+      case 'phone':
+        list = list.filter((u) => u.method === 'phone' || (!!u.phone && !u.email));
         break;
       case 'mailbox':
         list = list.filter((u) => u.mailboxes.length > 0);
@@ -232,8 +288,79 @@ export class AdminPage implements OnInit {
     return [...list].sort(by[this.sort()]);
   });
 
+  readonly authFilter = signal<AuthFilter>('all');
+  readonly authFilters: { value: AuthFilter; label: string }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'signup', label: 'Sign-ups' },
+    { value: 'otp', label: 'OTP' },
+    { value: 'failed', label: 'Failed' },
+    { value: 'signin', label: 'Sign-ins' },
+  ];
+  readonly authEvents = computed(() => {
+    const list = this.admin.overview()?.auth_events ?? [];
+    const t = this.term().trim().toLowerCase();
+    const f = this.authFilter();
+    return list.filter((e) => {
+      if (t && !`${e.identifier ?? ''} ${e.name ?? ''}`.toLowerCase().includes(t)) return false;
+      switch (f) {
+        case 'signup':
+          return e.event === 'signup_started';
+        case 'otp':
+          return e.event.startsWith('otp_');
+        case 'failed':
+          return e.event === 'otp_failed' || e.event === 'sign_in_failed';
+        case 'signin':
+          return e.event === 'signed_in' || e.event === 'signed_out' || e.event === 'sign_in_failed';
+        default:
+          return true;
+      }
+    });
+  });
+
   ngOnInit(): void {
     void this.admin.refresh();
+  }
+
+  ev(e: AdminAuthEvent) {
+    return AUTH_EVENT[e.event] ?? { label: e.event, icon: 'time-outline', color: 'teal' };
+  }
+
+  /** "Ramesh · +91 98765 43210" (or just the email / number). */
+  who(e: AdminAuthEvent) {
+    const id = e.identifier ? (e.channel === 'phone' ? formatPhone(e.identifier) : e.identifier) : 'Unknown';
+    return e.name ? `${e.name} · ${id}` : id;
+  }
+
+  detail(d: string) {
+    const map: Record<string, string> = {
+      signup: 'sign-up',
+      login: 'sign-in',
+      password: 'with password',
+      otp: 'with OTP',
+      invalid_otp: 'wrong or expired code',
+      invalid_credentials: 'wrong password',
+      no_account: 'no account',
+      rate_limited: 'too many attempts',
+      otp_unavailable: 'could not send',
+      email_taken: 'email already used',
+      phone_taken: 'number already used',
+      email_not_confirmed: 'not verified',
+      phone_not_confirmed: 'not verified',
+      network: 'offline',
+    };
+    return map[d] ?? d.replace(/_/g, ' ');
+  }
+
+  contact(u: AdminUser) {
+    return u.email || (u.phone ? formatPhone(u.phone) : '—');
+  }
+
+  phone(p: string) {
+    return formatPhone(p);
+  }
+
+  method(m: string) {
+    return m === 'phone' ? 'Mobile number + OTP' : m === 'google' ? 'Google' : 'Email + OTP';
   }
 
   async pull(ev: CustomEvent): Promise<void> {
@@ -250,7 +377,7 @@ export class AdminPage implements OnInit {
   }
 
   initials(u: AdminUser) {
-    const src = u.full_name || u.email;
+    const src = u.full_name || u.email || (u.phone ?? '').slice(-2);
     return src
       .split(/[\s@._-]+/)
       .filter(Boolean)

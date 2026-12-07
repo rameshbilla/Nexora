@@ -40,7 +40,7 @@ type Status = 'idle' | 'on' | 'off' | 'unavailable';
           <div class="top">
             <span class="nx-tile green"><ion-icon name="chatbubble-ellipses-outline"></ion-icon></span>
             <span class="body"><b>Bank SMS</b>
-              <span class="nx-muted">Reads SMS from banks and card companies (like VM-HDFCBK) to add transactions and OTPs. Personal SMS from phone numbers are never read. Everything is read on your phone.</span></span>
+              <span class="nx-muted">Reads SMS from banks and card companies (like VM-HDFCBK) to add transactions and OTPs. SMS from people are shown in a separate Personal group and are never turned into transactions.</span></span>
           </div>
           @switch (sms()) {
             @case ('granted') { <span class="nx-pill ok"><ion-icon name="checkmark-circle"></ion-icon> Allowed</span> }

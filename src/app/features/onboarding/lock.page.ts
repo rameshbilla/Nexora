@@ -18,7 +18,7 @@ import { LogoComponent } from '../../shared/ui/logo.component';
         <div class="who">
           <nx-avatar [name]="auth.profile()?.full_name ?? ''" [size]="72" />
           <h1 class="nx-title">Welcome back{{ auth.firstName() !== 'there' ? ', ' + auth.firstName() : '' }}</h1>
-          <p class="nx-muted">{{ auth.session()?.email }}</p>
+          <p class="nx-muted">{{ auth.session()?.email || auth.session()?.phone }}</p>
         </div>
         <button class="finger" type="button" (click)="unlock()" [disabled]="busy()" aria-label="Sign in with fingerprint">
           <ion-icon name="finger-print"></ion-icon>

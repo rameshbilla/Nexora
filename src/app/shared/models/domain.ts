@@ -25,7 +25,10 @@ export interface Owned {
 export interface Profile {
   id: Uuid;
   full_name: string;
+  /** '' for accounts created with a mobile number. */
   email: string;
+  /** E.164 mobile number for accounts created with one, else null. */
+  phone?: string | null;
   avatar_path: string | null;
   plan: 'free' | 'premium';
   locale: string;

@@ -44,7 +44,7 @@ export interface CardSummary {
 }
 
 /** Bump when the SMS / email transaction rules change so imported alerts are re-checked once. */
-export const TXN_RULES_VERSION = '7';
+export const TXN_RULES_VERSION = '8';
 
 export interface ManualTxnInput {
   direction: TxnDirection;
@@ -372,7 +372,8 @@ export class FinanceService {
       source: origin.source,
       source_message_id: origin.messageId,
       status: p.confidence >= 0.85 ? 'confirmed' : 'suggested',
-      dedupe_key: transactionDedupeKey({ accountLast4: p.accountLast4, direction: p.direction, amount: p.amount, txnAt, reference: p.reference }),
+      // One transaction per alert message: two same-amount withdrawals on one day are both kept.
+      dedupe_key: transactionDedupeKey({ accountLast4: p.accountLast4, direction: p.direction, amount: p.amount, txnAt, reference: p.reference, messageId: origin.messageId, counterparty: party }),
     });
   }
 
@@ -444,7 +445,7 @@ export class FinanceService {
     const linked = new Set(this.transactions().map((t) => t.source_message_id).filter(Boolean));
     let added = 0;
     for (const m of this.store.messages.items()) {
-      if (m.deleted_at || linked.has(m.id) || (m.channel !== 'sms' && m.channel !== 'shared') || m.category === 'otp' || m.category_source === 'user') continue;
+      if (m.deleted_at || linked.has(m.id) || (m.channel !== 'sms' && m.channel !== 'shared') || m.category === 'otp' || m.category === 'personal' || m.category_source === 'user') continue;
       if (parseCardStatement(m.snippet, new Date(m.received_at), m.sender)) continue;
       const p = parseBankAlert(m.snippet, new Date(m.received_at));
       if (!p) continue;

@@ -10,7 +10,8 @@ import { SecureStore } from '../native/secure-storage';
 
 const VAULT_OWNER_KEY = 'vault.owner';
 import { AppLockService } from '../security/app-lock.service';
-import { AuthBackend, AuthSession, SignUpResult } from './auth-backend';
+import { AuthBackend, AuthError, AuthEvent, AuthSession, OtpPurpose, SignUpResult } from './auth-backend';
+import { AuthIdentifier } from './identifier';
 
 export type AuthStatus = 'unknown' | 'signed_out' | 'signed_in';
 
@@ -98,14 +99,80 @@ export class AuthService {
     }
   }
 
-  async signIn(email: string, password: string): Promise<void> {
-    await this.apply(await this.backend.signIn(email.trim().toLowerCase(), password));
+  /** The email / mobile number waiting for a one-time code (read by the code screen). */
+  readonly pendingOtp = signal<{ id: AuthIdentifier; purpose: OtpPurpose; sentAt: number } | null>(null);
+
+  /** Mobile sign-up switched on in the server; null until known. */
+  readonly phoneEnabled = signal<boolean | null>(null);
+
+  async loadCapabilities(): Promise<void> {
+    const c = await this.backend.capabilities();
+    this.phoneEnabled.set(c.phone);
   }
 
-  async signUp(fullName: string, email: string, password: string): Promise<SignUpResult> {
-    const res = await this.backend.signUp(fullName.trim(), email.trim().toLowerCase(), password);
-    if (res.status === 'signed_in') await this.apply(res.session);
+  private log(e: AuthEvent): void {
+    void this.backend.logEvent(e);
+  }
+
+  private failed(event: AuthEvent['event'], id: AuthIdentifier, err: unknown): never {
+    this.log({ event, channel: id.kind, identifier: id.value, detail: err instanceof AuthError ? err.code : 'unknown' });
+    throw err;
+  }
+
+  async signIn(id: AuthIdentifier, password: string): Promise<void> {
+    let s: AuthSession;
+    try {
+      s = await this.backend.signIn(id, password);
+    } catch (e) {
+      this.failed('sign_in_failed', id, e);
+    }
+    await this.apply(s);
+    this.log({ event: 'signed_in', channel: id.kind, identifier: id.value, detail: 'password' });
+  }
+
+  /** Creates the account and sends a code to the email / mobile number (see pendingOtp). */
+  async signUp(fullName: string, id: AuthIdentifier, password: string): Promise<SignUpResult> {
+    let res: SignUpResult;
+    try {
+      res = await this.backend.signUp(fullName.trim(), id, password);
+    } catch (e) {
+      this.failed('sign_in_failed', id, e);
+    }
+    this.log({ event: 'signup_started', channel: id.kind, identifier: id.value });
+    if (res.status === 'signed_in') {
+      await this.apply(res.session);
+    } else {
+      this.pendingOtp.set({ id, purpose: 'signup', sentAt: Date.now() });
+      this.log({ event: 'otp_sent', channel: id.kind, identifier: id.value, detail: 'signup' });
+    }
     return res;
+  }
+
+  /** Sends a sign-in code (purpose `login`) or re-sends the pending one. */
+  async sendOtp(id: AuthIdentifier, purpose: OtpPurpose): Promise<void> {
+    const resend = this.pendingOtp()?.id.value === id.value;
+    try {
+      await this.backend.sendOtp(id, purpose);
+    } catch (e) {
+      this.failed('otp_failed', id, e);
+    }
+    this.pendingOtp.set({ id, purpose, sentAt: Date.now() });
+    this.log({ event: resend ? 'otp_resent' : 'otp_sent', channel: id.kind, identifier: id.value, detail: purpose });
+  }
+
+  async verifyOtp(code: string): Promise<void> {
+    const p = this.pendingOtp();
+    if (!p) throw new AuthError('Start again: enter your email or mobile number.', 'unknown');
+    let s: AuthSession;
+    try {
+      s = await this.backend.verifyOtp(p.id, code, p.purpose);
+    } catch (e) {
+      this.failed('otp_failed', p.id, e);
+    }
+    await this.apply(s);
+    this.pendingOtp.set(null);
+    this.log({ event: 'otp_verified', channel: p.id.kind, identifier: p.id.value, detail: p.purpose });
+    if (p.purpose === 'login') this.log({ event: 'signed_in', channel: p.id.kind, identifier: p.id.value, detail: 'otp' });
   }
 
   sendPasswordReset(email: string): Promise<void> {
@@ -129,6 +196,9 @@ export class AuthService {
    * still removed if a different account signs in next (see claimVaults).
    */
   async signOut(opts: { keepVaults?: boolean } = {}): Promise<void> {
+    const s = this._session();
+    // Recorded while still signed in, so the event is tied to the account.
+    if (s) await this.backend.logEvent({ event: 'signed_out', channel: s.phone && !s.email ? 'phone' : 'email', identifier: s.email || s.phone || null });
     await this.backend.signOut();
     await this.lock.reset();
     await this.local.wipe();

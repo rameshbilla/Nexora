@@ -40,10 +40,31 @@ enable_confirmations = true
 double_confirm_changes = true
 max_frequency = "60s"
 
+# Sign-up and password-free sign-in send a 6-digit code (the templates show {{ .Token }}).
+otp_length = 6
+otp_expiry = 3600
+
+[auth.email.template.confirmation]
+subject = "Your Nexora verification code"
+content_path = "./supabase/templates/confirm-signup.html"
+
+[auth.email.template.magic_link]
+subject = "Your Nexora sign-in code"
+content_path = "./supabase/templates/magic-link.html"
+
+# Mobile sign-up / sign-in by SMS code. Needs an SMS provider (set in the dashboard per
+# environment; Indian numbers need a DLT-registered sender and template).
+[auth.sms]
+enabled = true
+enable_confirmations = true
+template = "Your Nexora code is {{ .Code }}. Do not share it with anyone."
+max_frequency = "30s"
+
 [auth.rate_limit]
 sign_in_sign_ups = 30
 token_verifications = 30
 email_sent = 4
+sms_sent = 30
 
 [auth.external.google]
 enabled = false

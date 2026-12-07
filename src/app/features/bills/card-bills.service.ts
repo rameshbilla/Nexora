@@ -60,7 +60,7 @@ export class CardBillsService {
     const key = 'cardbills.rules.version';
     if ((await SecureStore.get({ key }).catch(() => ({ value: null }))).value === CARD_BILL_RULES_VERSION) return 0;
     await Promise.all([this.bills.load(), this.store.messages.load(), this.store.bankAccounts.load()]);
-    const msgs = [...this.store.messages.items()].filter((m) => !m.deleted_at && m.category !== 'otp').sort((a, b) => a.received_at.localeCompare(b.received_at));
+    const msgs = [...this.store.messages.items()].filter((m) => !m.deleted_at && m.category !== 'otp' && m.category !== 'personal').sort((a, b) => a.received_at.localeCompare(b.received_at));
     let n = 0;
     try {
       for (const m of msgs) if (await this.fromMessage(`${m.subject}\n${m.snippet}`, new Date(m.received_at), m.sender, m.id)) n++;
