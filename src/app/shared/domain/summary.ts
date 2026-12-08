@@ -169,7 +169,7 @@ export interface AccountBalanceRow {
 export interface BalanceSheet {
   total: Paise;
   rows: AccountBalanceRow[];
-  /** Net of bank alerts not linked to any account yet (included in the total). */
+  /** Net of bank alerts not linked to any account yet (shown apart, not in the total). */
   unlinked: Paise;
   unlinkedCount: number;
 }
@@ -181,7 +181,8 @@ const net = (t: Transaction) => (t.direction === 'credit' ? t.amount : -t.amount
  * Money in the user's own bank accounts, debit cards and wallets: credit cards are left out
  * (their spends are owed, not money held). Per account: the balance the bank last quoted in an
  * alert plus everything after it, else the opening balance plus every credit and minus every
- * debit. Bank alerts not linked to an account are added too, so every expense is deducted.
+ * debit. Alerts not linked to an account are reported apart and left out of the total: they
+ * may be credit card spends, and the total is money held in bank / debit card accounts only.
  * Two accounts quoting the very same balance at the same moment (a debit card and its bank
  * account) count once.
  */
@@ -205,7 +206,7 @@ export function balanceSheet(accounts: readonly BankAccount[], txns: readonly Tr
   }
   const loose = txns.filter((t) => moves(t) && !t.is_self_transfer && (!t.bank_account_id || !allIds.has(t.bank_account_id)));
   const unlinked = loose.reduce((s, t) => s + net(t), 0);
-  return { total: rows.reduce((s, r) => s + r.balance, 0) + unlinked, rows, unlinked, unlinkedCount: loose.length };
+  return { total: rows.reduce((s, r) => s + r.balance, 0), rows, unlinked, unlinkedCount: loose.length };
 }
 
 /** Weekly points for the sparkline: today's total minus what moved in and out after each point. */

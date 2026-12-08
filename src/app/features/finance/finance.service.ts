@@ -103,6 +103,8 @@ export class FinanceService {
 
   readonly creditCards = computed(() => this.accounts().filter((a) => a.account_type === 'credit_card' && !a.deleted_at));
   readonly cardSummaries = computed(() => this.creditCards().map((c) => this.cardSummary(c)));
+  /** What is owed on all credit cards right now (sum of each card's estimated outstanding). */
+  readonly cardDues = computed(() => this.cardSummaries().reduce((s, c) => s + c.outstanding, 0));
   readonly debitCards = computed(() => this.accounts().filter((a) => a.account_type === 'debit_card' && !a.deleted_at));
   readonly debitCardSummaries = computed(() => this.debitCards().map((c) => this.cardSummary(c)));
   /** Credit and debit cards (card detail / edit screens work for both). */

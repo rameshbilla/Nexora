@@ -32,11 +32,11 @@ describe('balanceSheet', () => {
     expect(s.total).toBe(6_700_00);
   });
 
-  it('deducts alerts not linked to an account, and counts one quote shared by a debit card and its account once', () => {
+  it('reports alerts not linked to an account apart (not in the total), and counts one quote shared by a debit card and its account once', () => {
     const dc = acct({ id: 'dc', account_type: 'debit_card', last4: '4455' });
     const quote = { balance: 5_000_00, at: '2026-12-02T10:00:00Z', txnId: 'x' };
     const s = balanceSheet([sav, dc], [txn({ id: 'u', bank_account_id: null, direction: 'debit', amount: 100_00 })], () => quote);
     expect(s.unlinked).toBe(-100_00);
-    expect(s.total).toBe(5_000_00 - 100_00);
+    expect(s.total).toBe(5_000_00);
   });
 });

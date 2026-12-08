@@ -256,11 +256,22 @@ export class CalendarService {
     });
   });
 
+  /** The reminders list covers this month and next month only (plus anything still overdue). */
+  readonly listWindow = computed(() => {
+    this.tick();
+    const now = new Date();
+    return { from: toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: toIsoDate(new Date(now.getFullYear(), now.getMonth() + 2, 0)) };
+  });
+  readonly listed = computed(() => {
+    const w = this.listWindow();
+    return this.shown().filter((e) => (e.date >= w.from && e.date <= w.to) || e.status === 'overdue');
+  });
+
   readonly selectedEvents = computed(() => this.shown().filter((e) => e.date === this.selected()));
   /** Open items, soonest first: overdue, then due today, then the next coming dates. Paid ones are left out. */
   readonly upcomingEvents = computed(() => {
     const today = toIsoDate(new Date());
-    return soonestFirst(this.shown().filter((e) => e.status !== 'paid' && (e.date >= today || e.status === 'overdue')));
+    return soonestFirst(this.listed().filter((e) => e.status !== 'paid' && (e.date >= today || e.status === 'overdue')));
   });
 
   load(force = false) {

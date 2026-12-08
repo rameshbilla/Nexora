@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
@@ -49,13 +49,20 @@ import { DashboardService } from './dashboard.service';
             </button>
           </div>
           <div class="row amt">
-            <span class="big nx-amount">{{ hidden() ? '₹ • • • • •' : (dash.balance() | inr) }}</span>
+            <span class="big nx-amount">{{ hidden() ? '₹ • • • • •' : (shownBalance() | inr) }}</span>
             @if (change() !== null) {
               <span class="chg" [class.neg]="change()! < 0"><ion-icon [name]="change()! < 0 ? 'arrow-down' : 'arrow-up'"></ion-icon>{{ change()! > 0 ? '+' : '' }}{{ change() }}%</span>
             }
           </div>
           <nx-sparkline class="spark" [points]="dash.trend()" />
-          <p class="est">Bank accounts only (credit cards not included), after all expenses. Tap "Total Balance" for details.</p>
+          @if (finance.creditCards().length) {
+            <button class="afterc" type="button" [class.on]="afterCards()" [attr.aria-pressed]="afterCards()" (click)="afterCards.set(!afterCards())">
+              <ion-icon [name]="afterCards() ? 'checkmark-circle' : 'card-outline'" aria-hidden="true"></ion-icon>
+              {{ afterCards() ? 'After card bills' : 'Deduct card bills' }}
+              <span>{{ hidden() ? '•••' : '−' + (finance.cardDues() | inr) }}</span>
+            </button>
+          }
+          <p class="est">{{ afterCards() ? 'Bank / debit card balance minus all credit card bills owed.' : 'Bank / debit card accounts only (credit cards not included).' }} Tap "Total Balance" for details.</p>
           @if (showSheet()) {
             <ul class="sheet">
               @for (r of dash.sheet().rows; track r.account.id) {
@@ -63,8 +70,11 @@ import { DashboardService } from './dashboard.service';
               } @empty {
                 <li><span>No bank account added<small>Add one in Profile → My Accounts</small></span></li>
               }
+              @if (finance.creditCards().length) {
+                <li><span>Credit card bills owed<small>{{ finance.creditCards().length }} card{{ finance.creditCards().length === 1 ? '' : 's' }} · deducted only with "Deduct card bills"</small></span><b>{{ hidden() ? '•••' : '−' + (finance.cardDues() | inr) }}</b></li>
+              }
               @if (dash.sheet().unlinkedCount) {
-                <li><span>Alerts not linked to an account<small>{{ dash.sheet().unlinkedCount }} transactions · link them in Finance</small></span><b>{{ hidden() ? '•••' : (dash.sheet().unlinked | inr) }}</b></li>
+                <li><span>Alerts not linked to an account<small>{{ dash.sheet().unlinkedCount }} transactions · not in the total · link them in Finance</small></span><b>{{ hidden() ? '•••' : (dash.sheet().unlinked | inr) }}</b></li>
               }
             </ul>
           }
@@ -167,6 +177,9 @@ import { DashboardService } from './dashboard.service';
     .chg { display: inline-flex; align-items: center; gap: 2px; color: #3cf0a0; font-weight: 600; font-size: 14px; margin-left: 10px; }
     .chg.neg { color: #ffb3c0; }
     .spark { height: 72px; margin: 8px -18px 0; }
+    .afterc { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.45); background: rgba(255,255,255,.12); color: #fff; font: 500 12.5px var(--nx-font-body); cursor: pointer; position: relative; }
+    .afterc span { opacity: .85; font-variant-numeric: tabular-nums; }
+    .afterc.on { background: #fff; color: var(--nx-primary); border-color: #fff; }
     .est { margin: 0 0 12px; font-size: 11px; opacity: 0.75; position: relative; }
     .stat { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; padding: 14px; }
     .stat .nx-amount { font-size: 19px; display: inline-flex; align-items: center; gap: 4px; }
@@ -196,6 +209,10 @@ export class HomePage implements OnInit {
   readonly topAlerts = computed(() => this.dash.alerts().slice(0, 4));
   readonly change = computed(() => this.dash.summary().incomeChangePct);
   readonly showSheet = signal(false);
+  /** Show the bank balance minus everything owed on credit cards. Remembered on this device. */
+  readonly afterCards = signal(localStorage.getItem('nx.home.afterCards') === '1');
+  readonly shownBalance = computed(() => this.dash.balance() - (this.afterCards() ? this.finance.cardDues() : 0));
+  private readonly keepAfterCards = effect(() => localStorage.setItem('nx.home.afterCards', this.afterCards() ? '1' : '0'));
 
   ngOnInit(): void {
     void this.load();

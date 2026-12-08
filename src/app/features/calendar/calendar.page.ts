@@ -26,13 +26,13 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
       </header>
 
       <main class="nx-page">
-        <section class="nx-card cal" aria-label="Month calendar">
+        <section class="nx-card cal" aria-label="Month calendar" (touchstart)="swipeStart($event)" (touchend)="swipeEnd($event)">
           <div class="mhead">
-            <button class="nx-icon-btn" type="button" (click)="svc.shiftMonth(-1)" aria-label="Previous month"><ion-icon name="chevron-back"></ion-icon></button>
+            <button class="nx-icon-btn" type="button" (click)="go(-1)" aria-label="Previous month"><ion-icon name="chevron-back"></ion-icon></button>
             <h2>{{ label() }}</h2>
-            <button class="nx-icon-btn" type="button" (click)="svc.shiftMonth(1)" aria-label="Next month"><ion-icon name="chevron-forward"></ion-icon></button>
+            <button class="nx-icon-btn" type="button" (click)="go(1)" aria-label="Next month"><ion-icon name="chevron-forward"></ion-icon></button>
           </div>
-          <div class="grid" role="grid">
+          <div class="grid" role="grid" [class]="'grid ' + slide()">
             @for (d of weekdays; track d) { <span class="wd" role="columnheader">{{ d }}</span> }
             @for (c of svc.grid(); track c.date) {
               <button type="button" class="day" role="gridcell"
@@ -60,10 +60,10 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
 
         <div class="nx-segment" role="tablist" aria-label="Which reminders">
           <button type="button" role="tab" [class.active]="view() === 'day'" [attr.aria-selected]="view() === 'day'" (click)="view.set('day')">{{ isToday() ? 'Today' : selShort() }}</button>
-          <button type="button" role="tab" [class.active]="view() === 'all'" [attr.aria-selected]="view() === 'all'" (click)="view.set('all')">All ({{ svc.shown().length }})</button>
+          <button type="button" role="tab" [class.active]="view() === 'all'" [attr.aria-selected]="view() === 'all'" (click)="view.set('all')">{{ windowLabel() }} ({{ svc.listed().length }})</button>
         </div>
         <div class="nx-section-head">
-          <h2>{{ view() === 'all' ? 'All reminders' : isToday() ? "Today's Reminders" : 'Reminders on ' + selLabel() }}</h2>
+          <h2>{{ view() === 'all' ? 'Reminders · ' + windowLabel() : isToday() ? "Today's Reminders" : 'Reminders on ' + selLabel() }}</h2>
           @if (svc.hidden().size) {
             <button class="link" type="button" (click)="unhideAll()">Show {{ svc.hidden().size }} hidden</button>
           } @else {
@@ -136,6 +136,11 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
     .legend .overdue { background: var(--nx-danger); } .legend .due { background: var(--nx-warning); } .legend .upcoming { background: var(--nx-primary); } .legend .paid { background: var(--nx-success); }
     .st { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
     .st .nx-pill { padding: 1px 8px; font-size: 10.5px; }
+    .grid { touch-action: pan-y; }
+    .grid.next { animation: nx-in-r .22s ease-out; }
+    .grid.prev { animation: nx-in-l .22s ease-out; }
+    @keyframes nx-in-r { from { opacity: .2; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+    @keyframes nx-in-l { from { opacity: .2; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
     .day.sel { background: var(--nx-primary); color: var(--nx-primary-contrast); box-shadow: 0 6px 14px rgba(91,63,228,.35); }
     .day.sel::after { background: #fff; }
     .nx-section-head a { display: inline-flex; gap: 4px; align-items: center; }
@@ -169,16 +174,49 @@ export class CalendarPage implements OnInit, OnDestroy {
   readonly busy = signal(false);
   readonly selShort = computed(() => shortDate(this.svc.selected()));
   /**
-   * "All": every item in range. Day: that day's items; on today, also everything upcoming and
+   * "All": this month and next month (plus anything overdue). Day: that day's items; on today, also everything upcoming and
    * overdue. Always the coming dates first (overdue, today, then the next due dates).
    */
   readonly list = computed(() => {
-    if (this.view() === 'all') return soonestFirst(this.svc.shown());
+    if (this.view() === 'all') return soonestFirst(this.svc.listed());
     const sel = this.svc.selectedEvents();
     if (!this.isToday()) return soonestFirst(sel);
     const extra = this.svc.upcomingEvents().filter((e) => !sel.some((s) => s.id === e.id));
     return soonestFirst([...sel, ...extra]).slice(0, 12);
   });
+  /** e.g. "Dec – Jan": the months the reminders list covers. */
+  readonly windowLabel = computed(() => {
+    const w = this.svc.listWindow();
+    const m = (iso: string) => fromIsoDate(iso).toLocaleDateString('en-IN', { month: 'short' });
+    return `${m(w.from)} – ${m(w.to)}`;
+  });
+  readonly slide = signal<'' | 'next' | 'prev'>('');
+  private touch: { x: number; y: number; t: number } | null = null;
+
+  go(delta: number): void {
+    this.slide.set('');
+    this.svc.shiftMonth(delta);
+    // Restart the slide-in animation on every change.
+    requestAnimationFrame(() => this.slide.set(delta > 0 ? 'next' : 'prev'));
+  }
+
+  swipeStart(ev: TouchEvent): void {
+    const p = ev.touches[0];
+    this.touch = p ? { x: p.clientX, y: p.clientY, t: Date.now() } : null;
+  }
+
+  /** A clear sideways swipe on the calendar: left → next month, right → previous month. */
+  swipeEnd(ev: TouchEvent): void {
+    const s = this.touch;
+    this.touch = null;
+    const p = ev.changedTouches[0];
+    if (!s || !p) return;
+    const dx = p.clientX - s.x;
+    const dy = p.clientY - s.y;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - s.t > 800) return;
+    this.go(dx < 0 ? 1 : -1);
+  }
+
   readonly paidInList = computed(() => this.list().filter((e) => e.status === 'paid'));
 
   private async act(fn: () => Promise<unknown>, done: string): Promise<void> {
