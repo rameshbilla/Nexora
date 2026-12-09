@@ -34,6 +34,18 @@ export class DataStore {
   readonly reminders = new Collection(this.gw, 'reminders', { orderBy: 'remind_at', ascending: true });
   readonly notifications = new Collection(this.gw, 'notifications', { orderBy: 'sent_at' });
   readonly documents = new Collection(this.gw, 'documents', { orderBy: 'created_at' });
+  readonly warranties = new Collection(this.gw, 'warranty_products', { orderBy: 'created_at' });
+  readonly warrantyCoverages = new Collection(this.gw, 'warranty_coverages', { orderBy: 'expiry_date' });
+  readonly warrantyDocuments = new Collection(this.gw, 'warranty_documents', { orderBy: 'created_at' });
+  readonly warrantyServices = new Collection(this.gw, 'warranty_service_history', { orderBy: 'service_date' });
+  readonly warrantyClaims = new Collection(this.gw, 'warranty_claims', { orderBy: 'claim_date' });
+  readonly vaultPersons = new Collection(this.gw, 'vault_persons', { orderBy: 'created_at', ascending: true });
+  readonly vaultCategories = new Collection(this.gw, 'vault_categories', { orderBy: 'name', ascending: true });
+  readonly vaultTags = new Collection(this.gw, 'vault_tags', { orderBy: 'name', ascending: true });
+  readonly vaultEntities = new Collection(this.gw, 'vault_entities', { orderBy: 'created_at' });
+  readonly vaultDocuments = new Collection(this.gw, 'vault_documents', { orderBy: 'created_at' });
+  readonly vaultSources = new Collection(this.gw, 'vault_document_sources', { orderBy: 'created_at', ascending: true });
+  readonly vaultDocTags = new Collection(this.gw, 'vault_document_tags', { orderBy: 'created_at' });
   /** EMIs the user marked paid / not paid by hand (one row per loan instalment). */
   readonly emiPayments = new Collection(this.gw, 'emi_payments', { orderBy: 'due_date', ascending: true });
 
@@ -58,6 +70,18 @@ export class DataStore {
     this.reminders,
     this.notifications,
     this.documents,
+    this.warranties,
+    this.warrantyCoverages,
+    this.warrantyDocuments,
+    this.warrantyServices,
+    this.warrantyClaims,
+    this.vaultPersons,
+    this.vaultCategories,
+    this.vaultTags,
+    this.vaultEntities,
+    this.vaultDocuments,
+    this.vaultSources,
+    this.vaultDocTags,
   ] as const;
 
   /** Loads the tables that the Home dashboard needs. */

@@ -10,6 +10,9 @@ const MAGIC: Array<[string, number[]]> = [
 /** Detects the real file type from its first bytes; the client-declared type is not trusted. */
 export function sniffMime(bytes: Uint8Array): string | null {
   for (const [mime, sig] of MAGIC) if (sig.every((b, i) => bytes[i] === b)) return mime;
+  // WEBP: "RIFF" <size> "WEBP"
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.slice(from, to));
+  if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
   return null;
 }
 
@@ -37,7 +40,7 @@ export async function loadDocument(db: any, documentId: string, userId: string):
   const mime = sniffMime(bytes);
   if (!mime) {
     await adminClient().from('documents').update({ extraction_status: 'failed' }).eq('id', doc.id);
-    throw new HttpError(415, 'bad_type', 'This file is not a valid PDF, JPEG or PNG.');
+    throw new HttpError(415, 'bad_type', 'This file is not a valid PDF, JPEG, PNG or WEBP.');
   }
   return { id: doc.id, user_id: doc.user_id, bucket: doc.bucket, storage_path: doc.storage_path, mime, bytes };
 }

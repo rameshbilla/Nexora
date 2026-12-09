@@ -63,6 +63,11 @@ function linkFor(d: ReminderDraft): string {
       return `/finance/loans/${d.entity_id}`;
     case 'policy':
       return `/finance/policies/${d.entity_id}`;
+    case 'warranty':
+      return `/warranties/${d.entity_id}`;
+    case 'vault':
+      // A document id, or a vehicle's id for dates entered on the vehicle (the page redirects).
+      return `/vault/doc/${d.entity_id}`;
     default:
       return '/tabs/calendar';
   }

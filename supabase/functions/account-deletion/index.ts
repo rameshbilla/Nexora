@@ -8,7 +8,7 @@ import { providerFor } from '../_shared/providers/outlook.ts';
  * consent record → delete the auth user, which cascades to every user-owned row.
  */
 
-const BUCKETS = ['policy-documents', 'bills-and-receipts', 'bank-statements', 'personal-documents', 'profile-images', 'exports'];
+const BUCKETS = ['policy-documents', 'bills-and-receipts', 'bank-statements', 'personal-documents', 'profile-images', 'exports', 'warranty-documents'];
 
 async function removeFolder(bucket: string, prefix: string): Promise<void> {
   const storage = adminClient().storage.from(bucket);

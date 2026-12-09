@@ -3,16 +3,18 @@
  * overdue / upcoming from the payments linked to it. The calendar shows these; nothing here
  * is stored, so the calendar always reflects the latest bills, loans, policies and payments.
  */
-import { Bill, BillPayment, EmiPayment, InsurancePolicy, IsoDate, Loan, Paise, Reminder, Subscription, TileColor, Transaction } from '../models/domain';
+import { Bill, BillPayment, EmiPayment, InsurancePolicy, IsoDate, Loan, Paise, Reminder, Subscription, TileColor, Transaction, WarrantyCoverage, WarrantyProduct } from '../models/domain';
 import { computeBillStatus, nextDueDate } from './bill-status';
 import { BILL_TYPES } from './catalog';
 import { addDays, addMonths, daysBetween, fromIsoDate, toIsoDate } from './dates';
 import { firstEmiDate } from './loan-math';
 import { providerTokens } from './payment-matching';
 import { premiumSchedule } from './policy-schedule';
+import { coverEnd } from './warranty';
+import { VaultDeadline } from './personal-vault';
 
 export type DueStatus = 'paid' | 'due' | 'overdue' | 'upcoming' | 'unknown';
-export type DueKind = 'bill' | 'emi' | 'premium' | 'renewal' | 'subscription' | 'reminder';
+export type DueKind = 'bill' | 'emi' | 'premium' | 'renewal' | 'subscription' | 'reminder' | 'warranty' | 'document';
 
 export interface DueEvent {
   id: string;
@@ -40,6 +42,9 @@ export interface CalendarInput {
   /** EMIs the user marked paid / not paid (Loan screen or calendar). */
   emiPayments?: readonly EmiPayment[];
   transactions: readonly Transaction[];
+  warranties?: readonly WarrantyProduct[];
+  warrantyCoverages?: readonly WarrantyCoverage[];
+  vaultDeadlines?: readonly VaultDeadline[];
 }
 
 /** Confirmed, not deleted. Items the app only guessed (status `suggested`, waiting in Review) are not due dates. */
@@ -193,6 +198,19 @@ export function buildDueEvents(input: CalendarInput, from: Date, to: Date, today
   // Personal reminders.
   for (const r of input.reminders.filter((x) => x.entity_type === 'personal' && !x.deleted_at && inRange(x.due_date))) {
     out.push({ id: `r-${r.id}`, date: r.due_date, kind: 'reminder', entityId: r.id, title: r.title, subtitle: r.done ? 'Done' : r.subtitle, amount: r.amount, status: r.done ? 'paid' : openStatus(r.due_date, todayIso, true), paidOn: null, icon: 'notifications-outline', color: 'teal', link: '/tabs/calendar' });
+  }
+
+  // Warranties: the last day of cover (own warranty or extended / AMC, whichever ends last).
+  for (const w of (input.warranties ?? []).filter((x) => !x.deleted_at)) {
+    const end = coverEnd(w, input.warrantyCoverages ?? []);
+    if (!end || !inRange(end)) continue;
+    out.push({ id: `w-${w.id}-${end}`, date: end, kind: 'warranty', entityId: w.id, title: `${w.name} warranty ends`, subtitle: w.warranty_provider || w.brand || 'Warranty', amount: null, status: end === todayIso ? 'due' : end > todayIso ? 'upcoming' : 'unknown', paidOn: null, icon: 'shield-half-outline', color: 'orange', link: `/warranties/${w.id}` });
+  }
+
+  // Personal Vault: document expiry dates (passport, licence, PUC, insurance, rent agreement...).
+  for (const v of input.vaultDeadlines ?? []) {
+    if (!inRange(v.date)) continue;
+    out.push({ id: `v-${v.key}-${v.date}`, date: v.date, kind: 'document', entityId: v.documentId ?? v.entityId ?? '', title: `${v.title} expires`, subtitle: v.kind, amount: null, status: v.date === todayIso ? 'due' : v.date > todayIso ? 'upcoming' : 'unknown', paidOn: null, icon: 'document-lock-outline', color: 'violet', link: v.link });
   }
 
   const order: Record<DueStatus, number> = { overdue: 0, due: 1, upcoming: 2, unknown: 3, paid: 4 };

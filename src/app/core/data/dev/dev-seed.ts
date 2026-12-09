@@ -260,5 +260,17 @@ export function buildDevSeed(today: Date = new Date()): Seed {
     reminders: [],
     notifications,
     documents,
+    warranty_products: [],
+    warranty_coverages: [],
+    warranty_documents: [],
+    warranty_service_history: [],
+    warranty_claims: [],
+    vault_persons: [],
+    vault_categories: [],
+    vault_tags: [],
+    vault_entities: [],
+    vault_documents: [],
+    vault_document_sources: [],
+    vault_document_tags: [],
   };
 }

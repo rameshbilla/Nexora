@@ -4,6 +4,7 @@ import { SettingsService } from '../../core/settings/settings.service';
 import { DataStore } from '../../core/state/data-store';
 import { addDays, startOfMonth, toIsoDate } from '../../shared/domain/dates';
 import { buildReminderDrafts } from '../../shared/domain/reminders';
+import { deadlines } from '../../shared/domain/personal-vault';
 import { emiDates } from '../../shared/domain/loan-math';
 import { buildDueEvents, DueEvent } from '../../shared/domain/calendar-events';
 import { IsoDate, Paise } from '../../shared/models/domain';
@@ -77,6 +78,9 @@ export class CalendarService {
         reminders: this.store.reminders.items(),
         emiPayments: this.store.emiPayments.items(),
         transactions: this.store.transactions.items(),
+        warranties: this.store.warranties.items(),
+        warrantyCoverages: this.store.warrantyCoverages.items(),
+        vaultDeadlines: this.vaultDeadlines(),
       },
       r.from,
       r.to,
@@ -85,6 +89,9 @@ export class CalendarService {
   });
 
   /** Manual "paid" marks (kept on this phone). */
+  /** Personal Vault expiry dates (documents and vehicle dates). */
+  private readonly vaultDeadlines = computed(() => deadlines(this.store.vaultDocuments.items(), this.store.vaultEntities.items()));
+
   readonly marked = signal<Readonly<Record<string, IsoDate>>>({});
 
   /** Paid items the user removed from the calendar, and the "hide paid" switch (kept on this phone). */
@@ -275,7 +282,7 @@ export class CalendarService {
   });
 
   load(force = false) {
-    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.loadPrefs()]);
+    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.loadPrefs()]);
   }
 
 
@@ -330,9 +337,19 @@ export class CalendarService {
 
   /** Rebuilds on-device notifications for every open commitment (idempotent). */
   async scheduleNotifications(): Promise<number> {
+    // Unlisted reminders are cancelled on sync, so warranties must be loaded first.
+    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load()]).catch(() => undefined);
     const s = this.settings.settings();
     const drafts = buildReminderDrafts(
-      { bills: this.bills.upcoming(), loans: this.store.loans.items(), policies: this.store.policies.items(), subscriptions: this.store.subscriptions.items() },
+      {
+        bills: this.bills.upcoming(),
+        loans: this.store.loans.items(),
+        policies: this.store.policies.items(),
+        subscriptions: this.store.subscriptions.items(),
+        warranties: this.store.warranties.items(),
+        warrantyCoverages: this.store.warrantyCoverages.items(),
+        vaultDeadlines: this.vaultDeadlines(),
+      },
       s?.reminder_lead_days ?? [3, 0],
     );
     return this.scheduler.sync(drafts, { start: s?.quiet_hours_start ?? null, end: s?.quiet_hours_end ?? null });

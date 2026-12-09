@@ -93,12 +93,14 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
               </div>
               @if (openId() === e.id) {
                 <div class="acts">
-                  @if (e.status === 'paid') {
+                  @if (e.kind === 'warranty' || e.kind === 'document') {
+                    <a [routerLink]="e.link"><ion-icon [name]="e.kind === 'warranty' ? 'shield-half-outline' : 'document-lock-outline'"></ion-icon> {{ e.kind === 'warranty' ? 'Open warranty' : 'Open document' }}</a>
+                  } @else if (e.status === 'paid') {
                     <button type="button" (click)="unpay(e)" [disabled]="busy()"><ion-icon name="arrow-undo-outline"></ion-icon> Mark unpaid</button>
                   } @else {
                     <button type="button" class="primary" (click)="pay(e)" [disabled]="busy()"><ion-icon name="checkmark-done-outline"></ion-icon> {{ e.kind === 'reminder' ? 'Mark done' : 'Mark paid' }}</button>
                   }
-                  @if (e.kind !== 'reminder') {
+                  @if (e.kind !== 'reminder' && e.kind !== 'warranty' && e.kind !== 'document') {
                     <a [routerLink]="e.link"><ion-icon name="create-outline"></ion-icon> Open / edit</a>
                   }
                   @if (svc.canStopRepeating(e)) {
@@ -296,6 +298,8 @@ export class CalendarPage implements OnInit, OnDestroy {
   }
 
   statusText(e: CalendarEvent) {
+    if (e.kind === 'warranty') return e.date < this.today ? 'Expired' : e.date === this.today ? 'Ends today' : 'Cover ends';
+    if (e.kind === 'document') return e.date < this.today ? 'Expired' : e.date === this.today ? 'Expires today' : 'Expires';
     switch (e.status) {
       case 'paid':
         return e.paidOn ? `Paid ${shortDate(e.paidOn)}` : e.kind === 'reminder' ? 'Done' : 'Paid';

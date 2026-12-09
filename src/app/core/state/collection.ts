@@ -102,6 +102,13 @@ export class Collection<K extends TableName> {
     this._items.update((list) => list.filter((r) => (r as { id: string }).id !== id));
   }
 
+  /** Forgets rows already deleted on the server (hard deletes and their cascades). */
+  drop(ids: readonly string[]): void {
+    if (!ids.length) return;
+    const gone = new Set(ids);
+    this._items.update((list) => list.filter((r) => !gone.has((r as { id: string }).id)));
+  }
+
   byId(id: string): Row<K> | undefined {
     return this._items().find((r) => (r as { id: string }).id === id);
   }

@@ -159,10 +159,15 @@ export class SupabaseGateway extends DataGateway {
     if (error) throw new DataError('Upload failed. Check the file type and size, then try again.', 'server', error);
   }
 
-  async signedUrl(bucket: StorageBucket, path: string): Promise<string> {
-    const { data, error } = await this.sb.storage.from(bucket).createSignedUrl(path, 60);
+  async signedUrl(bucket: StorageBucket, path: string, download?: string): Promise<string> {
+    const { data, error } = await this.sb.storage.from(bucket).createSignedUrl(path, 60, download ? { download } : undefined);
     if (error || !data) throw new DataError('Could not open the file.', 'server', error);
     return data.signedUrl;
+  }
+
+  async removeFile(bucket: StorageBucket, path: string): Promise<void> {
+    const { error } = await this.sb.storage.from(bucket).remove([path]);
+    if (error) throw new DataError('Could not delete the file.', 'server', error);
   }
 
   changes(table: TableName): Observable<void> {

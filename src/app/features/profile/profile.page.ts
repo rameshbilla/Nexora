@@ -71,6 +71,8 @@ export class ProfilePage {
     { icon: 'key-outline', label: 'Passwords', link: '/settings/passwords' },
     { icon: 'pricetags-outline', label: 'Categories', link: '/finance/categories' },
     { icon: 'download-outline', label: 'Data & Export', link: '/settings/data' },
+    { icon: 'document-lock-outline', label: 'Personal Vault', link: '/vault' },
+    { icon: 'shield-half-outline', label: 'Warranties', link: '/warranties' },
     { icon: 'folder-open-outline', label: 'Documents', link: '/documents' },
     { icon: 'settings-outline', label: 'App Settings', link: '/settings/app' },
     { icon: 'help-circle-outline', label: 'Help & Support', link: '/settings/help' },

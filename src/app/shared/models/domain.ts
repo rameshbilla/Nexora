@@ -307,7 +307,7 @@ export interface NetWorthItem extends Owned {
   note: string;
 }
 
-export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal';
+export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault';
 
 export interface Reminder extends Owned {
   entity_type: ReminderEntity;
@@ -329,7 +329,7 @@ export interface AppNotification extends Owned {
   link: string | null;
 }
 
-export type DocumentBucket = 'policy-documents' | 'bills-and-receipts' | 'bank-statements' | 'personal-documents';
+export type DocumentBucket = 'policy-documents' | 'bills-and-receipts' | 'bank-statements' | 'personal-documents' | 'warranty-documents';
 
 export interface StoredDocument extends Owned {
   bucket: DocumentBucket;
@@ -340,6 +340,172 @@ export interface StoredDocument extends Owned {
   sha256: string;
   doc_type: string;
   extraction_status: 'none' | 'pending' | 'done' | 'failed';
+}
+
+export type WarrantyCategory = 'mobile' | 'computer' | 'tv_audio' | 'appliance' | 'kitchen' | 'camera' | 'wearable' | 'vehicle' | 'furniture' | 'tools' | 'other';
+export type WarrantyType = 'manufacturer' | 'extended' | 'seller' | 'amc' | 'guarantee' | 'other';
+
+/** A product the user owns, with its purchase and main warranty details. */
+export interface WarrantyProduct extends Owned {
+  name: string;
+  brand: string;
+  model_number: string;
+  serial_number: string;
+  category: WarrantyCategory;
+  purchase_date: IsoDate | null;
+  purchase_price: Paise | null;
+  seller_name: string;
+  seller_contact: string;
+  invoice_number: string;
+  warranty_provider: string;
+  warranty_type: WarrantyType;
+  warranty_start: IsoDate | null;
+  warranty_months: number | null;
+  warranty_expiry: IsoDate | null;
+  coverage: string;
+  support_phone: string;
+  support_email: string;
+  support_url: string;
+  notes: string;
+  /** Days before expiry to remind (0 = on the expiry date). */
+  reminder_days: number[];
+  reminders_on: boolean;
+}
+
+/** Extra cover bought later (extended warranty, AMC, protection plan). */
+export interface WarrantyCoverage extends Owned {
+  product_id: Uuid;
+  provider: string;
+  cover_type: 'extended' | 'amc' | 'protection' | 'other';
+  plan_number: string;
+  start_date: IsoDate;
+  expiry_date: IsoDate;
+  cost: Paise | null;
+  coverage: string;
+}
+
+export type WarrantyDocRole = 'invoice' | 'warranty_card' | 'guarantee_card' | 'extended_warranty' | 'receipt' | 'service_receipt' | 'amc' | 'manual' | 'other';
+
+export interface WarrantyDocument extends Owned {
+  product_id: Uuid;
+  document_id: Uuid;
+  doc_role: WarrantyDocRole;
+}
+
+export interface WarrantyService extends Owned {
+  product_id: Uuid;
+  service_date: IsoDate;
+  description: string;
+  service_center: string;
+  cost: Paise;
+  under_warranty: boolean;
+}
+
+export type ClaimStatus = 'open' | 'in_progress' | 'approved' | 'rejected' | 'closed';
+
+export interface WarrantyClaim extends Owned {
+  product_id: Uuid;
+  claim_date: IsoDate;
+  issue: string;
+  claim_number: string;
+  status: ClaimStatus;
+  resolution: string;
+  resolved_on: IsoDate | null;
+}
+
+// ---------------------------------------------------------------- Personal Vault
+
+export type VaultRelationship = 'self' | 'spouse' | 'child' | 'parent' | 'sibling' | 'grandparent' | 'other';
+
+/** The user ("self") or a family member, with optional personal information. */
+export interface VaultPerson extends Owned {
+  display_name: string;
+  relationship: VaultRelationship;
+  full_name: string;
+  date_of_birth: IsoDate | null;
+  gender: '' | 'female' | 'male' | 'other' | 'undisclosed';
+  blood_group: '' | 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
+  email: string;
+  phone: string;
+  permanent_address: string;
+  current_address: string;
+  emergency_name: string;
+  emergency_phone: string;
+  nationality: string;
+}
+
+export interface VaultCategory extends Owned {
+  name: string;
+  icon: string;
+}
+
+export interface VaultTag extends Owned {
+  name: string;
+}
+
+export type VaultCategoryKey = 'identity' | 'education' | 'property' | 'vehicle' | 'financial' | 'other';
+export type VaultEntityType = 'property' | 'vehicle' | 'qualification' | 'other';
+
+/** A property, vehicle or qualification that groups several documents. */
+export interface VaultEntity extends Owned {
+  entity_type: VaultEntityType;
+  title: string;
+  person_id: Uuid | null;
+  details: Record<string, string>;
+  notes: string;
+}
+
+/** An index card for one document. The file itself stays where the user keeps it. */
+export interface VaultDocument extends Owned {
+  category: VaultCategoryKey;
+  doc_type: string;
+  custom_category_id: Uuid | null;
+  person_id: Uuid | null;
+  entity_id: Uuid | null;
+  title: string;
+  description: string;
+  /** Only the last 4 characters of the document number. */
+  number_last4: string | null;
+  issuing_authority: string;
+  issue_date: IsoDate | null;
+  expiry_date: IsoDate | null;
+  renewal_months: number | null;
+  notes: string;
+  is_favourite: boolean;
+  is_important: boolean;
+  reminders_on: boolean;
+  reminder_days: number[];
+  last_accessed_at: IsoDateTime | null;
+}
+
+export type VaultSourceType = 'device' | 'cloud' | 'web';
+export type VaultProvider = 'gallery' | 'files' | 'downloads' | 'camera' | 'google_drive' | 'onedrive' | 'dropbox' | 'other_provider' | 'web';
+export type VaultSourceStatus = 'available' | 'permission_required' | 'unavailable' | 'provider_disconnected' | 'invalid' | 'not_verified';
+
+/**
+ * Where one file of a document lives. For `device` sources the Android content URI is kept only
+ * on that phone (encrypted), never in this row.
+ */
+export interface VaultSource extends Owned {
+  document_id: Uuid;
+  source_type: VaultSourceType;
+  provider: VaultProvider;
+  label: string;
+  device_id: string | null;
+  device_label: string;
+  web_url: string | null;
+  provider_file_id: string | null;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number | null;
+  permission_status: VaultSourceStatus;
+  last_verified_at: IsoDateTime | null;
+  last_accessed_at: IsoDateTime | null;
+}
+
+export interface VaultDocumentTag extends Owned {
+  document_id: Uuid;
+  tag_id: Uuid;
 }
 
 export type TileColor = 'blue' | 'green' | 'orange' | 'red' | 'violet' | 'amber' | 'teal';
@@ -368,6 +534,18 @@ export interface Tables {
   reminders: Reminder;
   notifications: AppNotification;
   documents: StoredDocument;
+  warranty_products: WarrantyProduct;
+  warranty_coverages: WarrantyCoverage;
+  warranty_documents: WarrantyDocument;
+  warranty_service_history: WarrantyService;
+  warranty_claims: WarrantyClaim;
+  vault_persons: VaultPerson;
+  vault_categories: VaultCategory;
+  vault_tags: VaultTag;
+  vault_entities: VaultEntity;
+  vault_documents: VaultDocument;
+  vault_document_sources: VaultSource;
+  vault_document_tags: VaultDocumentTag;
 }
 
 export type TableName = keyof Tables;

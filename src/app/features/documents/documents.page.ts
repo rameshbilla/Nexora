@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
-import { DataGateway } from '../../core/data/data-gateway';
+import { DataError, DataGateway } from '../../core/data/data-gateway';
+import { isShareCancel, shareFile } from '../../core/native/file-export';
 import { DataStore } from '../../core/state/data-store';
 import { ToastService } from '../../core/ui/toast.service';
 import { DocumentBucket, StoredDocument } from '../../shared/models/domain';
@@ -15,6 +16,7 @@ const LIMITS: Record<DocumentBucket, { mb: number; types: string[] }> = {
   'bills-and-receipts': { mb: 10, types: ['application/pdf', 'image/jpeg', 'image/png'] },
   'bank-statements': { mb: 20, types: ['application/pdf', 'text/csv'] },
   'personal-documents': { mb: 15, types: ['application/pdf', 'image/jpeg', 'image/png'] },
+  'warranty-documents': { mb: 15, types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] },
 };
 
 const LABELS: Record<DocumentBucket, string> = {
@@ -22,6 +24,7 @@ const LABELS: Record<DocumentBucket, string> = {
   'bills-and-receipts': 'Bills & receipts',
   'bank-statements': 'Bank statements',
   'personal-documents': 'Personal',
+  'warranty-documents': 'Warranties',
 };
 
 /** Private document vault. Files go to private Supabase Storage buckets; viewing uses 60-second signed links. */
@@ -43,11 +46,25 @@ const LABELS: Record<DocumentBucket, string> = {
         </label>
         <div class="nx-list">
           @for (d of docsIn(); track d.id) {
-            <button class="nx-row" type="button" (click)="open(d)">
-              <span class="nx-tile" [class]="'nx-tile ' + (d.mime_type === 'application/pdf' ? 'red' : 'blue')"><ion-icon [name]="d.mime_type === 'application/pdf' ? 'document-text-outline' : 'image-outline'"></ion-icon></span>
-              <span class="body"><span class="title">{{ d.file_name }}</span><span class="sub">{{ size(d.size_bytes) }} · {{ d.created_at | shortDate }}</span></span>
-              <ion-icon name="open-outline" class="nx-muted"></ion-icon>
-            </button>
+            <div class="item">
+              <div class="line">
+                <button class="nx-row" type="button" (click)="open(d)" [attr.aria-label]="'Open ' + d.file_name">
+                  <span class="nx-tile" [class]="'nx-tile ' + (d.mime_type === 'application/pdf' ? 'red' : 'blue')"><ion-icon [name]="d.mime_type === 'application/pdf' ? 'document-text-outline' : 'image-outline'"></ion-icon></span>
+                  <span class="body"><span class="title">{{ d.file_name }}</span><span class="sub">{{ size(d.size_bytes) }} · {{ d.created_at | shortDate }}</span></span>
+                </button>
+                <button class="shr" type="button" (click)="share(d)" [disabled]="sharing() === d.id" [attr.aria-label]="'Share ' + d.file_name"><ion-icon [name]="sharing() === d.id ? 'hourglass-outline' : 'share-social-outline'"></ion-icon></button>
+                <button class="del" type="button" (click)="confirmId.set(confirmId() === d.id ? null : d.id)" [attr.aria-expanded]="confirmId() === d.id" [attr.aria-label]="'Delete ' + d.file_name"><ion-icon name="trash-outline"></ion-icon></button>
+              </div>
+              @if (confirmId() === d.id) {
+                <div class="confirm" role="alertdialog" [attr.aria-label]="'Delete ' + d.file_name">
+                  <p>Delete <b>{{ d.file_name }}</b> for good?{{ usedBy(d) }}</p>
+                  <div class="btns">
+                    <button class="nx-btn sm danger" type="button" (click)="remove(d)" [disabled]="deleting()">{{ deleting() ? 'Deleting…' : 'Delete' }}</button>
+                    <button class="nx-btn sm outline" type="button" (click)="confirmId.set(null)" [disabled]="deleting()">Cancel</button>
+                  </div>
+                </div>
+              }
+            </div>
           } @empty {
             <nx-empty-state icon="folder-open-outline" title="No documents here" text="Keep policy schedules, receipts and statements safe in one private place." />
           }
@@ -60,6 +77,14 @@ const LABELS: Record<DocumentBucket, string> = {
     .upload ion-icon { font-size: 30px; color: var(--nx-primary); }
     .upload span { display: flex; flex-direction: column; font-size: 14px; }
     .upload .nx-muted { font-size: 12px; }
+    .line { position: relative; }
+    .line .nx-row { width: 100%; padding-right: 88px; text-align: left; }
+    .shr { position: absolute; right: 44px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 50%; border: 0; background: none; color: var(--nx-primary); display: grid; place-items: center; font-size: 19px; cursor: pointer; }
+    .del { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 50%; border: 0; background: none; color: var(--nx-danger); display: grid; place-items: center; font-size: 19px; cursor: pointer; }
+    .del[aria-expanded='true'] { background: var(--nx-danger-soft); }
+    .confirm { padding: 4px 12px 12px 60px; }
+    .confirm p { margin: 0 0 8px; font-size: 13px; overflow-wrap: anywhere; }
+    .confirm .btns { display: flex; gap: 8px; }
   `,
 })
 export class DocumentsPage implements OnInit {
@@ -72,9 +97,13 @@ export class DocumentsPage implements OnInit {
   readonly limits = LIMITS;
   readonly bucket = signal<DocumentBucket>('policy-documents');
   readonly uploading = signal(false);
+  readonly deleting = signal(false);
+  readonly confirmId = signal<string | null>(null);
+  readonly sharing = signal<string | null>(null);
 
   ngOnInit(): void {
     void this.store.documents.load();
+    void this.store.warrantyDocuments.load();
   }
 
   docsIn(): StoredDocument[] {
@@ -116,6 +145,50 @@ export class DocumentsPage implements OnInit {
       await this.toast.error(e);
     } finally {
       this.uploading.set(false);
+    }
+  }
+
+  /** Warns when the file is attached to a warranty product (the link goes with it). */
+  usedBy(d: StoredDocument): string {
+    const n = this.store.warrantyDocuments.items().filter((l) => l.document_id === d.id && !l.deleted_at).length;
+    return n ? ` It will also be removed from ${n === 1 ? 'the product' : `${n} products`} it is attached to.` : ' This cannot be undone.';
+  }
+
+  /**
+   * Deletes the record (links to warranties and policies go with it), then the stored file.
+   * A full delete, so the same file can be uploaded again later.
+   */
+  async remove(d: StoredDocument): Promise<void> {
+    if (this.deleting()) return;
+    this.deleting.set(true);
+    try {
+      await this.gateway.deleteRow('documents', d.id);
+      this.store.documents.drop([d.id]);
+      this.store.warrantyDocuments.drop(this.store.warrantyDocuments.items().filter((l) => l.document_id === d.id).map((l) => l.id));
+      this.confirmId.set(null);
+      // The record is gone either way; a file left behind is not reachable from the app.
+      await this.gateway.removeFile(d.bucket, d.storage_path).catch(() => undefined);
+      await this.toast.show('Document deleted', 'success');
+    } catch (e) {
+      await this.toast.error(e);
+    } finally {
+      this.deleting.set(false);
+    }
+  }
+
+  /** Downloads the private file through a short-lived signed link, then opens the share sheet. */
+  async share(d: StoredDocument): Promise<void> {
+    if (this.sharing()) return;
+    this.sharing.set(d.id);
+    try {
+      const url = await this.gateway.signedUrl(d.bucket, d.storage_path);
+      const res = await fetch(url);
+      if (!res.ok) throw new DataError('Could not get the file. Check your connection and try again.', 'server');
+      await shareFile(await res.blob(), d.file_name.replace(/[\\/:*?"<>|]/g, '_'), d.mime_type);
+    } catch (e) {
+      if (!isShareCancel(e)) await this.toast.error(e, 'Could not share this file. Check your connection and try again.');
+    } finally {
+      this.sharing.set(null);
     }
   }
 

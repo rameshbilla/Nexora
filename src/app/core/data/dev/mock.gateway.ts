@@ -171,6 +171,11 @@ export class MockGateway extends DataGateway {
     return this.files.get(`${bucket}/${path}`) ?? 'about:blank';
   }
 
+  async removeFile(bucket: StorageBucket, path: string): Promise<void> {
+    await wait(120);
+    this.files.delete(`${bucket}/${path}`);
+  }
+
   async select<T>(table: string, opts: SelectOptions = {}): Promise<T[]> {
     await wait(120);
     if (!this.trips.handles(table)) throw new DataError('Unknown table.', 'not_found');
@@ -193,6 +198,40 @@ export class MockGateway extends DataGateway {
 
   async deleteRow(table: string, id: string): Promise<void> {
     await wait();
+    if (!this.trips.handles(table) && table in this.db) {
+      const rows = this.db[table as TableName] as Array<{ id: string }>;
+      const i = rows.findIndex((r) => r.id === id);
+      if (i >= 0) rows.splice(i, 1);
+      if (table === 'warranty_products') {
+        for (const child of ['warranty_coverages', 'warranty_documents', 'warranty_service_history', 'warranty_claims'] as const) {
+          const list = this.db[child] as Array<{ product_id: string }>;
+          for (let j = list.length - 1; j >= 0; j--) if (list[j].product_id === id) list.splice(j, 1);
+        }
+      }
+      // Personal Vault: mirrors the foreign keys (cascade / set null).
+      const nullify = (t: TableName, col: string) => (this.db[t] as unknown as Array<Record<string, unknown>>).forEach((r) => r[col] === id && (r[col] = null));
+      const cascade = (t: TableName, col: string) => {
+        const list = this.db[t] as unknown as Array<Record<string, unknown>>;
+        for (let j = list.length - 1; j >= 0; j--) if (list[j][col] === id) list.splice(j, 1);
+      };
+      if (table === 'vault_documents') {
+        cascade('vault_document_sources', 'document_id');
+        cascade('vault_document_tags', 'document_id');
+      }
+      if (table === 'vault_tags') cascade('vault_document_tags', 'tag_id');
+      if (table === 'vault_entities') nullify('vault_documents', 'entity_id');
+      if (table === 'vault_categories') nullify('vault_documents', 'custom_category_id');
+      if (table === 'vault_persons') {
+        nullify('vault_documents', 'person_id');
+        nullify('vault_entities', 'person_id');
+      }
+      if (table === 'documents') {
+        const links = this.db.warranty_documents;
+        for (let j = links.length - 1; j >= 0; j--) if (links[j].document_id === id) links.splice(j, 1);
+      }
+      this.changed.next(table as TableName);
+      return;
+    }
     this.trips.remove(table, id);
     this.tripChanged.next(table);
   }

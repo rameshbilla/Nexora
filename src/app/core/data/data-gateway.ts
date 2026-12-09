@@ -13,7 +13,7 @@ export interface ListOptions {
   includeDeleted?: boolean;
 }
 
-export type StorageBucket = 'policy-documents' | 'bills-and-receipts' | 'bank-statements' | 'personal-documents' | 'profile-images' | 'trip-receipts';
+export type StorageBucket = 'policy-documents' | 'bills-and-receipts' | 'bank-statements' | 'personal-documents' | 'profile-images' | 'trip-receipts' | 'warranty-documents';
 
 /** Options for `select`, used by features whose tables are shared between users (Trips). */
 export interface SelectOptions {
@@ -73,8 +73,10 @@ export abstract class DataGateway {
   /** Calls an authenticated Supabase Edge Function. */
   abstract invoke<T>(fn: string, body: unknown): Promise<T>;
   abstract upload(bucket: StorageBucket, path: string, file: Blob, contentType: string): Promise<void>;
-  /** Short-lived (60 s) signed URL for a private file. */
-  abstract signedUrl(bucket: StorageBucket, path: string): Promise<string>;
+  /** Short-lived (60 s) signed URL for a private file. `download` makes the browser save it under that name. */
+  abstract signedUrl(bucket: StorageBucket, path: string, download?: string): Promise<string>;
+  /** Deletes a private file (owner only, enforced by the storage policy). */
+  abstract removeFile(bucket: StorageBucket, path: string): Promise<void>;
   /** Emits whenever rows in `table` change on the server (Supabase Realtime). */
   abstract changes(table: TableName): Observable<void>;
 

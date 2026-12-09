@@ -107,6 +107,35 @@ export const POLICY_PROMPT = `You read the text of an Indian insurance policy sc
 - policy_no_last4: only the last 4 digits of the policy number.
 - Return null for anything not clearly stated. The user will review every field before it is saved.`;
 
+export const WarrantySchema = z.strictObject({
+  is_purchase_document: z.boolean(),
+  product_name: z.string().max(100).nullable(),
+  brand: z.string().max(60).nullable(),
+  model_number: z.string().max(60).nullable(),
+  serial_number: z.string().max(80).nullable(),
+  category: z.enum(['mobile', 'computer', 'tv_audio', 'appliance', 'kitchen', 'camera', 'wearable', 'vehicle', 'furniture', 'tools', 'other']).nullable(),
+  purchase_date: isoDate.nullable(),
+  purchase_price_rupees: rupees.nullable(),
+  seller_name: z.string().max(100).nullable(),
+  invoice_number: z.string().max(60).nullable(),
+  warranty_provider: z.string().max(100).nullable(),
+  warranty_type: z.enum(['manufacturer', 'extended', 'seller', 'amc', 'guarantee', 'other']).nullable(),
+  warranty_start: isoDate.nullable(),
+  warranty_end: isoDate.nullable(),
+  warranty_months: z.number().int().min(0).max(600).nullable(),
+  confidence,
+});
+
+export const WARRANTY_PROMPT = `You read an Indian purchase invoice, bill, receipt, warranty card, guarantee card, extended-warranty or AMC document and extract the product and warranty details.
+- is_purchase_document: false when the file is not about buying or covering a product.
+- product_name: the product as written (e.g. "Samsung 55 inch Crystal 4K TV"); brand and model_number separately when printed.
+- serial_number: the serial / IMEI number only when printed on the document.
+- purchase_price_rupees: the amount paid for this product including GST; if several items are billed, the main product's line total.
+- warranty_start / warranty_end: only dates printed on the document. warranty_months: only a stated period ("1 year" = 12, "2 years" = 24).
+- Do not calculate an end date that is not printed; the app does that from the start date and months.
+- Dates as YYYY-MM-DD; Indian documents write dates day-first.
+- Return null for anything not clearly stated. Never guess or invent values. The user reviews every field before it is saved.`;
+
 export const SubscriptionSchema = z.strictObject({
   is_subscription: z.boolean(),
   service: z.string().max(60).nullable(),

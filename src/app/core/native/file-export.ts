@@ -52,3 +52,27 @@ function blobToBase64(blob: Blob): Promise<string> {
     r.readAsDataURL(blob);
   });
 }
+
+/** True when the user just closed the share sheet (not an error worth showing). */
+export function isShareCancel(e: unknown): boolean {
+  return e instanceof Error && (e.name === 'AbortError' || /cancel/i.test(e.message));
+}
+
+/**
+ * Shares a file through the share sheet (native) or Web Share with files; falls back to a
+ * download where sharing files isn't supported.
+ */
+export async function shareFile(blob: Blob, fileName: string, mime: string): Promise<void> {
+  if (isNative()) {
+    const data = await blobToBase64(blob);
+    const res = await Filesystem.writeFile({ path: `shared/${fileName}`, data, directory: Directory.Cache, recursive: true });
+    await Share.share({ title: fileName, files: [res.uri], dialogTitle: 'Share' });
+    return;
+  }
+  const file = new File([blob], fileName, { type: mime });
+  if (navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file], title: fileName });
+    return;
+  }
+  await deliverFile(blob, fileName, mime);
+}

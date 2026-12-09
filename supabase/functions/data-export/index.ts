@@ -12,6 +12,8 @@ const TABLES = [
   'profiles', 'user_settings', 'consents', 'connected_accounts', 'messages', 'bank_accounts', 'transactions',
   'bills', 'bill_payments', 'insurance_policies', 'loans', 'emi_payments', 'subscriptions', 'expenses',
   'budgets', 'savings_goals', 'reminders', 'notifications', 'documents', 'ai_processing_logs',
+  'warranty_products', 'warranty_coverages', 'warranty_documents', 'warranty_service_history', 'warranty_claims',
+  'vault_persons', 'vault_categories', 'vault_tags', 'vault_entities', 'vault_documents', 'vault_document_sources', 'vault_document_tags',
 ];
 const MAX_FILE_BYTES = 60 * 1024 * 1024;
 
