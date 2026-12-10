@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.activity.result.ActivityResult
@@ -217,6 +218,17 @@ class DocumentRefPlugin : Plugin() {
         call.resolve(JSObject().put("status", statusOf(uri)))
     }
 
+    /**
+     * locate: a readable place for the file ("Internal storage/DCIM/Camera/IMG_1.jpg"), worked out
+     * on the phone from the reference and the provider's metadata. Shown to the user only; it is
+     * never stored or sent anywhere. null when the provider does not reveal a folder.
+     */
+    @PluginMethod
+    fun locate(call: PluginCall) {
+        val uri = parse(call) ?: return
+        call.resolve(JSObject().put("path", pathOf(uri)))
+    }
+
     @PluginMethod
     fun release(call: PluginCall) {
         val uri = parse(call) ?: return
@@ -260,6 +272,57 @@ class DocumentRefPlugin : Plugin() {
             "unavailable"
         } catch (e: Exception) {
             "unavailable"
+        }
+    }
+
+    private fun pathOf(uri: Uri): String? {
+        val authority = uri.authority ?: ""
+        val docId = try { if (DocumentsContract.isDocumentUri(context, uri)) DocumentsContract.getDocumentId(uri) else null } catch (_: Exception) { null }
+        // Files app / SD card: the document id is "<volume>:<path>".
+        if (authority == "com.android.externalstorage.documents" && docId != null) {
+            val volume = docId.substringBefore(':')
+            val rel = docId.substringAfter(':', "")
+            return (if (volume.equals("primary", true)) "Internal storage" else "SD card") + if (rel.isNotEmpty()) "/$rel" else ""
+        }
+        if (authority == "com.android.providers.downloads.documents" && docId != null && docId.startsWith("raw:")) {
+            return readable(docId.removePrefix("raw:"))
+        }
+        var name: String? = null
+        var folder: String? = null
+        var data: String? = null
+        try {
+            val cols = mutableListOf(OpenableColumns.DISPLAY_NAME)
+            context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    fun col(n: String): String? { val i = c.getColumnIndex(n); return if (i >= 0 && !c.isNull(i)) c.getString(i) else null }
+                    name = col(cols[0])
+                    if (Build.VERSION.SDK_INT >= 29) folder = col(MediaStore.MediaColumns.RELATIVE_PATH)
+                    @Suppress("DEPRECATION")
+                    data = col(MediaStore.MediaColumns.DATA)
+                }
+            }
+        } catch (_: Exception) {
+            // The provider refused a full query; fall back to what the reference says.
+        }
+        data?.let { if (it.startsWith("/")) return readable(it) }
+        if (folder != null) return "Internal storage/" + folder!!.trimEnd('/') + (name?.let { "/$it" } ?: "")
+        val place = when (providerOf(authority)) {
+            "downloads" -> "Downloads"
+            "google_drive" -> "Google Drive"
+            "onedrive" -> "OneDrive"
+            "dropbox" -> "Dropbox"
+            "gallery" -> "Gallery"
+            else -> null
+        } ?: return null
+        return place + (name?.let { " · $it" } ?: "")
+    }
+
+    private fun readable(abs: String): String {
+        val root = try { Environment.getExternalStorageDirectory().absolutePath } catch (_: Exception) { "/storage/emulated/0" }
+        return when {
+            abs.startsWith(root) -> "Internal storage" + abs.removePrefix(root)
+            abs.startsWith("/storage/") -> "SD card/" + abs.removePrefix("/storage/").substringAfter('/')
+            else -> abs
         }
     }
 

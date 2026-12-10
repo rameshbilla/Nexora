@@ -41,8 +41,11 @@ export function cleanPhone(raw: string): string | null {
 const TXN_WORDS = /\b(?:debited|credited|spent|withdrawn|withdrawal|paid|sent|received|purchase|txn|transaction|transferred|deposited|refund(?:ed)?|reversed|emi)\b/i;
 /** "Avl Bal Rs 12,345", "available balance of Rs 5,000", "Clr Bal: INR 1,234.50". */
 const DIRECT = /\b(?:avl\.?|avbl\.?|available|a\/c|clear|clr\.?|ledger|total)?\s*bal(?:ance)?\s*(?:is|:|-|of)?\s*:?\s*(?:rs\.?|inr|₹)\s*(-?[\d,]+(?:\.\d{1,2})?)/i;
-/** "Avl bal in A/c XX1234 as on 09-DEC-26 is INR 12,345.00" (words between "bal" and the amount). */
-const SPLIT = /\bbal(?:ance)?\b[^.₹]{0,80}?\b(?:is|of|:)\s*(?:rs\.?|inr|₹)\s*(-?[\d,]+(?:\.\d{1,2})?)/i;
+/**
+ * Words between "bal" and the amount: "Avl bal in A/c XX1234 as on 09-DEC-26 is INR 12,345.00",
+ * "Bal for your Axis Bank A/c no. XX1234 - INR 12345.67" (Axis), "... balance = Rs 500".
+ */
+const SPLIT = /\bbal(?:ance)?\b[^₹\n]{0,80}?(?:\bis\b|\bof\b|:|-|=)\s*(?:rs\.?|inr|₹)\s*(-?[\d,]+(?:\.\d{1,2})?)/i;
 /** Offers and rules that mention a balance without stating the user's own ("maintain a minimum balance of Rs 10,000"). */
 const NOT_A_BALANCE = /\b(?:minimum|min\.?|average|avg|maintain|charges?|penalty|fee|offer|pre-?approved|loan|eligible|limit|cashback|reward|win|upto|up to)\b/i;
 /** A real balance reply names the account or says "available / clear balance". */

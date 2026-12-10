@@ -15,6 +15,17 @@
   margin: 0;
 }
 
+/* Screen titles in headers always stay on one line; long ones get a little smaller before they are cut short. */
+.nx-header .nx-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+
+  &.long { font-size: 19px; }
+  &.longer { font-size: 17px; }
+}
+
 .nx-header {
   display: flex;
   align-items: center;
@@ -25,6 +36,7 @@
   .actions {
     display: flex;
     gap: 4px;
+    flex: none;
   }
 
   .lead {
@@ -32,6 +44,7 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
+    flex: 1 1 auto;
   }
 }
 
@@ -521,4 +534,30 @@
     position: relative;
     background: var(--nx-surface);
   }
+}
+
+/* Share badge on a list item's thumbnail. The item wraps its row in .nx-thumb-wrap; the badge sits on the tile's corner. */
+.nx-thumb-wrap { position: relative; }
+.nx-thumb-share {
+  position: absolute;
+  left: 40px;
+  top: 50%;
+  margin-top: 2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--nx-surface);
+  background: var(--nx-primary);
+  color: var(--nx-primary-contrast);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  padding: 0;
+  cursor: pointer;
+  z-index: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+
+  &:disabled { opacity: 0.6; }
+  /* Bigger touch area than the badge itself. */
+  &::after { content: ''; position: absolute; inset: -8px; }
 }

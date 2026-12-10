@@ -18,7 +18,7 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
     <ion-content>
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
       <header class="nx-header">
-        <h1 class="nx-title">Calendar &amp; Reminders</h1>
+        <h1 class="nx-title longer">Calendar &amp; Reminders</h1>
         <div class="actions">
           <a class="nx-icon-btn" routerLink="/finance/bills" aria-label="Bills"><ion-icon name="receipt-outline"></ion-icon></a>
           <button class="nx-icon-btn" type="button" (click)="adding.set(!adding())" aria-label="Add reminder"><ion-icon name="ellipsis-vertical"></ion-icon></button>

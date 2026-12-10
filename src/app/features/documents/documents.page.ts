@@ -47,12 +47,12 @@ const LABELS: Record<DocumentBucket, string> = {
         <div class="nx-list">
           @for (d of docsIn(); track d.id) {
             <div class="item">
-              <div class="line">
+              <div class="line nx-thumb-wrap">
                 <button class="nx-row" type="button" (click)="open(d)" [attr.aria-label]="'Open ' + d.file_name">
                   <span class="nx-tile" [class]="'nx-tile ' + (d.mime_type === 'application/pdf' ? 'red' : 'blue')"><ion-icon [name]="d.mime_type === 'application/pdf' ? 'document-text-outline' : 'image-outline'"></ion-icon></span>
                   <span class="body"><span class="title">{{ d.file_name }}</span><span class="sub">{{ size(d.size_bytes) }} · {{ d.created_at | shortDate }}</span></span>
                 </button>
-                <button class="shr" type="button" (click)="share(d)" [disabled]="sharing() === d.id" [attr.aria-label]="'Share ' + d.file_name"><ion-icon [name]="sharing() === d.id ? 'hourglass-outline' : 'share-social-outline'"></ion-icon></button>
+                <button class="nx-thumb-share" type="button" (click)="share(d)" [disabled]="sharing() === d.id" [attr.aria-label]="'Share ' + d.file_name"><ion-icon [name]="sharing() === d.id ? 'hourglass-outline' : 'share-social'"></ion-icon></button>
                 <button class="del" type="button" (click)="confirmId.set(confirmId() === d.id ? null : d.id)" [attr.aria-expanded]="confirmId() === d.id" [attr.aria-label]="'Delete ' + d.file_name"><ion-icon name="trash-outline"></ion-icon></button>
               </div>
               @if (confirmId() === d.id) {
@@ -78,8 +78,7 @@ const LABELS: Record<DocumentBucket, string> = {
     .upload span { display: flex; flex-direction: column; font-size: 14px; }
     .upload .nx-muted { font-size: 12px; }
     .line { position: relative; }
-    .line .nx-row { width: 100%; padding-right: 88px; text-align: left; }
-    .shr { position: absolute; right: 44px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 50%; border: 0; background: none; color: var(--nx-primary); display: grid; place-items: center; font-size: 19px; cursor: pointer; }
+    .line .nx-row { width: 100%; padding-right: 48px; text-align: left; }
     .del { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 50%; border: 0; background: none; color: var(--nx-danger); display: grid; place-items: center; font-size: 19px; cursor: pointer; }
     .del[aria-expanded='true'] { background: var(--nx-danger-soft); }
     .confirm { padding: 4px 12px 12px 60px; }

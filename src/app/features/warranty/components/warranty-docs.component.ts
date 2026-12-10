@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { IonIcon } from '@ionic/angular';
-import { deliverFile } from '../../../core/native/file-export';
+import { deliverFile, isShareCancel, shareFile } from '../../../core/native/file-export';
 import { isNative } from '../../../core/native/platform';
 import { ToastService } from '../../../core/ui/toast.service';
 import { DOC_ROLES, guessRole, uploadError } from '../../../shared/domain/warranty';
@@ -32,12 +32,13 @@ import { FileDropComponent } from './file-drop.component';
     <div class="nx-list">
       @for (a of shown(); track a.link.id) {
         <div class="doc" [class.open]="openId() === a.link.id">
-          <div class="line">
+          <div class="line nx-thumb-wrap">
             <button class="nx-row" type="button" (click)="preview(a.doc)" [attr.aria-label]="'Preview ' + a.doc.file_name">
               <span [class]="'nx-tile ' + (isPdf(a.doc) ? 'red' : 'blue')"><ion-icon [name]="isPdf(a.doc) ? 'document-text-outline' : 'image-outline'"></ion-icon></span>
               <span class="body"><span class="title">{{ a.doc.file_name }}</span>
                 <span class="sub">{{ roleLabel(a.link.doc_role) }} · {{ size(a.doc.size_bytes) }} · {{ a.link.created_at | shortDate }}</span></span>
             </button>
+            <button class="nx-thumb-share" type="button" (click)="share(a.doc)" [disabled]="sharing() === a.doc.id" [attr.aria-label]="'Share ' + a.doc.file_name"><ion-icon [name]="sharing() === a.doc.id ? 'hourglass-outline' : 'share-social'"></ion-icon></button>
             <button class="more" type="button" (click)="toggle(a.link.id)" [attr.aria-expanded]="openId() === a.link.id" [attr.aria-label]="'Actions for ' + a.doc.file_name"><ion-icon name="ellipsis-vertical"></ion-icon></button>
           </div>
           @if (openId() === a.link.id) {
@@ -96,6 +97,7 @@ export class WarrantyDocsComponent {
   readonly uploading = signal(false);
   readonly progress = signal('Uploading…');
   readonly busy = signal(false);
+  readonly sharing = signal<string | null>(null);
   readonly openId = signal<string | null>(null);
   readonly confirmId = signal<string | null>(null);
   readonly query = signal('');
@@ -173,6 +175,21 @@ export class WarrantyDocsComponent {
       await this.toast.error(e);
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  /** Fetches the private file through a short-lived link, then opens the share sheet. */
+  async share(d: StoredDocument): Promise<void> {
+    if (this.sharing()) return;
+    this.sharing.set(d.id);
+    try {
+      const res = await fetch(await this.svc.fileUrl(d, true));
+      if (!res.ok) throw new Error('Could not get the file.');
+      await shareFile(await res.blob(), d.file_name.replace(/[\\/:*?"<>|]/g, '_'), d.mime_type);
+    } catch (e) {
+      if (!isShareCancel(e)) await this.toast.error(e, 'Could not share this file. Check your connection and try again.');
+    } finally {
+      this.sharing.set(null);
     }
   }
 

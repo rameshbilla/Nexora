@@ -6,6 +6,8 @@ describe('balance enquiry: reading the bank reply', () => {
     expect(parseBalanceReply('Your A/C XXXXX5678 has an available balance of Rs 5,000.00 as on 09/12/2026. -SBI')).toEqual({ balance: 500000, accountLast4: '5678' });
     expect(parseBalanceReply('Avl Bal: Rs.2,10,000.50 Clr Bal: Rs.2,10,000.50 for Acct No XX4321 - Axis Bank')).toEqual({ balance: 21000050, accountLast4: '4321' });
     expect(parseBalanceReply('Available balance is ₹ 870 in your account ending 9999')).toEqual({ balance: 87000, accountLast4: '9999' });
+    // Axis Bank's reply (made-up numbers).
+    expect(parseBalanceReply('Bal for your Axis Bank A/c no. XX1234 - INR 54321.50. Click https://example.com/x to avail special benefits.')).toEqual({ balance: 5432150, accountLast4: '1234' });
   });
 
   it('reads a negative (overdrawn) balance', () => {

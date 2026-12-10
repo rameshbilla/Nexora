@@ -26,6 +26,8 @@ interface DocRefPlugin {
   check(options: { uri: string }): Promise<{ status: RefStatus }>;
   /** Share sheet with the original files (read grant only, no copies) and optional text. */
   share(options: { uris: string[]; text?: string; title?: string }): Promise<{ shared: number; skipped: number }>;
+  /** Readable place of the file on this phone, worked out on the phone; never stored or sent. */
+  locate(options: { uri: string }): Promise<{ path: string | null }>;
   release(options: { uri: string }): Promise<void>;
   device(): Promise<{ label: string; sdk: number }>;
 }

@@ -3,12 +3,13 @@ import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { isShareCancel } from '../../../core/native/file-export';
 import { ToastService } from '../../../core/ui/toast.service';
-import { docTypeMeta, EXPIRY_LABEL, expiryState, expiryText, maskedNumber, PROVIDERS, SOURCE_STATUS, suggestedRenewal, VAULT_CATEGORIES } from '../../../shared/domain/personal-vault';
+import { docTypeMeta, EXPIRY_LABEL, expiryState, expiryText, maskedNumber, PROVIDERS, suggestedRenewal, VAULT_CATEGORIES } from '../../../shared/domain/personal-vault';
 import { VaultSource } from '../../../shared/models/domain';
 import { BackHeaderComponent } from '../../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
 import { LongDatePipe } from '../../../shared/ui/pipes';
 import { PickedSource, SourcePickerComponent } from '../components/source-picker.component';
+import { FileLocationComponent } from '../components/file-location.component';
 import { OpenResult, VaultService } from '../vault.service';
 
 const OPEN_MESSAGE: Record<Exclude<OpenResult, 'opened'>, string> = {
@@ -23,7 +24,7 @@ const OPEN_MESSAGE: Record<Exclude<OpenResult, 'opened'>, string> = {
 
 @Component({
   selector: 'nx-vault-doc',
-  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, LongDatePipe, SourcePickerComponent],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, LongDatePipe, SourcePickerComponent, FileLocationComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -64,8 +65,7 @@ const OPEN_MESSAGE: Record<Exclude<OpenResult, 'opened'>, string> = {
                 </div>
                 <div class="acts">
                   <button type="button" class="primary" (click)="open(s)" [disabled]="busy()"><ion-icon name="open-outline"></ion-icon> Open</button>
-                  @if (svc.access(s) === 'here' || svc.access(s) === 'link') { <button type="button" (click)="share(s)" [disabled]="busy()"><ion-icon name="share-social-outline"></ion-icon> Share</button> }
-                  @if (svc.access(s) === 'here') { <button type="button" (click)="check(s)" [disabled]="busy()"><ion-icon name="checkmark-circle-outline"></ion-icon> Check</button> }
+                  <nx-file-location [uri]="svc.access(s) === 'here' ? svc.refs.get(s.id) : null" [fallback]="locationFallback(s)" [label]="true" />
                   <button type="button" (click)="relinkId.set(relinkId() === s.id ? null : s.id); confirmId.set(null)"><ion-icon name="link-outline"></ion-icon> Relink</button>
                   @if (confirmId() === s.id) {
                     <span class="confirm" role="alertdialog">Remove this link? Your file stays where it is.
@@ -187,6 +187,8 @@ export class VaultDocPage implements OnInit {
     this.loaded.set(true);
     // Reminder links for dates entered on a vehicle carry the vehicle's id.
     if (!this.d() && this.svc.entityMap().has(this.id())) await this.nav.navigateRoot(['/vault/group', this.id()], { animated: false });
+    // Check files on this phone quietly, so the status shown is current.
+    for (const s of this.sources()) if (this.svc.access(s) === 'here') await this.svc.check(s).catch(() => null);
   }
 
   masked(v: string | null) {
@@ -205,25 +207,31 @@ export class VaultDocPage implements OnInit {
     return `${p} · on ${s.device_label || 'another phone'}`;
   }
 
+  /** What to say when the phone cannot tell the folder (other phone, web link, or the file is gone). */
+  locationFallback(s: VaultSource): string {
+    const a = this.svc.access(s);
+    if (a === 'link') return s.web_url || 'Web link';
+    if (a === 'elsewhere' || a === 'phone_only') return `Saved on ${s.device_label || 'another phone'}. Open it there to see the folder.`;
+    return 'The file is no longer reachable. Use Relink to choose it again.';
+  }
+
   bad(s: VaultSource): boolean {
     const a = this.svc.access(s);
     return a === 'lost' || (a === 'here' && ['permission_required', 'unavailable', 'provider_disconnected', 'invalid'].includes(s.permission_status));
   }
 
-  statusLabel(s: VaultSource): string {
+  /** Whether the file can be opened from here right now. */
+  available(s: VaultSource): boolean {
     const a = this.svc.access(s);
-    if (a === 'lost') return 'Relink needed';
-    if (a === 'elsewhere') return 'Other phone';
-    if (a === 'phone_only') return 'Phone only';
-    if (a === 'link') return 'Link';
-    return SOURCE_STATUS[s.permission_status].label;
+    return a === 'link' || (a === 'here' && s.permission_status === 'available');
+  }
+
+  statusLabel(s: VaultSource): string {
+    return this.available(s) ? 'Available' : 'Not Available';
   }
 
   statusTone(s: VaultSource): string {
-    const a = this.svc.access(s);
-    if (a === 'lost') return 'bad';
-    if (a !== 'here') return 'info';
-    return SOURCE_STATUS[s.permission_status].tone;
+    return this.available(s) ? 'ok' : 'bad';
   }
 
   private async run(fn: () => Promise<unknown>, done?: string): Promise<boolean> {
@@ -262,13 +270,6 @@ export class VaultDocPage implements OnInit {
       if (r.result === 'copied') await this.toast.show('Link copied', 'success');
       else if (r.result === 'nothing') await this.toast.show(s ? OPEN_MESSAGE[this.svc.access(s) === 'here' ? 'unavailable' : 'elsewhere'] : 'None of these files can be shared from this device. Files on another phone can be shared from that phone.', 'info');
       else if (r.skipped) await this.toast.show(`${r.skipped} file${r.skipped === 1 ? " wasn't" : "s weren't"} included (on another phone or no longer reachable).`, 'info');
-    });
-  }
-
-  async check(s: VaultSource): Promise<void> {
-    await this.run(async () => {
-      const st = await this.svc.check(s);
-      await this.toast.show(st === 'available' ? 'The file is available.' : OPEN_MESSAGE[st === 'permission_required' ? 'permission_required' : 'unavailable'], st === 'available' ? 'success' : 'error');
     });
   }
 

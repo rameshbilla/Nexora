@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
@@ -12,7 +12,7 @@ import { FinanceService } from './finance.service';
  */
 @Component({
   selector: 'nx-share-intake',
-  imports: [IonContent, IonIcon, BackHeaderComponent, InrPipe, ShortDatePipe],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, InrPipe, ShortDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -39,8 +39,23 @@ import { FinanceService } from './finance.service';
               @if (p.confidence < 0.85) { <p class="nx-muted small">Some details are missing, so this will go to Review for you to check.</p> }
               <button class="nx-btn" type="button" (click)="save()" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Add transaction' }}</button>
             </section>
+          } @else if (balance(); as b) {
+            <section class="nx-card found">
+              <h2><ion-icon name="checkmark-circle"></ion-icon> Account balance found</h2>
+              <dl class="nx-kv">
+                <dt>Balance</dt><dd><b>{{ b.balance | inr }}</b></dd>
+                <dt>Account</dt><dd>{{ b.account ? b.account.bank_name + ' ••' + b.account.last4 : (b.accountLast4 ? '••' + b.accountLast4 + ' (not added yet)' : 'Not found') }}</dd>
+              </dl>
+              @if (b.account) {
+                <p class="nx-muted small">This becomes the latest bank-reported balance of this account on Home and in Banks &amp; accounts.</p>
+                <button class="nx-btn" type="button" (click)="saveBalance()" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Update balance' }}</button>
+              } @else {
+                <p class="nx-muted small">Add this account first (bank name and last 4 digits), then share the message again.</p>
+                <a class="nx-btn outline" routerLink="/finance/accounts">Add account</a>
+              }
+            </section>
           } @else {
-            <div class="nx-banner warn"><ion-icon name="help-circle-outline"></ion-icon><span>This doesn't look like a bank transaction alert. OTP messages are never saved as transactions.</span></div>
+            <div class="nx-banner warn"><ion-icon name="help-circle-outline"></ion-icon><span>This doesn't look like a bank transaction or balance message. OTP messages are never saved as transactions.</span></div>
           }
         }
       </main>
@@ -64,6 +79,23 @@ export class ShareIntakePage implements OnInit {
     const p = this.svc.parseShared(this.text());
     return p ? { ...p, accountLastFour: p.accountLast4 } : null;
   });
+
+  readonly balance = computed(() => (this.parsed() ? null : this.svc.parseSharedBalance(this.text())));
+
+  async saveBalance(): Promise<void> {
+    const b = this.balance();
+    if (!b?.account) return;
+    this.busy.set(true);
+    try {
+      await this.svc.saveSharedBalance(this.text());
+      await this.toast.show(`${b.account.bank_name} balance updated`, 'success');
+      await this.nav.navigateRoot('/tabs/home');
+    } catch (e) {
+      await this.toast.error(e);
+    } finally {
+      this.busy.set(false);
+    }
+  }
 
   ngOnInit(): void {
     void this.svc.load();

@@ -3,7 +3,7 @@ import { DataError } from '../../core/data/data-gateway';
 import { SecureStore } from '../../core/native/secure-storage';
 import { DataStore } from '../../core/state/data-store';
 import { nonTransactionReason } from '../../shared/domain/txn-filter';
-import { counterpartyOf, describeTransaction, TxnDescription } from '../../shared/domain/txn-label';
+import { counterpartyOf, describeTransaction, detectBank, TxnDescription } from '../../shared/domain/txn-label';
 import { parseBankAlert, ParsedBankAlert, resolveTxnAt } from '../../shared/domain/bank-alert-parser';
 import { matchAccount } from '../../shared/domain/account-match';
 import { canCheckBalance, parseBalanceReply } from '../../shared/domain/balance-enquiry';
@@ -346,6 +346,39 @@ export class FinanceService {
   }
 
   /**
+   * A pasted / shared balance message ("Bal for your A/c XX1234 - INR 5,000"): the balance and
+   * the account it belongs to (null when that account isn't added yet).
+   */
+  parseSharedBalance(text: string): { balance: Paise; accountLast4: string | null; account: BankAccount | null } | null {
+    if (parseBankAlert(text)) return null; // a transaction alert, handled as one
+    const r = parseBalanceReply(text);
+    if (!r) return null;
+    const accounts = this.accounts().filter((a) => !a.deleted_at && canCheckBalance(a));
+    return { ...r, account: matchAccount({ accountLast4: r.accountLast4, bank: null, text }, accounts) };
+  }
+
+  /** Saves a pasted balance message so it becomes the account's latest bank-reported balance. */
+  async saveSharedBalance(text: string): Promise<void> {
+    const clean = text.replace(/\s+/g, ' ').trim().slice(0, 500);
+    const at = new Date().toISOString();
+    await this.store.messages.add({
+      connected_account_id: null,
+      channel: 'shared',
+      external_id: `shared:balance:${crypto.randomUUID()}`,
+      sender: detectBank(clean)?.short ?? 'Shared',
+      subject: 'Balance update',
+      snippet: clean,
+      received_at: at,
+      category: 'banking',
+      category_source: 'rule',
+      confidence: null,
+      is_important: false,
+      is_read: true,
+      is_archived: false,
+    });
+  }
+
+  /**
    * Saves a parsed alert. High-confidence parses are confirmed; others go to the Review
    * queue as suggestions. The dedupe key stops the same alert being stored twice.
    */
@@ -588,7 +621,7 @@ export class FinanceService {
     const accounts = this.accounts().filter((a) => !a.deleted_at && canCheckBalance(a));
     if (!accounts.length) return out;
     for (const m of this.store.messages.items()) {
-      if (m.channel !== 'sms' || m.deleted_at || (m.category !== 'banking' && m.category !== 'uncategorized')) continue;
+      if (m.channel === 'email' || m.deleted_at || (m.category !== 'banking' && m.category !== 'uncategorized')) continue;
       const r = parseBalanceReply(m.snippet);
       if (!r) continue;
       const a = matchAccount({ accountLast4: r.accountLast4, bank: null, text: m.snippet, sender: m.sender }, accounts);

@@ -12,7 +12,7 @@ import { IonIcon, IonRouterOutlet, NavController } from '@ionic/angular';
         <button class="nx-icon-btn" type="button" (click)="back()" aria-label="Back">
           <ion-icon name="chevron-back"></ion-icon>
         </button>
-        <h1 class="nx-title">{{ title() }}</h1>
+        <h1 class="nx-title" [class.long]="title().length > 13 && title().length <= 18" [class.longer]="title().length > 18" [attr.title]="title()">{{ title() }}</h1>
       </div>
       <div class="actions"><ng-content /></div>
     </header>

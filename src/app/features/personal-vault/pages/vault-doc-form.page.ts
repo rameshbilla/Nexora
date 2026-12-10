@@ -10,13 +10,14 @@ import { VaultCategoryKey } from '../../../shared/models/domain';
 import { BackHeaderComponent } from '../../../shared/ui/back-header.component';
 import { errorText } from '../../../shared/validators/validators';
 import { PickedSource, SourcePickerComponent } from '../components/source-picker.component';
+import { FileLocationComponent } from '../components/file-location.component';
 import { DocInput, VaultService } from '../vault.service';
 
 const RENEWALS: Array<[number, string]> = [[6, 'Every 6 months'], [11, 'Every 11 months'], [12, 'Every year'], [24, 'Every 2 years'], [36, 'Every 3 years'], [60, 'Every 5 years'], [120, 'Every 10 years'], [180, 'Every 15 years'], [240, 'Every 20 years']];
 
 @Component({
   selector: 'nx-vault-doc-form',
-  imports: [IonContent, IonIcon, ReactiveFormsModule, RouterLink, BackHeaderComponent, SourcePickerComponent],
+  imports: [IonContent, IonIcon, ReactiveFormsModule, RouterLink, BackHeaderComponent, SourcePickerComponent, FileLocationComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -101,6 +102,7 @@ const RENEWALS: Array<[number, string]> = [[6, 'Every 6 months'], [11, 'Every 11
               @for (p of pending(); track $index) {
                 <div class="pend">
                   <ion-icon [name]="p.icon"></ion-icon><span>{{ p.name }}</span><small class="nx-muted">{{ p.where }}</small>
+                  @if (p.uri) { <nx-file-location [uri]="p.uri" /> }
                   <button type="button" class="x" (click)="removePending($index)" [attr.aria-label]="'Remove ' + p.name"><ion-icon name="close"></ion-icon></button>
                 </div>
               }
@@ -128,7 +130,7 @@ const RENEWALS: Array<[number, string]> = [[6, 'Every 6 months'], [11, 'Every 11
     .chips button.on { background: var(--nx-primary); border-color: var(--nx-primary); color: var(--nx-primary-contrast); }
     .addrow { display: flex; gap: 8px; align-items: center; }
     .addrow input { flex: 1; min-width: 0; border: 1.5px solid var(--nx-line); border-radius: 12px; padding: 8px 12px; font: 400 14px var(--nx-font-body); background: var(--nx-surface); color: var(--nx-ink); }
-    .pend { display: flex; gap: 8px; align-items: center; font-size: 13px; min-width: 0; }
+    .pend { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; min-width: 0; }
     .pend > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pend ion-icon { color: var(--nx-primary); flex: none; font-size: 18px; }
     .pend small { font-size: 11px; flex: none; }
@@ -152,7 +154,7 @@ export class VaultDocFormPage implements OnInit {
   readonly remOn = signal(true);
   readonly days = signal<number[]>([...VAULT_REMINDER_DAYS]);
   readonly dayOptions = computed(() => normalizeReminderDays([...VAULT_REMINDER_DAYS, ...this.days()]));
-  readonly pending = signal<Array<{ source: PickedSource; name: string; where: string; icon: string }>>([]);
+  readonly pending = signal<Array<{ source: PickedSource; name: string; where: string; icon: string; uri?: string }>>([]);
   private readonly cat = signal<VaultCategoryKey>('identity');
   private readonly type = signal<string>('aadhaar');
 
@@ -285,7 +287,7 @@ export class VaultDocFormPage implements OnInit {
   addPending(src: PickedSource): void {
     const add =
       src.kind === 'device'
-        ? src.items.map((i) => ({ source: { kind: 'device' as const, items: [i] }, name: i.name ?? 'File', where: PROVIDERS[i.provider].label, icon: PROVIDERS[i.provider].icon }))
+        ? src.items.map((i) => ({ source: { kind: 'device' as const, items: [i] }, name: i.name ?? 'File', where: PROVIDERS[i.provider].label, icon: PROVIDERS[i.provider].icon, uri: i.uri }))
         : [{ source: src, name: src.label || src.link.url.replace(/^https:\/\//, '').slice(0, 60), where: PROVIDERS[src.link.provider].label, icon: PROVIDERS[src.link.provider].icon }];
     this.pending.set([...this.pending(), ...add]);
   }
