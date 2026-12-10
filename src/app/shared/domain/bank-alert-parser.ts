@@ -84,6 +84,7 @@ const BANKS: Array<[RegExp, string]> = [
   [/\bcanara\b/i, 'Canara Bank'],
   [/\bunion bank\b/i, 'Union Bank'],
   [/\bidfc\b/i, 'IDFC FIRST Bank'],
+  [/\bequitas\b/i, 'Equitas Small Finance Bank'],
   [/\byes bank\b/i, 'Yes Bank'],
   [/\bindusind\b/i, 'IndusInd Bank'],
 ];

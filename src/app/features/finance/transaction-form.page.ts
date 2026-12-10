@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { NavController } from '@ionic/angular';
 import { IonContent } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
@@ -75,6 +76,7 @@ export class TransactionFormPage implements OnInit {
   readonly svc = inject(FinanceService);
   private readonly toast = inject(ToastService);
   private readonly nav = inject(NavController);
+  private readonly route = inject(ActivatedRoute);
   readonly busy = signal(false);
   readonly today = toIsoDate(new Date());
   readonly channels: Array<{ id: TxnChannel; label: string }> = [
@@ -99,8 +101,18 @@ export class TransactionFormPage implements OnInit {
     isSelfTransfer: [false],
   });
 
-  ngOnInit(): void {
-    void this.svc.load();
+  /** Opened from a card ("Add transaction"): that card is preselected and saving returns to it. */
+  private fromAccount: string | null = null;
+
+  async ngOnInit(): Promise<void> {
+    await this.svc.load();
+    const id = this.route.snapshot.queryParamMap.get('account');
+    const a = id ? this.svc.accounts().find((x) => x.id === id) : undefined;
+    if (a) {
+      this.fromAccount = a.id;
+      const card = a.account_type === 'credit_card' || a.account_type === 'debit_card';
+      this.form.patchValue({ bankAccountId: a.id, ...(card ? { channel: 'card' as TxnChannel } : {}) });
+    }
   }
 
   err(name: 'amount' | 'counterparty', label: string) {
@@ -126,7 +138,7 @@ export class TransactionFormPage implements OnInit {
         isSelfTransfer: v.isSelfTransfer,
       });
       await this.toast.show('Transaction saved', 'success');
-      await this.nav.navigateBack('/tabs/finance');
+      await this.nav.navigateBack(this.fromAccount ? ['/finance/cards', this.fromAccount] : ['/tabs/finance']);
     } catch (e) {
       await this.toast.error(e);
     } finally {

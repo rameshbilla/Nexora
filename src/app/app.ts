@@ -10,6 +10,7 @@ import { TourComponent } from './shared/ui/tour.component';
 /** Screens where Android back leaves the app instead of navigating. */
 const EXIT_ON_BACK = /^\/(tabs\/home|welcome|lock|auth\/sign-in|onboarding\/(consent|permissions))(\?|$)/;
 
+import { TabSwipeService } from './core/ui/tab-swipe.service';
 @Component({
   selector: 'nx-root',
   imports: [IonApp, IonRouterOutlet, TourComponent],
@@ -29,6 +30,8 @@ export class App implements OnInit {
 
   constructor() {
     registerAppIcons();
+    // Swipe left / right on any screen with tabs to change tab.
+    inject(TabSwipeService).start();
   }
 
   ngOnInit(): void {

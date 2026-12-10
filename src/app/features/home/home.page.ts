@@ -77,6 +77,7 @@ import { DashboardService } from './dashboard.service';
                 <li><span>Alerts not linked to an account<small>{{ dash.sheet().unlinkedCount }} transactions · not in the total · link them in Finance</small></span><b>{{ hidden() ? '•••' : (dash.sheet().unlinked | inr) }}</b></li>
               }
             </ul>
+            @if (dash.sheet().rows.length) { <a class="sheet-link" routerLink="/finance/accounts"><ion-icon name="call-outline" aria-hidden="true"></ion-icon> Check latest balance by missed call (free)</a> }
           }
         </section>
 
@@ -195,6 +196,7 @@ import { DashboardService } from './dashboard.service';
     .anomaly .nx-muted { font-size: 12.5px; }
     .anomaly .links { display: flex; gap: 16px; margin-top: 4px; }
     .anomaly .links a, .anomaly .links button { background: none; border: 0; padding: 0; color: var(--nx-primary); font: 500 13px var(--nx-font-body); cursor: pointer; text-decoration: none; }
+    .sheet-link { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12.5px; color: inherit; opacity: .9; text-decoration: underline; }
     .quick { display: flex; flex-direction: column; gap: 8px; }
     .qrow { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 12px) / 2); gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: -4px -2px; padding: 4px 2px 6px; }
     .qrow::-webkit-scrollbar { display: none; }

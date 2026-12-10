@@ -6,12 +6,13 @@ import { shortDate } from '../../shared/domain/dates';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { messageHeadline } from '../../shared/domain/txn-label';
 import { Message } from '../../shared/models/domain';
+import { SwipeDeleteDirective } from '../../shared/ui/swipe-delete.directive';
 import { ToastService } from '../../core/ui/toast.service';
 import { ChannelFilter, MessagesService } from './messages.service';
 
 @Component({
   selector: 'nx-messages',
-  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent],
+  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, SwipeDeleteDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -33,10 +34,12 @@ import { ChannelFilter, MessagesService } from './messages.service';
           </div>
           <div class="nx-list">
             @for (m of results(); track m.id) {
+              <div nxSwipeDelete (swipeDelete)="remove(m)">
               <a class="nx-row" [routerLink]="['/messages', m.id]" (click)="openResult()">
                 <span class="nx-tile" [class]="'nx-tile ' + meta(m.category).color"><ion-icon [name]="meta(m.category).icon"></ion-icon></span>
                 <span class="body"><span class="title">{{ headline(m) ?? m.subject }}</span><span class="sub">{{ m.sender }} · {{ date(m.received_at) }}</span></span>
               </a>
+              </div>
             } @empty {
               @if (term().length >= 2) { <nx-empty-state icon="search-outline" title="No matches" text="Try a different word, like a bank or company name." /> }
             }
@@ -64,6 +67,13 @@ import { ChannelFilter, MessagesService } from './messages.service';
             <nx-skeleton-list [count]="6" />
           } @else {
             <div class="nx-list">
+              @if (svc.allSummary().total > 0) {
+                <a class="nx-row" [routerLink]="['/messages/category', 'all']">
+                  <span class="nx-tile blue"><ion-icon name="albums-outline"></ion-icon></span>
+                  <span class="body"><span class="title">All messages</span><span class="sub">@if (svc.allSummary().latest; as l) {Latest: {{ l.sender }} · {{ date(l.received_at) }}, {{ clock(l.received_at) }}} @else {Newest first}</span></span>
+                  @if (svc.allSummary().unread > 0) { <span class="nx-badge">{{ svc.allSummary().unread }}</span> }
+                </a>
+              }
               @for (c of svc.categories(); track c.slug) {
                 <a class="nx-row" [routerLink]="c.slug === 'otp' ? '/messages/otp' : ['/messages/category', c.slug]">
                   <span class="nx-tile" [class]="'nx-tile ' + c.color"><ion-icon [name]="c.icon"></ion-icon></span>
@@ -146,6 +156,19 @@ export class MessagesPage implements OnInit {
 
   headline(m: Message) {
     return messageHeadline(m);
+  }
+
+  async remove(m: Message): Promise<void> {
+    try {
+      await this.svc.delete(m);
+      await this.toast.withAction('Moved to Recycle bin', 'Undo', () => this.svc.restore(m).catch((e) => this.toast.error(e)));
+    } catch (e) {
+      await this.toast.error(e);
+    }
+  }
+
+  clock(iso: string) {
+    return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
   }
 
   date(iso: string) {

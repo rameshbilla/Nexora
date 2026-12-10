@@ -8,11 +8,12 @@ import { Message, MessageCategorySlug } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { messageHeadline } from '../../shared/domain/txn-label';
-import { MessagesService, OTHER_GROUP, OTHER_GROUP_META } from './messages.service';
+import { SwipeDeleteDirective } from '../../shared/ui/swipe-delete.directive';
+import { ALL_GROUP, ALL_GROUP_META, MessageGroup, MessagesService, OTHER_GROUP, OTHER_GROUP_META } from './messages.service';
 
 @Component({
   selector: 'nx-message-category',
-  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, SkeletonListComponent],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, SkeletonListComponent, SwipeDeleteDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -33,7 +34,7 @@ import { MessagesService, OTHER_GROUP, OTHER_GROUP_META } from './messages.servi
         } @else {
           <div class="nx-list">
             @for (m of items(); track m.id) {
-              <div class="itemrow">
+              <div class="itemrow" nxSwipeDelete (swipeDelete)="remove(m)">
                 <a class="nx-row" [routerLink]="['/messages', m.id]" [class.unread]="!m.is_read" (click)="open()">
                   <span class="nx-tile" [class]="'nx-tile ' + meta().color"><ion-icon [name]="m.channel === 'email' ? 'mail-outline' : 'chatbubble-outline'"></ion-icon></span>
                   <span class="body">
@@ -58,6 +59,7 @@ import { MessagesService, OTHER_GROUP, OTHER_GROUP_META } from './messages.servi
               }
             }
           </div>
+          @if (items().length) { <p class="nx-muted tip">Tip: swipe a message to the right to delete it.</p> }
         }
       </main>
     </ion-content>
@@ -76,15 +78,17 @@ import { MessagesService, OTHER_GROUP, OTHER_GROUP_META } from './messages.servi
     .unread .title::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--nx-primary); margin-right: 6px; vertical-align: middle; }
     .del { position: absolute; right: 8px; bottom: 10px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--nx-surface-2); color: var(--nx-muted); display: grid; place-items: center; font-size: 16px; cursor: pointer; }
     .del:active { color: var(--nx-danger); }
+    .itemrow.dragging .del { opacity: 0; }
+    .tip { font-size: 12px; text-align: center; margin: 8px 0 0; }
   `,
 })
 export class CategoryPage implements OnInit {
   readonly svc = inject(MessagesService);
   private readonly toast = inject(ToastService);
-  readonly slug = input.required<MessageCategorySlug | typeof OTHER_GROUP>();
+  readonly slug = input.required<MessageGroup>();
   readonly meta = computed(() => {
     const s = this.slug();
-    return s === OTHER_GROUP ? OTHER_GROUP_META : (MESSAGE_CATEGORIES[s] ?? MESSAGE_CATEGORIES.uncategorized);
+    return s === ALL_GROUP ? ALL_GROUP_META : s === OTHER_GROUP ? OTHER_GROUP_META : (MESSAGE_CATEGORIES[s] ?? MESSAGE_CATEGORIES.uncategorized);
   });
   readonly searching = signal(false);
   readonly term = signal('');
@@ -122,7 +126,7 @@ export class CategoryPage implements OnInit {
   async remove(m: Message): Promise<void> {
     try {
       await this.svc.delete(m);
-      await this.toast.show('Moved to Recycle bin', 'success');
+      await this.toast.withAction('Moved to Recycle bin', 'Undo', () => this.svc.restore(m).catch((e) => this.toast.error(e)));
     } catch (e) {
       await this.toast.error(e);
     }

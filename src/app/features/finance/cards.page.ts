@@ -28,8 +28,8 @@ export const CARD_NETWORKS = ['Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners'] a
       </nx-back-header>
       <main class="nx-page">
         <div class="nx-segment" role="tablist" aria-label="Card type">
-          <button type="button" role="tab" [class.active]="tab() === 'credit'" [attr.aria-selected]="tab() === 'credit'" (click)="tab.set('credit')">Credit ({{ svc.creditCards().length }})</button>
           <button type="button" role="tab" [class.active]="tab() === 'debit'" [attr.aria-selected]="tab() === 'debit'" (click)="tab.set('debit')">Debit ({{ svc.debitCards().length }})</button>
+          <button type="button" role="tab" [class.active]="tab() === 'credit'" [attr.aria-selected]="tab() === 'credit'" (click)="tab.set('credit')">Credit ({{ svc.creditCards().length }})</button>
         </div>
         @for (s of list(); track s.card.id; let i = $index) {
           <section class="item">
@@ -48,6 +48,7 @@ export const CARD_NETWORKS = ['Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners'] a
               }
               <ion-icon name="chevron-forward" class="nx-muted"></ion-icon>
             </a>
+            <a class="addtx" routerLink="/finance/transactions/new" [queryParams]="{ account: s.card.id }"><ion-icon name="add-circle-outline"></ion-icon> Add transaction on this card</a>
             @if (tab() === 'credit') {
               @if (billFor(s.card); as v) {
                 <a class="billstrip nx-card" [class.late]="v.status === 'overdue'" [class.paid]="v.status === 'paid'" [routerLink]="['/finance/bills', v.bill.id]">
@@ -75,6 +76,7 @@ export const CARD_NETWORKS = ['Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners'] a
         }
         @if (list().length) {
           <p class="nx-muted note"><ion-icon name="lock-closed-outline"></ion-icon> Tap a card to flip it. Card number, CVV and PINs are encrypted on this phone only and need your fingerprint or screen lock to view.</p>
+          <a class="nx-muted note backup" routerLink="/settings/passwords/backup"><ion-icon name="cloud-download-outline"></ion-icon> <span>These details are deleted if Nexora is uninstalled. <b>Save an encrypted backup</b> before reinstalling or changing phones.</span></a>
         }
       </main>
     </ion-content>
@@ -91,13 +93,16 @@ export const CARD_NETWORKS = ['Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners'] a
     .billstrip span:not(.days) { flex: 1; min-width: 0; }
     .billstrip .days { font-weight: 600; font-size: 12px; white-space: nowrap; }
     .billstrip.late .days { color: var(--nx-danger); }
+    .addtx { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px; border: 1.5px dashed var(--nx-line); border-radius: 14px; color: var(--nx-primary); font-size: 13px; font-weight: 500; text-decoration: none; }
+    .backup { text-decoration: none; }
+    .backup b { color: var(--nx-primary); }
     .note { font-size: 12px; display: flex; gap: 6px; align-items: flex-start; margin: 0; }
   `,
 })
 export class CardsPage implements OnInit {
   readonly svc = inject(FinanceService);
   private readonly bills = inject(BillsService);
-  readonly tab = signal<'credit' | 'debit'>('credit');
+  readonly tab = signal<'credit' | 'debit'>('debit');
 
   when(iso: string) {
     return shortDate(iso);

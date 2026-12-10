@@ -1,6 +1,7 @@
 import { addIcons } from 'ionicons';
 import {
   add,
+  addCircleOutline,
   albumsOutline,
   appsOutline,
   briefcaseOutline,
@@ -192,6 +193,7 @@ import {
 export function registerAppIcons(): void {
   addIcons({
     add,
+    addCircleOutline,
     albumsOutline,
   appsOutline,
   briefcaseOutline,

@@ -30,6 +30,7 @@ const BRANDS: Array<BankBrand & { re: RegExp }> = [
   { key: 'idfc', name: 'IDFC FIRST Bank', short: 'IDFC', bg: '#9c1d26', fg: '#ffffff', re: /\bidfc\b|idfcfb/i },
   { key: 'yes', name: 'Yes Bank', short: 'YES', bg: '#00518f', fg: '#ffffff', re: /\byes bank\b|yesbnk|yesbank/i },
   { key: 'indusind', name: 'IndusInd Bank', short: 'INDUS', bg: '#98272a', fg: '#ffffff', re: /\bindusind\b|indusb/i },
+  { key: 'equitas', name: 'Equitas Small Finance Bank', short: 'EQUITAS', bg: '#e8742c', fg: '#ffffff', re: /\bequitas\b|equtas|eqitas|esfbnk/i },
   { key: 'au', name: 'AU Small Finance Bank', short: 'AU', bg: '#6d2077', fg: '#ffffff', re: /\bau (?:small finance )?bank\b|aubank/i },
   { key: 'federal', name: 'Federal Bank', short: 'FED', bg: '#003b73', fg: '#ffd200', re: /\bfederal bank\b|fedbnk/i },
   { key: 'idbi', name: 'IDBI Bank', short: 'IDBI', bg: '#00836c', fg: '#ffffff', re: /\bidbi\b|idbibk/i },

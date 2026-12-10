@@ -26,6 +26,7 @@ type CardTab = 'spends' | 'payments' | 'all';
   template: `
     <ion-content>
       <nx-back-header title="Card" fallback="/finance/cards">
+        @if (card()) { <a class="nx-icon-btn" routerLink="/finance/transactions/new" [queryParams]="{ account: id() }" aria-label="Add transaction on this card"><ion-icon name="add"></ion-icon></a> }
         @if (card()) { <a class="nx-icon-btn" [routerLink]="['/finance/cards', id(), 'edit']" aria-label="Edit card"><ion-icon name="create-outline"></ion-icon></a> }
       </nx-back-header>
       <main class="nx-page">

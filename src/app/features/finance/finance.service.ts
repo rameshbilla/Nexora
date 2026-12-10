@@ -1,10 +1,12 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { DataError } from '../../core/data/data-gateway';
 import { SecureStore } from '../../core/native/secure-storage';
 import { DataStore } from '../../core/state/data-store';
 import { nonTransactionReason } from '../../shared/domain/txn-filter';
 import { counterpartyOf, describeTransaction, TxnDescription } from '../../shared/domain/txn-label';
 import { parseBankAlert, ParsedBankAlert, resolveTxnAt } from '../../shared/domain/bank-alert-parser';
 import { matchAccount } from '../../shared/domain/account-match';
+import { canCheckBalance, parseBalanceReply } from '../../shared/domain/balance-enquiry';
 import { parseCardStatement } from '../../shared/domain/card-statement';
 import { isCategoryRule, learnedCategory, payeeKey, samePayee } from '../../shared/domain/category-rules';
 import { duplicateCopies, transactionDedupeKey } from '../../shared/domain/dedupe';
@@ -515,6 +517,21 @@ export class FinanceService {
     return this.store.transactions.patch(id, { bank_account_id: bankAccountId });
   }
 
+  /**
+   * Changes the date (and time) of a transaction the user added. Alerts from the bank keep the
+   * bank's time: only manual entries can be re-dated.
+   */
+  async setDate(id: string, date: string, time = '12:00'): Promise<void> {
+    const t = this.store.transactions.items().find((x) => x.id === id);
+    if (!t) throw new DataError('Transaction not found.', 'not_found');
+    if (t.source !== 'manual') throw new DataError('Only transactions you added can be re-dated.', 'validation');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) throw new DataError('Enter a valid date and time.', 'validation');
+    const at = new Date(`${date}T${time}:00`);
+    if (Number.isNaN(at.getTime())) throw new DataError('Enter a valid date and time.', 'validation');
+    if (at.getTime() > Date.now() + 5 * 60_000) throw new DataError('The date cannot be in the future.', 'validation');
+    await this.store.transactions.patch(id, { txn_at: at.toISOString() });
+  }
+
   setSelfTransfer(id: string, value: boolean) {
     return this.store.transactions.patch(id, { is_self_transfer: value });
   }
@@ -547,14 +564,40 @@ export class FinanceService {
   reportedBalance(accountId: string): { balance: Paise; at: string; txnId: string } | null {
     const messages = new Map(this.store.messages.items().map((m) => [m.id, m]));
     const list = this.cardTransactions(accountId).sort((a, b) => b.txn_at.localeCompare(a.txn_at));
+    let fromAlert: { balance: Paise; at: string; txnId: string } | null = null;
     for (const t of list) {
       const m = t.source_message_id ? messages.get(t.source_message_id) : undefined;
       if (!m) continue;
       const b = parseBankAlert(m.snippet, new Date(m.received_at))?.balance;
-      if (b !== null && b !== undefined) return { balance: b, at: m.received_at, txnId: t.id };
+      if (b !== null && b !== undefined) {
+        fromAlert = { balance: b, at: m.received_at, txnId: t.id };
+        break;
+      }
     }
-    return null;
+    // A newer balance-only SMS (the reply to a missed-call balance check) wins.
+    const reply = this.balanceReplies().get(accountId);
+    return reply && (!fromAlert || reply.at > fromAlert.at) ? { balance: reply.balance, at: reply.at, txnId: '' } : fromAlert;
   }
+
+  /**
+   * Latest balance-only SMS per account: the bank's answer to a missed-call balance check.
+   * Matched to the account like alerts are (account digits, else the bank).
+   */
+  readonly balanceReplies = computed(() => {
+    const out = new Map<string, { balance: Paise; at: string }>();
+    const accounts = this.accounts().filter((a) => !a.deleted_at && canCheckBalance(a));
+    if (!accounts.length) return out;
+    for (const m of this.store.messages.items()) {
+      if (m.channel !== 'sms' || m.deleted_at || (m.category !== 'banking' && m.category !== 'uncategorized')) continue;
+      const r = parseBalanceReply(m.snippet);
+      if (!r) continue;
+      const a = matchAccount({ accountLast4: r.accountLast4, bank: null, text: m.snippet, sender: m.sender }, accounts);
+      if (!a) continue;
+      const prev = out.get(a.id);
+      if (!prev || m.received_at > prev.at) out.set(a.id, { balance: r.balance, at: m.received_at });
+    }
+    return out;
+  });
 
   removeBankAccount(id: string) {
     return this.store.bankAccounts.remove(id);

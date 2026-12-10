@@ -6,13 +6,15 @@ import { parseRupees } from '../../shared/domain/money';
 import { BankAccount } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
-import { InrPipe } from '../../shared/ui/pipes';
+import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
+import { canCheckBalance } from '../../shared/domain/balance-enquiry';
+import { BalanceCheckComponent } from './balance-check.component';
 import { errorText, last4 } from '../../shared/validators/validators';
 import { FinanceService } from './finance.service';
 
 @Component({
   selector: 'nx-bank-accounts',
-  imports: [IonContent, IonIcon, ReactiveFormsModule, BackHeaderComponent, EmptyStateComponent, InrPipe],
+  imports: [IonContent, IonIcon, ReactiveFormsModule, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe, BalanceCheckComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -54,9 +56,15 @@ import { FinanceService } from './finance.service';
         <div class="nx-section-head"><h2>Your accounts</h2></div>
         <div class="nx-list">
           @for (a of svc.accounts(); track a.id) {
-            <div class="nx-row">
-              <span class="nx-tile" [class]="'nx-tile ' + (a.account_type === 'credit_card' ? 'violet' : 'green')"><ion-icon [name]="a.account_type === 'credit_card' ? 'card-outline' : 'wallet-outline'"></ion-icon></span>
-              <span class="body"><span class="title">{{ a.bank_name }} ••{{ a.last4 }}</span><span class="sub">{{ typeLabel(a) }}{{ a.nickname ? ' · ' + a.nickname : '' }}</span></span>
+            <div class="acct">
+              <div class="nx-row">
+                <span class="nx-tile" [class]="'nx-tile ' + (a.account_type === 'credit_card' ? 'violet' : 'green')"><ion-icon [name]="a.account_type === 'credit_card' ? 'card-outline' : 'wallet-outline'"></ion-icon></span>
+                <span class="body"><span class="title">{{ a.bank_name }} ••{{ a.last4 }}</span><span class="sub">{{ typeLabel(a) }}{{ a.nickname ? ' · ' + a.nickname : '' }}</span></span>
+                @if (canCheck(a)) {
+                  @if (svc.reportedBalance(a.id); as r) { <span class="trail bal"><b>{{ r.balance | inr }}</b><small>{{ r.at | shortDate }}</small></span> }
+                }
+              </div>
+              @if (canCheck(a)) { <nx-balance-check class="check" [account]="a" /> }
             </div>
           } @empty {
             <nx-empty-state icon="wallet-outline" title="No accounts yet" text="Add your bank accounts so alerts are matched to the right one." />
@@ -65,12 +73,19 @@ import { FinanceService } from './finance.service';
       </main>
     </ion-content>
   `,
-  styles: `.small { font-size: 12px; margin: 0; }`,
+  styles: `
+    .small { font-size: 12px; margin: 0; }
+    .acct { display: flex; flex-direction: column; }
+    .check { padding: 0 14px 10px 66px; }
+    .bal { display: flex; flex-direction: column; align-items: flex-end; }
+    .bal small { font-size: 11px; color: var(--nx-muted); }
+  `,
 })
 export class BankAccountsPage implements OnInit {
   readonly svc = inject(FinanceService);
   private readonly toast = inject(ToastService);
   readonly adding = signal(false);
+  readonly canCheck = canCheckBalance;
   readonly busy = signal(false);
   readonly form = inject(NonNullableFormBuilder).group({
     bank_name: ['', [Validators.required, Validators.maxLength(60)]],

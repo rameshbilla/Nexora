@@ -14,6 +14,10 @@ export type ChannelFilter = 'all' | 'email' | 'sms';
 /** Route slug of the group that holds non-transaction messages (not a stored category). */
 export const OTHER_GROUP = 'other';
 export const OTHER_GROUP_META = { label: 'Other messages', icon: 'chatbubble-ellipses-outline', color: 'teal' } as const;
+/** Every message (except spam), newest first: the place to find something that just arrived. */
+export const ALL_GROUP = 'all';
+export const ALL_GROUP_META = { label: 'All messages', icon: 'albums-outline', color: 'blue' } as const;
+export type MessageGroup = MessageCategorySlug | typeof OTHER_GROUP | typeof ALL_GROUP;
 
 export interface CategorySummary {
   slug: MessageCategorySlug;
@@ -87,6 +91,17 @@ export class MessagesService {
     }).filter((c) => c.total > 0 || c.slug === 'important' || c.slug === 'otp');
   });
 
+  /** Everything except spam, newest first. */
+  readonly everything = computed(() => this.all().filter((m) => m.category !== 'spam'));
+
+  /** The "All messages" row. */
+  readonly allSummary = computed(() => {
+    const list = this.everything();
+    const unread = list.filter((m) => !m.is_read).length;
+    const latest = list[0];
+    return { total: list.length, unread, latest };
+  });
+
   /** The "Other messages" row: everything that is not a transaction, reminder or account update. */
   readonly otherSummary = computed(() => {
     const list = this.others();
@@ -117,7 +132,8 @@ export class MessagesService {
     }
   }
 
-  inCategory(slug: MessageCategorySlug | typeof OTHER_GROUP): Message[] {
+  inCategory(slug: MessageGroup): Message[] {
+    if (slug === ALL_GROUP) return this.everything();
     if (slug === OTHER_GROUP) return this.others();
     if (slug === 'spam') return this.spam();
     if (slug === 'personal') return this.personal();

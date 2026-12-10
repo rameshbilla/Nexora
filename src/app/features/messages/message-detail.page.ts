@@ -32,7 +32,7 @@ import { MessagesService } from './messages.service';
           <button class="nx-icon-btn" type="button" (click)="remove()" aria-label="Delete message"><ion-icon name="trash-outline"></ion-icon></button>
         }
       </nx-back-header>
-      <main class="nx-page" (touchstart)="touchStart($event)" (touchmove)="touchMove($event)" (touchend)="touchEnd($event)" (touchcancel)="touchEnd($event)">
+      <main class="nx-page" data-no-tab-swipe (touchstart)="touchStart($event)" (touchmove)="touchMove($event)" (touchend)="touchEnd($event)" (touchcancel)="touchEnd($event)">
         @if (msg(); as m) {
           @if (siblings().length > 1) {
             <nav class="pager" aria-label="Next and previous messages">

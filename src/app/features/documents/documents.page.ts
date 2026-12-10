@@ -36,8 +36,8 @@ const LABELS: Record<DocumentBucket, string> = {
     <ion-content>
       <nx-back-header title="Documents" fallback="/tabs/profile" />
       <main class="nx-page">
-        <div class="nx-segment">
-          @for (b of buckets; track b) { <button type="button" [class.active]="bucket() === b" (click)="bucket.set(b)">{{ labels[b] }}</button> }
+        <div class="nx-segment" role="tablist" aria-label="Folders">
+          @for (b of buckets; track b) { <button type="button" role="tab" [attr.aria-selected]="bucket() === b" [class.active]="bucket() === b" (click)="bucket.set(b)">{{ labels[b] }}</button> }
         </div>
         <label class="nx-card upload" for="doc-file">
           <ion-icon name="cloud-upload-outline"></ion-icon>

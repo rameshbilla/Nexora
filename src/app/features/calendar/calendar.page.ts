@@ -26,7 +26,7 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
       </header>
 
       <main class="nx-page">
-        <section class="nx-card cal" aria-label="Month calendar" (touchstart)="swipeStart($event)" (touchend)="swipeEnd($event)">
+        <section class="nx-card cal" aria-label="Month calendar" data-no-tab-swipe (touchstart)="swipeStart($event)" (touchend)="swipeEnd($event)">
           <div class="mhead">
             <button class="nx-icon-btn" type="button" (click)="go(-1)" aria-label="Previous month"><ion-icon name="chevron-back"></ion-icon></button>
             <h2>{{ label() }}</h2>

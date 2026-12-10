@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
 import { parseBankAlert } from '../../shared/domain/bank-alert-parser';
-import { longDate } from '../../shared/domain/dates';
+import { longDate, toIsoDate } from '../../shared/domain/dates';
 import { Message, Transaction } from '../../shared/models/domain';
 import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
@@ -30,7 +30,7 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
       <nx-back-header title="Transaction" fallback="/tabs/finance" />
       <main class="nx-page swipe" [class.settling]="!dragging()" [class.in-left]="slide() === 'left'" [class.in-right]="slide() === 'right'"
         [style.transform]="pageTransform()" [style.opacity]="pageOpacity()"
-        (touchstart)="touchStart($event)" (touchmove)="touchMove($event)" (touchend)="touchEnd($event)" (touchcancel)="touchEnd($event)">
+        data-no-tab-swipe (touchstart)="touchStart($event)" (touchmove)="touchMove($event)" (touchend)="touchEnd($event)" (touchcancel)="touchEnd($event)">
         @if (txn(); as t) {
           @if (siblings().length > 1) {
             <nav class="pager" aria-label="Next and previous transactions">
@@ -115,6 +115,12 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
           }
 
           <section class="nx-card">
+            @if (t.source === 'manual') {
+              <div class="nx-grid-2 when">
+                <div class="nx-field"><label for="td-date">Date</label><input id="td-date" type="date" [value]="dateOf(t.txn_at)" [max]="today" (change)="setDate($any($event.target).value, timeOf(t.txn_at))" [disabled]="busy()" /></div>
+                <div class="nx-field"><label for="td-time">Time</label><input id="td-time" type="time" [value]="timeOf(t.txn_at)" (change)="setDate(dateOf(t.txn_at), $any($event.target).value)" [disabled]="busy()" /></div>
+              </div>
+            }
             <div class="nx-field">
               <span class="catlbl"><label for="td-cat">Category</label><a routerLink="/finance/categories" [queryParams]="{ txn: t.id }">+ New category</a></span>
               <select id="td-cat" [value]="t.category_id ?? ''" (change)="setCategory($any($event.target).value)">
@@ -431,6 +437,21 @@ export class TransactionDetailPage implements OnInit {
       () => (v ? this.pol.linkPayment(this.id(), kind === 'p' ? { policyId: id } : { loanId: id }) : this.pol.unlinkPayment(this.id())),
       v ? 'Linked' : 'Link removed',
     );
+  }
+
+  readonly today = toIsoDate(new Date());
+
+  /** Local date "YYYY-MM-DD" and time "HH:MM" of a stored timestamp, for the date and time inputs. */
+  dateOf(iso: string): string {
+    return toIsoDate(new Date(iso));
+  }
+  timeOf(iso: string): string {
+    const d = new Date(iso);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  setDate(date: string, time: string) {
+    if (!date || !time) return;
+    return this.run(() => this.svc.setDate(this.id(), date, time), 'Date updated');
   }
 
   setAccount(v: string) {

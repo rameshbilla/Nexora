@@ -492,3 +492,33 @@
   outline: 2px solid var(--nx-primary);
   outline-offset: 2px;
 }
+
+/* Swipe right to delete (SwipeDeleteDirective). */
+.nx-swipe {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+
+  > .nx-swipe-strip {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 20px;
+    background: var(--nx-danger);
+    color: #fff;
+    font: 600 14px var(--nx-font-body);
+    opacity: 0;
+    pointer-events: none;
+
+    ion-icon { font-size: 22px; transition: transform .15s; }
+    &.armed ion-icon { transform: scale(1.25); }
+  }
+
+  /* The row that moves (the strip's next sibling). */
+  > .nx-swipe-strip + * {
+    position: relative;
+    background: var(--nx-surface);
+  }
+}

@@ -4,7 +4,9 @@ import { SecureStore } from '../../core/native/secure-storage';
 import { DeviceSms, isPersonalSender, SMS_SOURCE } from '../../core/native/sms-inbox';
 import { DataStore } from '../../core/state/data-store';
 import { Message, NewRow } from '../../shared/models/domain';
+import { parseBalanceReply } from '../../shared/domain/balance-enquiry';
 import { parseBankAlert } from '../../shared/domain/bank-alert-parser';
+import { detectBank } from '../../shared/domain/txn-label';
 import { extractOtp, isOtpExpired, looksLikeOtp, otpExpiry } from '../../shared/domain/otp';
 import { parseCardPayment, parseCardStatement } from '../../shared/domain/card-statement';
 import { CardBillsService } from '../bills/card-bills.service';
@@ -151,16 +153,21 @@ export class SmsImportService {
     const statement = isOtp || personal ? null : parseCardStatement(sms.body, receivedAt, sms.sender);
     const parsed = isOtp || statement || personal ? null : parseBankAlert(sms.body, receivedAt);
     const card = statement ? 'Card statement' : isOtp || parsed || personal ? null : parseCardPayment(sms.body, sms.sender) ? 'Card payment received' : null;
+    // The bank's reply to a missed-call balance check: no transaction, just the balance.
+    const balanceReply = !isOtp && !parsed && !card && !personal && parseBalanceReply(sms.body) !== null;
+    // Other SMS from a bank's sender id (account updates, KYC, limits…) belong under Banking, not
+    // "Other messages". Promotions from banks are still moved to "Other messages" by the list rules.
+    const fromBank = !isOtp && !personal && detectBank(senderName(sms.sender)) !== null;
     const preview = (isOtp ? sms.body.replace(/\b\d{4,8}\b/g, '••••') : sms.body).replace(/\s+/g, ' ').slice(0, 500);
     const row: NewRow<'messages'> = {
       connected_account_id: null,
       channel: 'sms',
       external_id: `sms:${sms.id}`,
       sender: senderName(sms.sender),
-      subject: isOtp ? 'One-time password' : parsed ? `${parsed.direction === 'credit' ? 'Credit' : 'Debit'} alert` : (card ?? preview.slice(0, 60)),
+      subject: isOtp ? 'One-time password' : parsed ? `${parsed.direction === 'credit' ? 'Credit' : 'Debit'} alert` : balanceReply ? 'Balance update' : (card ?? preview.slice(0, 60)),
       snippet: preview,
       received_at: receivedAt.toISOString(),
-      category: personal ? 'personal' : isOtp ? 'otp' : parsed || card ? 'banking' : 'uncategorized',
+      category: personal ? 'personal' : isOtp ? 'otp' : parsed || card || balanceReply || fromBank ? 'banking' : 'uncategorized',
       category_source: 'rule',
       confidence: null,
       is_important: false,

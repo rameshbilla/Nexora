@@ -105,6 +105,29 @@ export class CardVaultService {
     this.version.update((v) => v + 1);
   }
 
+  /**
+   * Every saved card's details (and secrets), after one verification, for the encrypted backup.
+   * Null if verification is cancelled.
+   */
+  async exportAll(): Promise<Array<{ cardId: string; pub: CardPublic; secrets: CardSecrets | null }> | null> {
+    const ids = await this.index();
+    if (!ids.length) return [];
+    if (!(await this.unlock('Back up card details'))) return null;
+    const out: Array<{ cardId: string; pub: CardPublic; secrets: CardSecrets | null }> = [];
+    for (const id of ids) {
+      const pub = await this.getPublic(id);
+      if (!pub) continue;
+      const sec = (await SecureStore.get({ key: secKey(id) })).value;
+      out.push({ cardId: id, pub, secrets: sec ? (JSON.parse(sec) as CardSecrets) : null });
+    }
+    return out;
+  }
+
+  /** Card ids that have details saved on this phone. */
+  savedIds(): Promise<string[]> {
+    return this.index();
+  }
+
   /** Wipes every saved card (sign-out / account deletion). */
   async wipe(): Promise<void> {
     for (const id of await this.index()) {

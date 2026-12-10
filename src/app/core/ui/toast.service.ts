@@ -18,6 +18,19 @@ export class ToastService {
     await t.present();
   }
 
+  /** A message with one action button (e.g. "Undo"); the action runs only if tapped. */
+  async withAction(message: string, action: string, run: () => void | Promise<void>, duration = 4000): Promise<void> {
+    const t = await this.toasts.create({
+      message,
+      duration,
+      position: 'bottom',
+      color: 'dark',
+      cssClass: 'nx-toast',
+      buttons: [{ text: action, role: 'action', handler: () => void run() }],
+    });
+    await t.present();
+  }
+
   /** Shows a user-safe message for any thrown error. */
   error(err: unknown, fallback = 'Something went wrong. Please try again.'): Promise<void> {
     const msg = err instanceof DataError || (err instanceof Error && err.name === 'AuthError') ? err.message : fallback;
