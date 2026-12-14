@@ -71,6 +71,32 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    key: 'notes',
+    match: (p) => p === '/notes',
+    steps: [
+      { title: 'Your notes 📝', text: 'Write notes with checklists, colours, files and reminders. They are private to your account and work offline too.' },
+      { target: '[aria-label="New note"]', title: 'New note', text: 'Tap + to write a note. It saves by itself as you type.' },
+      { target: '[aria-label="New voice note"]', title: 'Voice note', text: 'Tap the mic and just speak: your words are typed into a new note.' },
+      { target: '[aria-label="Search notes"]', title: 'Search & sort', text: 'Find a note by its title, text or #tag. Sort by recently updated, date created or title.' },
+      { target: '[aria-label="Note lists"]', title: 'Lists', text: 'Switch between All, Pinned, Favorites, Archived and Trash. Notes in Trash are deleted after 30 days.' },
+      { target: '[aria-label="Quick filters"]', title: 'Quick filters', text: 'Tap a folder, category, tag or colour to show only those notes.' },
+      { target: 'nx-note-card [aria-label^="Actions for"]', title: 'Note actions', text: 'Tap ⋮ to pin, favorite, archive, colour, share, set a reminder, move to a folder or delete.' },
+      { target: '[aria-label="Folders, categories and tags"]', title: 'Organize', text: 'Create, rename or delete folders and categories, and tidy up your tags.' },
+      { target: '[aria-label="Note reminders"]', title: 'Reminders', text: 'See every note with a reminder, and change or clear them.' },
+    ],
+  },
+  {
+    key: 'note-editor',
+    match: (p) => p === '/notes/new' || /^\/notes\/[^/]+\/edit$/.test(p),
+    steps: [
+      { target: '[aria-label="Dictate by voice"]', title: 'Type by voice 🎤', text: 'Tap the mic and speak. Say "comma", "full stop" or "new line" for punctuation, and "checklist" or "bullet list" to start a list. Tap Stop or pause to finish.' },
+      { target: '[aria-label="Formatting"]', title: 'Formatting', text: 'Bold, headings, bullet and numbered lists, checklists, alignment, text colour, highlight and links. Scroll the bar sideways for more.' },
+      { target: '[aria-label="Save now"]', title: 'Autosave', text: 'Your note saves a second after you stop typing. The status shows Saving… then Saved. Tap ✓ to save straight away.' },
+      { target: 'details.more', title: 'More options', text: 'Pick a colour, folder, category and tags, or set a reminder for this note.' },
+      { target: 'section.files', title: 'Attachments', text: 'Add photos or PDFs. They are stored privately in your account.' },
+    ],
+  },
+  {
     key: 'assistant',
     match: (p) => p === '/assistant',
     steps: [

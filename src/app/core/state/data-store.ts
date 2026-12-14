@@ -46,6 +46,9 @@ export class DataStore {
   readonly vaultDocuments = new Collection(this.gw, 'vault_documents', { orderBy: 'created_at' });
   readonly vaultSources = new Collection(this.gw, 'vault_document_sources', { orderBy: 'created_at', ascending: true });
   readonly vaultDocTags = new Collection(this.gw, 'vault_document_tags', { orderBy: 'created_at' });
+  readonly noteFolders = new Collection(this.gw, 'note_folders', { orderBy: 'name', ascending: true });
+  readonly notes = new Collection(this.gw, 'notes', { orderBy: 'edited_at' });
+  readonly noteAttachments = new Collection(this.gw, 'note_attachments', { orderBy: 'created_at' });
   /** EMIs the user marked paid / not paid by hand (one row per loan instalment). */
   readonly emiPayments = new Collection(this.gw, 'emi_payments', { orderBy: 'due_date', ascending: true });
 
@@ -82,6 +85,9 @@ export class DataStore {
     this.vaultDocuments,
     this.vaultSources,
     this.vaultDocTags,
+    this.noteFolders,
+    this.notes,
+    this.noteAttachments,
   ] as const;
 
   /** Loads the tables that the Home dashboard needs. */

@@ -307,7 +307,7 @@ export interface NetWorthItem extends Owned {
   note: string;
 }
 
-export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault';
+export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault' | 'note';
 
 export interface Reminder extends Owned {
   entity_type: ReminderEntity;
@@ -329,7 +329,7 @@ export interface AppNotification extends Owned {
   link: string | null;
 }
 
-export type DocumentBucket = 'policy-documents' | 'bills-and-receipts' | 'bank-statements' | 'personal-documents' | 'warranty-documents';
+export type DocumentBucket = 'policy-documents' | 'bills-and-receipts' | 'bank-statements' | 'personal-documents' | 'warranty-documents' | 'note-attachments';
 
 export interface StoredDocument extends Owned {
   bucket: DocumentBucket;
@@ -510,6 +510,44 @@ export interface VaultDocumentTag extends Owned {
 
 export type TileColor = 'blue' | 'green' | 'orange' | 'red' | 'violet' | 'amber' | 'teal';
 
+// ---------------------------------------------------------------- Notes
+
+/** A note's background / colour label. */
+export type NoteColor = 'default' | TileColor;
+export type NoteFolderKind = 'folder' | 'category';
+
+/** A user-made folder or category for notes. */
+export interface NoteFolder extends Owned {
+  kind: NoteFolderKind;
+  name: string;
+  color: TileColor;
+}
+
+export interface Note extends Owned {
+  title: string;
+  /** Sanitised HTML. */
+  content: string;
+  folder_id: Uuid | null;
+  category_id: Uuid | null;
+  tags: string[];
+  color: NoteColor;
+  is_pinned: boolean;
+  is_favorite: boolean;
+  is_archived: boolean;
+  /** Set while the note is in Trash. */
+  trashed_at: IsoDateTime | null;
+  reminder_at: IsoDateTime | null;
+  last_viewed_at: IsoDateTime | null;
+  /** When the title or text last changed ("Last modified"). */
+  edited_at: IsoDateTime;
+}
+
+/** A file attached to a note (the file itself is a `documents` row). */
+export interface NoteAttachment extends Owned {
+  note_id: Uuid;
+  document_id: Uuid;
+}
+
 /** Union of every table the app reads or writes, keyed by table name. */
 export interface Tables {
   user_settings: UserSettings;
@@ -546,6 +584,9 @@ export interface Tables {
   vault_documents: VaultDocument;
   vault_document_sources: VaultSource;
   vault_document_tags: VaultDocumentTag;
+  note_folders: NoteFolder;
+  notes: Note;
+  note_attachments: NoteAttachment;
 }
 
 export type TableName = keyof Tables;

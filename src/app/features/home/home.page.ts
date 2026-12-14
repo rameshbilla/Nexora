@@ -119,14 +119,14 @@ import { DashboardService } from './dashboard.service';
           </div>
         }
 
-        <section class="quick" aria-label="Shortcuts">
-          <div class="qrow" #qrow (scroll)="onQuickScroll(qrow)">
-            @for (q of quick; track q.link) {
-              <a class="nx-card qk" [routerLink]="q.link"><span [class]="'nx-tile ' + q.color"><ion-icon [name]="q.icon"></ion-icon></span><span><b>{{ q.label }}</b><span class="nx-muted">{{ q.hint }}</span></span></a>
-            }
-          </div>
-          <div class="qdots" aria-hidden="true">@for (p of quickPages; track p) { <span [class.on]="quickPage() === p"></span> }</div>
-        </section>
+        <nav class="nx-card quick" aria-label="Shortcuts">
+          @for (q of quick; track q.link) {
+            <a class="qk" [routerLink]="q.link" [attr.aria-label]="q.label + ': ' + q.hint" [title]="q.hint">
+              <span [class]="'nx-tile ' + q.color"><ion-icon [name]="q.icon" aria-hidden="true"></ion-icon></span>
+              <span class="ql">{{ q.label }}</span>
+            </a>
+          }
+        </nav>
 
         <div class="nx-section-head">
           <h2>Upcoming Alerts</h2>
@@ -197,17 +197,12 @@ import { DashboardService } from './dashboard.service';
     .anomaly .links { display: flex; gap: 16px; margin-top: 4px; }
     .anomaly .links a, .anomaly .links button { background: none; border: 0; padding: 0; color: var(--nx-primary); font: 500 13px var(--nx-font-body); cursor: pointer; text-decoration: none; }
     .sheet-link { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12.5px; color: inherit; opacity: .9; text-decoration: underline; }
-    .quick { display: flex; flex-direction: column; gap: 8px; }
-    .qrow { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 12px) / 2); gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: -4px -2px; padding: 4px 2px 6px; }
-    .qrow::-webkit-scrollbar { display: none; }
-    .qrow .qk { scroll-snap-align: start; }
-    @media (min-width: 720px) { .qrow { grid-auto-columns: calc((100% - 36px) / 4); } }
-    .qdots { display: flex; justify-content: center; gap: 6px; }
-    .qdots span { width: 6px; height: 6px; border-radius: 3px; background: var(--nx-line); transition: width .2s, background .2s; }
-    .qdots span.on { width: 16px; background: var(--nx-primary); }
-    .qk { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; padding: 12px; }
-    .qk > span:last-child { display: flex; flex-direction: column; gap: 1px; font-size: 13.5px; min-width: 0; }
-    .qk .nx-muted { font-size: 11.5px; }
+    .quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 6px; padding: 14px 8px; }
+    @media (min-width: 720px) { .quick { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+    .qk { display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: inherit; border-radius: 12px; padding: 2px 0; -webkit-tap-highlight-color: transparent; }
+    .qk:active .nx-tile { transform: scale(.94); }
+    .qk .nx-tile { transition: transform .12s; }
+    .qk .ql { font-size: 11.5px; font-weight: 600; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
     .ask { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
     .ask .body { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
     .ask .nx-muted { font-size: 12.5px; }
@@ -220,22 +215,16 @@ export class HomePage implements OnInit {
   private readonly bills = inject(BillsService);
   readonly insights = inject(InsightsService);
   readonly hidden = signal(false);
-  /** Shortcut cards, two per view; swipe sideways for more. */
+  /** Shortcut icons: every feature at a glance, in a grid (no sideways scrolling). */
   readonly quick = [
-    { link: '/finance/report', icon: 'document-text-outline', color: 'orange', label: 'Monthly report', hint: 'Where your money went' },
+    { link: '/finance/report', icon: 'document-text-outline', color: 'orange', label: 'Report', hint: 'Where your money went this month' },
     { link: '/finance/net-worth', icon: 'trending-up-outline', color: 'violet', label: 'Net worth', hint: 'Own − owe' },
-    { link: '/vault', icon: 'document-lock-outline', color: 'blue', label: 'Personal Vault', hint: 'IDs, certificates, RC' },
+    { link: '/vault', icon: 'document-lock-outline', color: 'blue', label: 'Vault', hint: 'IDs, certificates, RC' },
     { link: '/documents', icon: 'folder-open-outline', color: 'teal', label: 'Documents', hint: 'Uploaded files' },
     { link: '/warranties', icon: 'shield-half-outline', color: 'green', label: 'Warranties', hint: 'Cover and claims' },
     { link: '/settings/passwords', icon: 'key-outline', color: 'amber', label: 'Passwords', hint: 'Saved logins' },
+    { link: '/notes', icon: 'create-outline', color: 'red', label: 'Notes', hint: 'Lists, ideas, reminders' },
   ] as const;
-  readonly quickPages = [0, 1, 2];
-  readonly quickPage = signal(0);
-
-  onQuickScroll(el: HTMLElement): void {
-    const max = el.scrollWidth - el.clientWidth;
-    this.quickPage.set(max > 0 ? Math.round((el.scrollLeft / max) * (this.quickPages.length - 1)) : 0);
-  }
   readonly topAlerts = computed(() => this.dash.alerts().slice(0, 4));
   readonly change = computed(() => this.dash.summary().incomeChangePct);
   readonly showSheet = signal(false);
