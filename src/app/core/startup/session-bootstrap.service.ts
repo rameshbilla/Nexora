@@ -19,6 +19,7 @@ import { PushRegistrationService } from '../notifications/push-registration.serv
 import { ShareIntake, SharedPayload } from '../native/share-intake';
 import { AppLockService } from '../security/app-lock.service';
 import { SettingsService } from '../settings/settings.service';
+import { AppConfigService } from '../config/app-config.service';
 import { DataStore } from '../state/data-store';
 
 /**
@@ -44,6 +45,7 @@ export class SessionBootstrapService {
   private readonly budgets = inject(BudgetAlertService);
   private readonly insights = inject(InsightsService);
   private readonly widget = inject(WidgetService);
+  private readonly appConfig = inject(AppConfigService);
   private started = false;
 
   async start(): Promise<void> {
@@ -53,6 +55,9 @@ export class SessionBootstrapService {
     await this.settings.load().catch(() => undefined);
     await this.lock.init();
     this.store.startRealtime();
+    // Admin Console: device / version statistics, feature switches and the user's Home layout.
+    void this.appConfig.heartbeat();
+    void this.appConfig.loadPrefs();
 
     window.addEventListener('online', () => void this.flush());
     void this.flush();
@@ -83,6 +88,8 @@ export class SessionBootstrapService {
         void this.flush();
         void this.local.purgeExpiredOtps();
         void this.sms.importNew().catch(() => undefined);
+        void this.appConfig.load();
+        void this.appConfig.heartbeat();
       });
       // First import, then keep SMS (and OTPs) current while the app is open.
       void this.sms.importNew().catch(() => undefined).finally(() => void this.smsWatch.start());
@@ -112,5 +119,6 @@ export class SessionBootstrapService {
     this.started = false;
     this.store.reset();
     this.settings.reset();
+    this.appConfig.resetUser();
   }
 }

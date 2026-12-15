@@ -1,0 +1,24 @@
+/** Shortcut icons on the Home screen. `id` is what the user's saved layout refers to. */
+export interface HomeShortcut {
+  id: string;
+  link: string;
+  icon: string;
+  color: string;
+  label: string;
+  hint: string;
+}
+
+export const HOME_SHORTCUTS: readonly HomeShortcut[] = [
+  { id: 'money', link: '/money', icon: 'wallet-outline', color: 'blue', label: 'Daily Money', hint: 'Income, expenses and transfers' },
+  { id: 'chits', link: '/chits', icon: 'people-outline', color: 'violet', label: 'Chits', hint: 'Chit funds and instalments' },
+  { id: 'lending', link: '/lending', icon: 'cash-outline', color: 'green', label: 'Lending', hint: 'Money lent and borrowed, with interest' },
+  { id: 'bank_interest', link: '/bank-interest', icon: 'business-outline', color: 'teal', label: 'Bank Interest', hint: 'Daily interest on savings, FD and RD' },
+  { id: 'overview', link: '/money/overview', icon: 'pie-chart-outline', color: 'amber', label: 'Overview', hint: 'All finance in one view' },
+  { id: 'report', link: '/finance/report', icon: 'document-text-outline', color: 'orange', label: 'Report', hint: 'Where your money went this month' },
+  { id: 'net_worth', link: '/finance/net-worth', icon: 'trending-up-outline', color: 'violet', label: 'Net worth', hint: 'Own − owe' },
+  { id: 'vault', link: '/vault', icon: 'document-lock-outline', color: 'blue', label: 'Vault', hint: 'IDs, certificates, RC' },
+  { id: 'documents', link: '/documents', icon: 'folder-open-outline', color: 'teal', label: 'Documents', hint: 'Uploaded files' },
+  { id: 'warranties', link: '/warranties', icon: 'shield-half-outline', color: 'green', label: 'Warranties', hint: 'Cover and claims' },
+  { id: 'passwords', link: '/settings/passwords', icon: 'key-outline', color: 'amber', label: 'Passwords', hint: 'Saved logins' },
+  { id: 'notes', link: '/notes', icon: 'create-outline', color: 'red', label: 'Notes', hint: 'Lists, ideas, reminders' },
+];

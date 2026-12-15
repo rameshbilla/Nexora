@@ -12,6 +12,9 @@ import { BillsService } from '../bills/bills.service';
 import { FinanceService } from '../finance/finance.service';
 import { InsightsService } from '../finance/insights.service';
 import { DashboardService } from './dashboard.service';
+import { HOME_SHORTCUTS } from './home-shortcuts';
+import { arrangeItems } from '../../core/config/app-config';
+import { AppConfigService } from '../../core/config/app-config.service';
 
 @Component({
   selector: 'nx-home',
@@ -148,13 +151,14 @@ import { DashboardService } from './dashboard.service';
         }
 
         <nav class="nx-card quick" aria-label="Shortcuts">
-          @for (q of quick; track q.link) {
+          @for (q of quick(); track q.id) {
             <a class="qk" [routerLink]="q.link" [attr.aria-label]="q.label + ': ' + q.hint" [title]="q.hint">
               <span [class]="'nx-tile ' + q.color"><ion-icon [name]="q.icon" aria-hidden="true"></ion-icon></span>
               <span class="ql">{{ q.label }}</span>
             </a>
           }
         </nav>
+        <a class="customise" routerLink="/settings/dashboard"><ion-icon name="grid-outline" aria-hidden="true"></ion-icon> Customise shortcuts</a>
 
         <div class="nx-section-head">
           <h2>Upcoming Alerts</h2>
@@ -248,6 +252,7 @@ import { DashboardService } from './dashboard.service';
     .qk:active .nx-tile { transform: scale(.94); }
     .qk .nx-tile { transition: transform .12s; }
     .qk .ql { font-size: 11.5px; font-weight: 600; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+    .customise { display: inline-flex; align-items: center; gap: 6px; align-self: flex-end; margin-top: -6px; font-size: 12.5px; font-weight: 600; color: var(--nx-primary); text-decoration: none; }
     .ask { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
     .ask .body { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
     .ask .nx-muted { font-size: 12.5px; }
@@ -261,21 +266,12 @@ export class HomePage implements OnInit {
   private readonly bills = inject(BillsService);
   readonly insights = inject(InsightsService);
   readonly hidden = signal(false);
-  /** Shortcut icons: every feature at a glance, in a grid (no sideways scrolling). */
-  readonly quick = [
-    { link: '/money', icon: 'wallet-outline', color: 'blue', label: 'Daily Money', hint: 'Income, expenses and transfers' },
-    { link: '/chits', icon: 'people-outline', color: 'violet', label: 'Chits', hint: 'Chit funds and instalments' },
-    { link: '/lending', icon: 'cash-outline', color: 'green', label: 'Lending', hint: 'Money lent and borrowed, with interest' },
-    { link: '/bank-interest', icon: 'business-outline', color: 'teal', label: 'Bank Interest', hint: 'Daily interest on savings, FD and RD' },
-    { link: '/money/overview', icon: 'pie-chart-outline', color: 'amber', label: 'Overview', hint: 'All finance in one view' },
-    { link: '/finance/report', icon: 'document-text-outline', color: 'orange', label: 'Report', hint: 'Where your money went this month' },
-    { link: '/finance/net-worth', icon: 'trending-up-outline', color: 'violet', label: 'Net worth', hint: 'Own − owe' },
-    { link: '/vault', icon: 'document-lock-outline', color: 'blue', label: 'Vault', hint: 'IDs, certificates, RC' },
-    { link: '/documents', icon: 'folder-open-outline', color: 'teal', label: 'Documents', hint: 'Uploaded files' },
-    { link: '/warranties', icon: 'shield-half-outline', color: 'green', label: 'Warranties', hint: 'Cover and claims' },
-    { link: '/settings/passwords', icon: 'key-outline', color: 'amber', label: 'Passwords', hint: 'Saved logins' },
-    { link: '/notes', icon: 'create-outline', color: 'red', label: 'Notes', hint: 'Lists, ideas, reminders' },
-  ] as const;
+  private readonly config = inject(AppConfigService);
+  /** Shortcut icons in a grid, in the user's chosen order, without hidden or switched-off features. */
+  readonly quick = computed(() => {
+    const p = this.config.prefs();
+    return arrangeItems(HOME_SHORTCUTS, (q) => q.id, p.order, p.hidden).filter((q) => this.config.isAvailable(q.link));
+  });
   readonly topAlerts = computed(() => this.dash.alerts().slice(0, 4));
   readonly change = computed(() => this.dash.summary().incomeChangePct);
   readonly showSheet = signal(false);

@@ -1,9 +1,9 @@
-import { inject } from '@angular/core';
-import { Router, Routes } from '@angular/router';
-import { AdminService } from './features/admin/admin.service';
+import { Routes } from '@angular/router';
 import { authGuard, consentGuard, guestGuard, permissionsOnboardedGuard, unlockedGuard } from './core/auth/guards';
+import { featureGuard } from './core/config/feature.guard';
 
-const secure = [authGuard, consentGuard, unlockedGuard];
+// featureGuard: screens of features an admin has switched off open an explanation instead (data is kept).
+const secure = [authGuard, consentGuard, unlockedGuard, featureGuard];
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'tabs/home' },
@@ -20,7 +20,7 @@ export const routes: Routes = [
   // Main app
   { path: 'tabs', canActivate: [...secure, permissionsOnboardedGuard], loadChildren: () => import('./features/tabs/tabs.routes').then((m) => m.TABS_ROUTES) },
   { path: 'messages', canActivate: secure, loadChildren: () => import('./features/messages/messages.routes').then((m) => m.MESSAGES_ROUTES) },
-  { path: 'finance', canActivate: secure, loadChildren: () => import('./features/finance/finance.routes').then((m) => m.FINANCE_ROUTES) },
+  { path: 'finance', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/finance/finance.routes').then((m) => m.FINANCE_ROUTES) },
   { path: 'trips', canActivate: secure, loadChildren: () => import('./features/trips/trips.routes').then((m) => m.TRIPS_ROUTES) },
   { path: 'assistant', canActivate: secure, loadComponent: () => import('./features/assistant/assistant.page').then((m) => m.AssistantPage) },
   { path: 'review', canActivate: secure, loadComponent: () => import('./features/review/review.page').then((m) => m.ReviewPage) },
@@ -29,21 +29,16 @@ export const routes: Routes = [
   { path: 'warranties', canActivate: secure, loadChildren: () => import('./features/warranty/warranty.routes').then((m) => m.WARRANTY_ROUTES) },
   { path: 'vault', canActivate: secure, loadChildren: () => import('./features/personal-vault/personal-vault.routes').then((m) => m.VAULT_ROUTES) },
   { path: 'notes', canActivate: secure, loadChildren: () => import('./features/notes/notes.routes').then((m) => m.NOTES_ROUTES) },
-  { path: 'money', canActivate: secure, loadChildren: () => import('./features/money/money.routes').then((m) => m.MONEY_ROUTES) },
+  { path: 'money', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/money/money.routes').then((m) => m.MONEY_ROUTES) },
   { path: 'chits', canActivate: secure, loadChildren: () => import('./features/chits/chits.routes').then((m) => m.CHITS_ROUTES) },
   { path: 'lending', canActivate: secure, loadChildren: () => import('./features/lending/lending.routes').then((m) => m.LENDING_ROUTES) },
   { path: 'events', canActivate: secure, loadChildren: () => import('./features/events/events.routes').then((m) => m.EVENTS_ROUTES) },
   { path: 'bank-interest', canActivate: secure, loadChildren: () => import('./features/bank-interest/bank-interest.routes').then((m) => m.BANK_INTEREST_ROUTES) },
   { path: 'documents', canActivate: secure, loadComponent: () => import('./features/documents/documents.page').then((m) => m.DocumentsPage) },
-  { path: 'settings', canActivate: secure, loadChildren: () => import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES) },
+  { path: 'settings', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES) },
 
-  // Admin console: its own login (checked by the `admin` Edge Function), independent of user accounts.
-  { path: 'admin/login', loadComponent: () => import('./features/admin/admin-login.page').then((m) => m.AdminLoginPage) },
-  {
-    path: 'admin',
-    canActivate: [() => inject(AdminService).signedIn() || inject(Router).parseUrl('/admin/login')],
-    loadComponent: () => import('./features/admin/admin.page').then((m) => m.AdminPage),
-  },
+  // A feature an admin has switched off, paused or limited (see AppConfigService).
+  { path: 'unavailable', canActivate: [authGuard], loadComponent: () => import('./features/unavailable/feature-unavailable.page').then((m) => m.FeatureUnavailablePage) },
 
   { path: '**', redirectTo: 'tabs/home' },
 ];

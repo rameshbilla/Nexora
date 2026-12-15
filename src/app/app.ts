@@ -6,6 +6,8 @@ import { AuthService } from './core/auth/auth.service';
 import { registerAppIcons } from './core/icons';
 import { isNative } from './core/native/platform';
 import { TourComponent } from './shared/ui/tour.component';
+import { AppNoticeComponent } from './shared/ui/app-notice.component';
+import { AppConfigService } from './core/config/app-config.service';
 
 /** Screens where Android back leaves the app instead of navigating. */
 const EXIT_ON_BACK = /^\/(tabs\/home|welcome|lock|auth\/sign-in|onboarding\/(consent|permissions))(\?|$)/;
@@ -13,12 +15,14 @@ const EXIT_ON_BACK = /^\/(tabs\/home|welcome|lock|auth\/sign-in|onboarding\/(con
 import { TabSwipeService } from './core/ui/tab-swipe.service';
 @Component({
   selector: 'nx-root',
-  imports: [IonApp, IonRouterOutlet, TourComponent],
+  imports: [IonApp, IonRouterOutlet, TourComponent, AppNoticeComponent],
   template: `
     <ion-app>
       <ion-router-outlet />
       <!-- First-visit guided tours (skippable). -->
       <nx-tour />
+      <!-- Maintenance / update notices set in the Admin Console. -->
+      <nx-app-notice />
     </ion-app>
   `,
 })
@@ -27,6 +31,7 @@ export class App implements OnInit {
   private readonly platform = inject(Platform);
   private readonly router = inject(Router);
   private readonly nav = inject(NavController);
+  private readonly appConfig = inject(AppConfigService);
 
   constructor() {
     registerAppIcons();
@@ -36,6 +41,8 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     void this.auth.init();
+    // Public configuration (works signed out); the cached copy applies until it answers.
+    void this.appConfig.load();
     if (isNative()) this.handleHardwareBack();
   }
 

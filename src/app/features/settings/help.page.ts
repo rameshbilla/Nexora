@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
-import { environment } from '../../../environments/environment';
+import { AppConfigService } from '../../core/config/app-config.service';
 import { ToastService } from '../../core/ui/toast.service';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 
@@ -14,7 +15,7 @@ const FAQ = [
 
 @Component({
   selector: 'nx-help',
-  imports: [IonContent, IonIcon, BackHeaderComponent],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -23,9 +24,14 @@ const FAQ = [
         @for (f of faq; track f.q) {
           <details class="nx-card"><summary>{{ f.q }}</summary><p>{{ f.a }}</p></details>
         }
+        <a class="nx-card contact req" routerLink="/settings/support">
+          <ion-icon name="chatbubble-ellipses-outline"></ion-icon>
+          <span><b>Contact support</b><span class="nx-muted">Send a request and follow our replies</span></span>
+          <ion-icon class="chev" name="chevron-forward"></ion-icon>
+        </a>
         <section class="nx-card contact">
           <ion-icon name="mail-outline"></ion-icon>
-          <span><b>Contact support</b><span class="nx-muted">{{ email }}</span></span>
+          <span><b>Email us</b><span class="nx-muted">{{ email() }}</span></span>
           <button class="nx-btn sm" type="button" (click)="copy()">Copy</button>
         </section>
       </main>
@@ -36,20 +42,23 @@ const FAQ = [
     details p { margin: 10px 0 0; color: var(--nx-muted); font-size: 13.5px; line-height: 1.5; }
     .contact { display: flex; gap: 12px; align-items: center; }
     .contact ion-icon { font-size: 24px; color: var(--nx-primary); }
+    .req { text-decoration: none; color: inherit; }
+    .contact .chev { font-size: 18px; color: var(--nx-muted); }
     .contact > span { flex: 1; display: flex; flex-direction: column; font-size: 14px; }
   `,
 })
 export class HelpPage {
   private readonly toast = inject(ToastService);
   readonly faq = FAQ;
-  readonly email = environment.supportEmail;
+  /** Set by admins in the Admin Console; falls back to the built-in address. */
+  readonly email = inject(AppConfigService).supportEmail;
 
   async copy(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(this.email);
+      await navigator.clipboard.writeText(this.email());
       await this.toast.show('Email address copied', 'success');
     } catch {
-      await this.toast.show(this.email, 'info');
+      await this.toast.show(this.email(), 'info');
     }
   }
 }

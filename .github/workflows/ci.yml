@@ -22,6 +22,12 @@ jobs:
           if grep -l "MockGateway\|buildDevSeed\|Rahul Sharma" www/*.js; then
             echo "Development data found in the production bundle"; exit 1
           fi
+      - run: npx ng build admin
+      - name: Admin console mock must not ship
+        run: |
+          if grep -l "MockAdminApi\|super@nexora.test" dist/admin/*.js; then
+            echo "Admin mock backend found in the production bundle"; exit 1
+          fi
 
   functions:
     runs-on: ubuntu-latest

@@ -86,3 +86,8 @@ verify_jwt = false
 # Called by Google/Microsoft redirects, which carry no Supabase JWT. The function
 # validates the signed, single-use `state` instead.
 verify_jwt = false
+
+[functions.admin-api]
+# Admin Console API. Admins are not Supabase users: the function checks its own sessions
+# (x-admin-token) and permissions (see supabase/functions/admin-api).
+verify_jwt = false

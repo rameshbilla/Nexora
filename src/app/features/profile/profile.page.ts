@@ -148,6 +148,7 @@ export class ProfilePage {
     { icon: 'shield-half-outline', label: 'Warranties', link: '/warranties' },
     { icon: 'folder-open-outline', label: 'Documents', link: '/documents' },
     { icon: 'document-text-outline', label: 'Notes', link: '/notes' },
+    { icon: 'grid-outline', label: 'Customise Home', link: '/settings/dashboard' },
     { icon: 'settings-outline', label: 'App Settings', link: '/settings/app' },
     { icon: 'help-circle-outline', label: 'Help & Support', link: '/settings/help' },
     { icon: 'information-circle-outline', label: 'About Nexora', link: '/settings/about' },
