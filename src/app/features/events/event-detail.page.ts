@@ -4,7 +4,7 @@ import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
 import { addDaysIso, addMonthsIso, todayIso } from '../../shared/domain/day-math';
 import { currentYears, daysAway, expand, lastOccurrence, Occurrence, occurrenceOf, RECURRENCE_LABEL, STATUS_LABEL, WEEKDAY_SHORT } from '../../shared/domain/events';
-import { EventStatus, FinanceAuditEntry } from '../../shared/models/domain';
+import { CalendarEventRow, EventStatus, FinanceAuditEntry } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { FinanceFilesComponent } from '../money/shared/finance-files.component';
@@ -68,7 +68,7 @@ import { EventThumbsService } from './event-thumb.component';
             @if (o.notes) { <p class="note">{{ o.notes }}</p> }
           </section>
 
-          @if (ev.recurrence !== 'none') {
+          @if (ev.recurrence !== 'none' && !endlessYearly(ev)) {
             @if (previous().length) {
               <div class="nx-section-head"><h2>Earlier dates</h2></div>
               <div class="nx-list">@for (p of previous(); track p.key) { <nx-occ-row [occ]="p" [showYear]="true" /> }</div>
@@ -198,6 +198,10 @@ export class EventDetailPage implements OnInit {
     const from = ev.recurrence === 'yearly' ? addMonthsIso(o.original, -12 * 6 * ev.repeat_interval) : ev.recurrence === 'monthly' ? addMonthsIso(o.original, -6 * ev.repeat_interval) : addDaysIso(o.original, -60);
     return expand([ev], this.svc.exceptions(), from < ev.start_date ? ev.start_date : from, addDaysIso(o.original, -1), this.today).reverse().slice(0, 6);
   });
+  /** Birthdays and anniversaries that repeat with no end: no earlier/later date lists. */
+  endlessYearly(ev: CalendarEventRow): boolean {
+    return (ev.category === 'birthday' || ev.category === 'anniversary') && !ev.repeat_until && !ev.repeat_count;
+  }
   readonly upcoming = computed(() => {
     const o = this.occ();
     if (!o) return [];

@@ -7,6 +7,9 @@ import { TripsRepository } from '../trips/data/trips.repository';
 import { AssistantReply, ChatTurn } from '../../shared/models/assistant';
 import { matchEntries, PasswordVaultService } from '../../core/security/password-vault.service';
 import { pickBestQuery } from '../../shared/domain/voice-query';
+import { appSearch, AppSearchData, AppSearchResult } from '../../shared/domain/app-search';
+import { CalendarService } from '../calendar/calendar.service';
+import { fromIsoDate, toIsoDate } from '../../shared/domain/dates';
 
 /** "gmail password", "github login", "income tax credentials" — but not one-time passwords. */
 const PASSWORD_Q = /\b(passwords?|pwd|passcode|credentials?|logins?|login ids?|user ?names?)\b/i;
@@ -17,8 +20,10 @@ export const MAX_QUESTION_LENGTH = 500;
 /**
  * Chat state for the AI Financial Assistant.
  *
- * Questions are answered ON THE DEVICE first by the assistant engine, which searches the
- * user's transactions, bills and messages by period, category and payee. Only questions
+ * Questions are answered ON THE DEVICE first: the app search finds Calendar events
+ * (birthdays, anniversaries…), everything due on the Calendar, chits, lending, warranties,
+ * the Personal Vault, notes and other records by name or date; the assistant engine searches
+ * the user's transactions, bills and messages by period, category and payee. Only questions
  * the engine does not understand go to the `financial-assistant` Edge Function (when AI
  * processing is allowed); if that is unavailable the user gets the on-device help reply.
  */
@@ -29,6 +34,7 @@ export class AssistantService {
   private readonly trips = inject(TripsRepository);
   private readonly auth = inject(AuthService);
   private readonly passwords = inject(PasswordVaultService);
+  private readonly calendar = inject(CalendarService);
   private readonly _turns = signal<ChatTurn[]>([]);
   private readonly _busy = signal(false);
   readonly turns = this._turns.asReadonly();
@@ -48,9 +54,13 @@ export class AssistantService {
         return;
       }
       await this.loadData();
+      const app = this.search(q);
       const local = answerQuestion(q, this.data());
       let reply: AssistantReply = local.reply;
-      if (!local.understood && allowServer) {
+      if (app?.intent) reply = app.reply;
+      // The money engine found nothing for it, but a record of that name exists elsewhere in the app.
+      else if (app?.hits && (!local.understood || (!local.reply.items.length && local.reply.total === null))) reply = app.reply;
+      else if (!local.understood && allowServer) {
         reply = await this.gateway.invoke<AssistantReply>('financial-assistant', { question: q, thread_id: this.threadId }).catch((err: unknown) => {
           if (err instanceof DataError && err.code === 'offline') return { ...local.reply, answer: `You are offline, so I can only answer from data on this phone. ${local.reply.answer}` };
           return local.reply;
@@ -71,7 +81,7 @@ export class AssistantService {
   async bestVoiceQuery(alternatives: readonly string[]): Promise<string> {
     await this.loadData().catch(() => undefined);
     const data = this.data();
-    return pickBestQuery(alternatives, (q) => (PASSWORD_Q.test(q) && !OTP_Q.test(q)) || answerQuestion(q, data).understood);
+    return pickBestQuery(alternatives, (q) => (PASSWORD_Q.test(q) && !OTP_Q.test(q)) || !!this.search(q)?.hits || answerQuestion(q, data).understood);
   }
 
   clear(): void {
@@ -94,10 +104,51 @@ export class AssistantService {
 
   private tripData: TripData | null = null;
 
+  /** Calendar events and the app's other records, searched on this phone. */
+  private search(q: string): AppSearchResult | null {
+    try {
+      return appSearch(q, this.appData(), toIsoDate(new Date()));
+    } catch {
+      return null;
+    }
+  }
+
+  private appData(): AppSearchData {
+    const s = this.store;
+    return {
+      events: s.calendarEvents.items(),
+      eventExceptions: s.eventExceptions.items(),
+      dues: (from, to) => this.calendar.dueEventsBetween(fromIsoDate(from), fromIsoDate(to)),
+      chits: s.chitFunds.items(),
+      chitInstallments: s.chitInstallments.items(),
+      lending: s.lendingRecords.items(),
+      lendingPayments: s.lendingPayments.items(),
+      lendingRates: s.lendingRates.items(),
+      warranties: s.warranties.items(),
+      warrantyCoverages: s.warrantyCoverages.items(),
+      vaultPersons: s.vaultPersons.items(),
+      vaultDocuments: s.vaultDocuments.items(),
+      vaultEntities: s.vaultEntities.items(),
+      notes: s.notes.items(),
+      goals: s.goals.items(),
+      netWorth: s.netWorthItems.items(),
+      interestAccounts: s.interestAccounts.items(),
+      reminders: s.reminders.items(),
+      bills: s.bills.items(),
+      loans: s.loans.items(),
+      subscriptions: s.subscriptions.items(),
+      policies: s.policies.items(),
+      bankAccounts: s.bankAccounts.items(),
+    };
+  }
+
   private async loadData(): Promise<void> {
     const s = this.store;
     await Promise.all([
       ...[s.transactions, s.messages, s.categories, s.bankAccounts, s.bills, s.billPayments, s.loans, s.subscriptions, s.policies, s.expenses, s.otpCodes].map((c) => c.load()),
+      // Everything else the app keeps, for the app search (a part that fails to load is skipped).
+      ...[s.calendarEvents, s.eventExceptions, s.vaultPersons, s.vaultDocuments, s.vaultEntities, s.notes, s.goals, s.netWorthItems, s.interestAccounts, s.warrantyCoverages].map((c) => c.load().catch(() => undefined)),
+      this.calendar.load().catch(() => undefined),
       // Trips are shared with other members: fetched fresh so balances are current.
       Promise.all([this.trips.trips(), this.trips.allMembers(), this.trips.allExpenses(), this.trips.allSettlements()])
         .then(([trips, members, expenses, settlements]) => (this.tripData = { trips, members, expenses, settlements }))

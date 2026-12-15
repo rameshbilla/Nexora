@@ -126,14 +126,14 @@ const FILTER_KEY = 'nx.calendar.filter';
                 <div class="acts">
                   @if (e.kind === 'warranty' || e.kind === 'document') {
                     <a [routerLink]="e.link"><ion-icon [name]="e.kind === 'warranty' ? 'shield-half-outline' : 'document-lock-outline'"></ion-icon> {{ e.kind === 'warranty' ? 'Open warranty' : 'Open document' }}</a>
-                  } @else if (e.kind === 'lending') {
+                  } @else if (e.kind === 'lending' || e.kind === 'chit') {
                     <a [routerLink]="e.link" [class.primary]="e.status !== 'paid'"><ion-icon [name]="e.status === 'paid' ? 'open-outline' : 'checkmark-done-outline'"></ion-icon> {{ e.status === 'paid' ? 'Open record' : 'Record payment' }}</a>
                   } @else if (e.status === 'paid') {
                     <button type="button" (click)="unpay(e)" [disabled]="busy()"><ion-icon name="arrow-undo-outline"></ion-icon> Mark unpaid</button>
                   } @else {
                     <button type="button" class="primary" (click)="pay(e)" [disabled]="busy()"><ion-icon name="checkmark-done-outline"></ion-icon> {{ e.kind === 'reminder' ? 'Mark done' : 'Mark paid' }}</button>
                   }
-                  @if (e.kind !== 'reminder' && e.kind !== 'warranty' && e.kind !== 'document' && e.kind !== 'lending') {
+                  @if (e.kind !== 'reminder' && e.kind !== 'warranty' && e.kind !== 'document' && e.kind !== 'lending' && e.kind !== 'chit') {
                     <a [routerLink]="e.link"><ion-icon name="create-outline"></ion-icon> Open / edit</a>
                   }
                   @if (svc.canStopRepeating(e)) {
@@ -411,6 +411,7 @@ export class CalendarPage implements OnInit, OnDestroy {
   duePhoto(e: CalendarEvent): ThumbSource | null {
     if (e.kind === 'warranty') return this.warranties.photoOf(e.entityId);
     if (e.kind === 'lending') return this.photos.photoOf('lending_record', e.entityId);
+    if (e.kind === 'chit') return this.photos.photoOf('chit_fund', e.entityId);
     return null;
   }
 
@@ -418,6 +419,7 @@ export class CalendarPage implements OnInit, OnDestroy {
     if (e.kind === 'warranty') return e.date < this.today ? 'Expired' : e.date === this.today ? 'Ends today' : 'Cover ends';
     if (e.kind === 'document') return e.date < this.today ? 'Expired' : e.date === this.today ? 'Expires today' : 'Expires';
     if (e.kind === 'lending' && e.status === 'paid') return 'Done';
+    if (e.kind === 'chit' && e.id.startsWith('chit-payout-')) return 'Received';
     switch (e.status) {
       case 'paid':
         return e.paidOn ? `Paid ${shortDate(e.paidOn)}` : e.kind === 'reminder' ? 'Done' : 'Paid';

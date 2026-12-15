@@ -23,6 +23,10 @@ const STARTERS = [
   'How much did I spend on Swiggy this year?',
   'What are my pending bills?',
   'Which EMI is due next?',
+  'Upcoming birthdays',
+  "What's on this week?",
+  'Who owes me money?',
+  'When is my next chit payment?',
 ];
 
 @Component({

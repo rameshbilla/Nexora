@@ -14,7 +14,7 @@ import { coverEnd } from './warranty';
 import { VaultDeadline } from './personal-vault';
 
 export type DueStatus = 'paid' | 'due' | 'overdue' | 'upcoming' | 'unknown';
-export type DueKind = 'bill' | 'emi' | 'premium' | 'renewal' | 'subscription' | 'reminder' | 'warranty' | 'document' | 'lending';
+export type DueKind = 'bill' | 'emi' | 'premium' | 'renewal' | 'subscription' | 'reminder' | 'warranty' | 'document' | 'lending' | 'chit';
 
 export interface DueEvent {
   id: string;

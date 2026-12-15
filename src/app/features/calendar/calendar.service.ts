@@ -8,6 +8,7 @@ import { deadlines } from '../../shared/domain/personal-vault';
 import { noteReminderDrafts } from '../../shared/domain/notes';
 import { eventReminderDrafts } from '../../shared/domain/events';
 import { lendingDueEvents } from '../../shared/domain/lending-calendar';
+import { chitDueEvents } from '../../shared/domain/chit-calendar';
 import { emiDates } from '../../shared/domain/loan-math';
 import { buildDueEvents, DueEvent } from '../../shared/domain/calendar-events';
 import { IsoDate, Paise } from '../../shared/models/domain';
@@ -100,7 +101,12 @@ export class CalendarService {
       new Date(),
     )
       .map((e) => (e.status !== 'paid' && marked[e.id] ? { ...e, status: 'paid' as const, paidOn: marked[e.id], subtitle: 'Marked paid' } : e))
-      .concat(this.lendingEvents(from, to));
+      .concat(this.lendingEvents(from, to), this.chitEvents(from, to));
+  }
+
+  /** Chit instalments: every month on its due date until the chit is complete. */
+  private chitEvents(from: Date, to: Date): CalendarEvent[] {
+    return chitDueEvents(this.store.chitFunds.items(), this.store.chitInstallments.items(), toIsoDate(from), toIsoDate(to), toIsoDate(new Date()));
   }
 
   /** Money lent and borrowed: amounts given, payments, overdue and coming dues (worked out from the lending records). */
@@ -194,7 +200,7 @@ export class CalendarService {
 
   /** Whether "Not recurring" applies: a repeating bill or an active subscription. */
   canStopRepeating(e: CalendarEvent): boolean {
-    if (e.kind === 'lending') return false;
+    if (e.kind === 'lending' || e.kind === 'chit') return false;
     if (e.kind === 'bill') return (this.store.bills.items().find((b) => b.id === e.entityId)?.recurrence ?? 'none') !== 'none';
     return e.kind === 'subscription';
   }
@@ -321,7 +327,7 @@ export class CalendarService {
   });
 
   load(force = false) {
-    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.store.lendingRecords.load(force), this.store.lendingPayments.load(force), this.store.lendingRates.load(force), this.loadPrefs()]);
+    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.store.lendingRecords.load(force), this.store.lendingPayments.load(force), this.store.lendingRates.load(force), this.store.chitFunds.load(force), this.store.chitInstallments.load(force), this.loadPrefs()]);
   }
 
 

@@ -783,7 +783,7 @@ export function answerQuestion(question: string, data: AssistantData, today: Dat
     return {
       understood: false,
       reply: reply(
-        'I can answer questions about your spending, income, bills, EMIs, subscriptions and policies, for any period. For example: "How much did I pay for internet this year?" or "Category-wise spending last month".',
+        'I can answer questions about your spending, income, bills, EMIs, subscriptions and policies for any period, and find anything in the app by name or date: Calendar events and birthdays, chits, lending, warranties, documents and notes. For example: "How much did I pay for internet this year?", "When is Ravi\'s birthday?" or "What\'s on this week?".',
         [],
         null,
         null,
