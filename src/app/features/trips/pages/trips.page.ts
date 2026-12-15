@@ -1,3 +1,4 @@
+import { ThumbComponent } from '../../../shared/ui/thumb.component';
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -11,7 +12,7 @@ import { dateRange, STATUS_LABEL } from '../ui/format';
 
 @Component({
   selector: 'nx-trips',
-  imports: [IonContent, IonIcon, IonFab, IonFabButton, IonRefresher, IonRefresherContent, RouterLink, NgTemplateOutlet, BackHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent],
+  imports: [ThumbComponent, IonContent, IonIcon, IonFab, IonFabButton, IonRefresher, IonRefresherContent, RouterLink, NgTemplateOutlet, BackHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -69,7 +70,7 @@ import { dateRange, STATUS_LABEL } from '../ui/format';
         <ng-template #card let-c>
           <a class="nx-card trip" [routerLink]="['/trips', c.trip.id]">
             <div class="row1">
-              <span class="nx-tile" [class]="'nx-tile ' + tone(c)"><ion-icon name="airplane-outline"></ion-icon></span>
+              <nx-thumb [src]="c.trip.cover_path ? { bucket: 'trip-receipts', path: c.trip.cover_path, key: 'cover:' + c.trip.cover_path } : null"><span class="nx-tile" [class]="'nx-tile ' + tone(c)"><ion-icon name="airplane-outline"></ion-icon></span></nx-thumb>
               <span class="body">
                 <b>{{ c.trip.name }}</b>
                 <span class="nx-muted">{{ c.trip.destination ? c.trip.destination + ' · ' : '' }}{{ range(c.trip.start_date, c.trip.end_date) }}</span>

@@ -49,6 +49,17 @@ export class DataStore {
   readonly noteFolders = new Collection(this.gw, 'note_folders', { orderBy: 'name', ascending: true });
   readonly notes = new Collection(this.gw, 'notes', { orderBy: 'edited_at' });
   readonly noteAttachments = new Collection(this.gw, 'note_attachments', { orderBy: 'created_at' });
+  // Finance manager: chit funds, lending & borrowing, bank interest, receipts.
+  readonly chitFunds = new Collection(this.gw, 'chit_funds', { orderBy: 'start_date' });
+  readonly chitInstallments = new Collection(this.gw, 'chit_installments', { orderBy: 'due_date', ascending: true });
+  readonly lendingRecords = new Collection(this.gw, 'lending_records', { orderBy: 'start_date' });
+  readonly lendingRates = new Collection(this.gw, 'lending_rate_changes', { orderBy: 'effective_date', ascending: true });
+  readonly lendingPayments = new Collection(this.gw, 'lending_payments', { orderBy: 'paid_on' });
+  readonly interestAccounts = new Collection(this.gw, 'interest_accounts', { orderBy: 'created_at', ascending: true });
+  readonly interestEntries = new Collection(this.gw, 'bank_interest_entries', { orderBy: 'entry_date' });
+  readonly financeAttachments = new Collection(this.gw, 'finance_attachments', { orderBy: 'created_at' });
+  readonly calendarEvents = new Collection(this.gw, 'calendar_events', { orderBy: 'start_date', ascending: true });
+  readonly eventExceptions = new Collection(this.gw, 'calendar_event_exceptions', { orderBy: 'occurrence_date', ascending: true });
   /** EMIs the user marked paid / not paid by hand (one row per loan instalment). */
   readonly emiPayments = new Collection(this.gw, 'emi_payments', { orderBy: 'due_date', ascending: true });
 
@@ -88,6 +99,16 @@ export class DataStore {
     this.noteFolders,
     this.notes,
     this.noteAttachments,
+    this.chitFunds,
+    this.chitInstallments,
+    this.lendingRecords,
+    this.lendingRates,
+    this.lendingPayments,
+    this.interestAccounts,
+    this.interestEntries,
+    this.financeAttachments,
+    this.calendarEvents,
+    this.eventExceptions,
   ] as const;
 
   /** Loads the tables that the Home dashboard needs. */

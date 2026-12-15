@@ -70,6 +70,15 @@ function linkFor(d: ReminderDraft): string {
       return `/vault/doc/${d.entity_id}`;
     case 'note':
       return `/notes/${d.entity_id}`;
+    case 'chit':
+      return `/chits/${d.entity_id}`;
+    case 'lending':
+      return `/lending/${d.entity_id}`;
+    case 'interest':
+      return `/bank-interest/${d.entity_id}`;
+    case 'event':
+      // entity_id is '<event id>?on=<date>' so the notification opens that occurrence.
+      return `/events/${d.entity_id}`;
     default:
       return '/tabs/calendar';
   }

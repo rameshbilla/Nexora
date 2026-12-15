@@ -29,6 +29,11 @@ export const routes: Routes = [
   { path: 'warranties', canActivate: secure, loadChildren: () => import('./features/warranty/warranty.routes').then((m) => m.WARRANTY_ROUTES) },
   { path: 'vault', canActivate: secure, loadChildren: () => import('./features/personal-vault/personal-vault.routes').then((m) => m.VAULT_ROUTES) },
   { path: 'notes', canActivate: secure, loadChildren: () => import('./features/notes/notes.routes').then((m) => m.NOTES_ROUTES) },
+  { path: 'money', canActivate: secure, loadChildren: () => import('./features/money/money.routes').then((m) => m.MONEY_ROUTES) },
+  { path: 'chits', canActivate: secure, loadChildren: () => import('./features/chits/chits.routes').then((m) => m.CHITS_ROUTES) },
+  { path: 'lending', canActivate: secure, loadChildren: () => import('./features/lending/lending.routes').then((m) => m.LENDING_ROUTES) },
+  { path: 'events', canActivate: secure, loadChildren: () => import('./features/events/events.routes').then((m) => m.EVENTS_ROUTES) },
+  { path: 'bank-interest', canActivate: secure, loadChildren: () => import('./features/bank-interest/bank-interest.routes').then((m) => m.BANK_INTEREST_ROUTES) },
   { path: 'documents', canActivate: secure, loadComponent: () => import('./features/documents/documents.page').then((m) => m.DocumentsPage) },
   { path: 'settings', canActivate: secure, loadChildren: () => import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES) },
 

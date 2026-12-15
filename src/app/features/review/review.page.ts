@@ -1,3 +1,4 @@
+import { FinanceFilesService } from '../../features/money/shared/finance-files.service';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
@@ -27,7 +28,7 @@ import { PoliciesService } from '../policies/policies.service';
         @for (t of finance.suggested(); track t.id) {
           <article class="nx-card item">
             <div class="top">
-              <nx-txn-icon [bank]="finance.describe(t).bank" icon="swap-horizontal-outline" color="orange" [direction]="t.direction" />
+              <nx-txn-icon [photo]="photos.photoOf('transaction', t.id)" [bank]="finance.describe(t).bank" icon="swap-horizontal-outline" color="orange" [direction]="t.direction" />
               <a class="body" [routerLink]="['/finance/transactions', t.id]"><b>{{ finance.describe(t).label }}</b><span class="nx-muted">{{ finance.accountLabel(t.bank_account_id) }} · {{ t.txn_at | shortDate }}</span></a>
               <span class="nx-amount" [class.nx-in]="t.direction === 'credit'" [class.nx-out]="t.direction === 'debit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ t.amount | inr }}</span>
             </div>
@@ -70,6 +71,7 @@ import { PoliciesService } from '../policies/policies.service';
   `,
 })
 export class ReviewPage implements OnInit {
+  readonly photos = inject(FinanceFilesService);
   readonly finance = inject(FinanceService);
   private readonly policies = inject(PoliciesService);
   private readonly store = inject(DataStore);

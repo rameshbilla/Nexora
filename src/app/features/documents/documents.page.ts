@@ -1,3 +1,4 @@
+import { ThumbComponent } from '../../shared/ui/thumb.component';
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
@@ -32,7 +33,7 @@ const LABELS: Record<DocumentBucket, string> = {
 /** Private document vault. Files go to private Supabase Storage buckets; viewing uses 60-second signed links. */
 @Component({
   selector: 'nx-documents',
-  imports: [IonContent, IonIcon, BackHeaderComponent, EmptyStateComponent, ShortDatePipe],
+  imports: [ThumbComponent, IonContent, IonIcon, BackHeaderComponent, EmptyStateComponent, ShortDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -51,7 +52,7 @@ const LABELS: Record<DocumentBucket, string> = {
             <div class="item">
               <div class="line nx-thumb-wrap">
                 <button class="nx-row" type="button" (click)="open(d)" [attr.aria-label]="'Open ' + d.file_name">
-                  <span class="nx-tile" [class]="'nx-tile ' + (d.mime_type === 'application/pdf' ? 'red' : 'blue')"><ion-icon [name]="d.mime_type === 'application/pdf' ? 'document-text-outline' : 'image-outline'"></ion-icon></span>
+                  <nx-thumb [src]="d.mime_type.startsWith('image/') ? { doc: d } : null"><span class="nx-tile" [class]="'nx-tile ' + (d.mime_type === 'application/pdf' ? 'red' : 'blue')"><ion-icon [name]="d.mime_type === 'application/pdf' ? 'document-text-outline' : 'image-outline'"></ion-icon></span></nx-thumb>
                   <span class="body"><span class="title">{{ d.file_name }}</span><span class="sub">{{ size(d.size_bytes) }} · {{ d.created_at | shortDate }}</span></span>
                 </button>
                 <button class="nx-thumb-share" type="button" (click)="share(d)" [disabled]="sharing() === d.id" [attr.aria-label]="'Share ' + d.file_name"><ion-icon [name]="sharing() === d.id ? 'hourglass-outline' : 'share-social'"></ion-icon></button>

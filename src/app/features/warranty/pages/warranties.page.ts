@@ -1,3 +1,4 @@
+import { ThumbComponent } from '../../../shared/ui/thumb.component';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
@@ -14,7 +15,7 @@ import { warrantyReportPdf } from '../warranty-report';
 /** Warranties home: totals, what ends soon, recently added, and the searchable product list. */
 @Component({
   selector: 'nx-warranties',
-  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, BackHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, InrPipe, LongDatePipe],
+  imports: [ThumbComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, BackHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, InrPipe, LongDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -43,7 +44,7 @@ import { warrantyReportPdf } from '../warranty-report';
           <div class="nx-list">
             @for (v of svc.upcoming().slice(0, 5); track v.product.id) {
               <a class="nx-row" [routerLink]="['/warranties', v.product.id]">
-                <span [class]="'nx-tile ' + (v.status === 'expiring' ? 'orange' : 'blue')"><ion-icon name="hourglass-outline"></ion-icon></span>
+                <nx-thumb [src]="svc.photoOf(v.product.id)"><span [class]="'nx-tile ' + (v.status === 'expiring' ? 'orange' : 'blue')"><ion-icon name="hourglass-outline"></ion-icon></span></nx-thumb>
                 <span class="body"><span class="title">{{ v.product.name }}</span><span class="sub">Cover ends {{ v.end! | longDate }}</span></span>
                 <span class="nx-pill" [class.warn]="v.status === 'expiring'" [class.info]="v.status === 'active'">{{ left(v) }}</span>
               </a>
@@ -77,7 +78,7 @@ import { warrantyReportPdf } from '../warranty-report';
           <div class="nx-list">
             @for (v of list(); track v.product.id) {
               <a class="nx-row" [routerLink]="['/warranties', v.product.id]">
-                <span [class]="'nx-tile ' + cat(v.product.category).color"><ion-icon [name]="cat(v.product.category).icon"></ion-icon></span>
+                <nx-thumb [src]="svc.photoOf(v.product.id)"><span [class]="'nx-tile ' + cat(v.product.category).color"><ion-icon [name]="cat(v.product.category).icon"></ion-icon></span></nx-thumb>
                 <span class="body"><span class="title">{{ v.product.name }}</span>
                   <span class="sub">{{ sub(v) }}</span></span>
                 <span class="trail st">

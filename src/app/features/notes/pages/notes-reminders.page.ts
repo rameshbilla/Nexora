@@ -1,3 +1,4 @@
+import { ThumbComponent } from '../../../shared/ui/thumb.component';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -14,7 +15,7 @@ import { NotesService } from '../notes.service';
 /** Every note reminder: upcoming and past. Change the time, or clear it. */
 @Component({
   selector: 'nx-notes-reminders',
-  imports: [IonContent, IonIcon, RouterLink, NgTemplateOutlet, BackHeaderComponent, EmptyStateComponent, SkeletonListComponent, NoteWhenPipe],
+  imports: [ThumbComponent, IonContent, IonIcon, RouterLink, NgTemplateOutlet, BackHeaderComponent, EmptyStateComponent, SkeletonListComponent, NoteWhenPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -50,7 +51,7 @@ import { NotesService } from '../notes.service';
         <ng-template #row let-n let-past="past">
           <div class="rem">
             <a class="nx-row" [routerLink]="['/notes', n.id]">
-              <span [class]="'nx-tile ' + (past ? 'red' : 'violet')"><ion-icon name="alarm-outline"></ion-icon></span>
+              <nx-thumb [src]="svc.photoOf(n.id)"><span [class]="'nx-tile ' + (past ? 'red' : 'violet')"><ion-icon name="alarm-outline"></ion-icon></span></nx-thumb>
               <span class="body"><span class="title">{{ titleOf(n) }}</span><span class="sub" [class.past]="past">{{ n.reminder_at | noteWhen }}@if (n.is_archived) { · Archived }</span></span>
             </a>
             <div class="acts">

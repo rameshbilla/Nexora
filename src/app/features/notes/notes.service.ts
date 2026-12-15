@@ -1,3 +1,4 @@
+import { firstImage, ThumbSource } from '../../shared/ui/thumb.component';
 import { computed, inject, Injectable } from '@angular/core';
 import { AuthService } from '../../core/auth/auth.service';
 import { DataError, DataGateway } from '../../core/data/data-gateway';
@@ -347,6 +348,12 @@ export class NotesService {
   }
 
   // ---------------------------------------------------------------- attachments
+
+  /** The note's first attached image, for list thumbnails. */
+  photoOf(noteId: string): ThumbSource | null {
+    const doc = firstImage(this.filesOf(noteId).map((x) => ({ doc: x.doc, at: x.link.created_at })));
+    return doc ? { doc } : null;
+  }
 
   filesOf(noteId: string): NoteFile[] {
     const byId = this.docsById();

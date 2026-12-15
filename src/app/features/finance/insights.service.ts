@@ -3,6 +3,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { isNative } from '../../core/native/platform';
 import { SecureStore } from '../../core/native/secure-storage';
 import { notificationId } from '../../core/notifications/reminder-scheduler.service';
+import { SettingsService } from '../../core/settings/settings.service';
 import { DataStore } from '../../core/state/data-store';
 import { ToastService } from '../../core/ui/toast.service';
 import { Anomaly, findAnomalies } from '../../shared/domain/anomalies';
@@ -25,6 +26,7 @@ export class InsightsService {
   private readonly store = inject(DataStore);
   private readonly toast = inject(ToastService);
   private readonly moneyCare = inject(MoneyCareService);
+  private readonly settings = inject(SettingsService);
   private readonly dismissed = signal<ReadonlySet<string>>(new Set());
   private dismissedLoaded = false;
   private running = false;
@@ -116,7 +118,7 @@ export class InsightsService {
   }
 
   /** "Your November report is ready" at 9 AM on the 1st of next month. Kept when reminders are rescheduled. */
-  private async scheduleMonthlyReport(): Promise<void> {
+  async scheduleMonthlyReport(): Promise<void> {
     if (!isNative() || (await LocalNotifications.checkPermissions()).display !== 'granted') return;
     const now = new Date();
     const at = new Date(now.getFullYear(), now.getMonth() + 1, 1, 9, 0, 0);
@@ -124,6 +126,11 @@ export class InsightsService {
     const ym = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
     const id = notificationId(`report:${ym}`);
     const pending = await LocalNotifications.getPending();
+    // Notifications → "Monthly money summary" off: cancel this month's and schedule nothing.
+    if (this.settings.settings()?.finance_alerts?.monthly_summary === false) {
+      if (pending.notifications.some((n) => n.id === id)) await LocalNotifications.cancel({ notifications: [{ id }] });
+      return;
+    }
     if (pending.notifications.some((n) => n.id === id)) return;
     await LocalNotifications.schedule({
       notifications: [

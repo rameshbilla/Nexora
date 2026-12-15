@@ -4,7 +4,10 @@ import { ReminderSchedulerService } from '../../core/notifications/reminder-sche
 import { SettingsService } from '../../core/settings/settings.service';
 import { ToastService } from '../../core/ui/toast.service';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
+import { FinanceAlertPrefs } from '../../shared/models/domain';
 import { CalendarService } from '../calendar/calendar.service';
+import { InsightsService } from '../finance/insights.service';
+import { FinanceAlertsService } from '../money/shared/finance-alerts.service';
 
 const LEAD_OPTIONS = [7, 3, 1, 0];
 
@@ -34,6 +37,24 @@ const LEAD_OPTIONS = [7, 3, 1, 0];
             <div class="nx-field"><label for="qh-e">Until</label><input id="qh-e" type="time" [value]="settings.settings()?.quiet_hours_end ?? ''" (change)="setQuiet('quiet_hours_end', $any($event.target).value)" /></div>
           </div>
         </section>
+        <section class="nx-card">
+          <h2>Finance reminders</h2>
+          <p class="nx-muted small">Chit, lending and bank interest reminders use the days set for each chit or record. Each is sent once.</p>
+          <div class="opts">
+            <div class="row">
+              <label class="check"><input type="checkbox" [checked]="fin().daily_expense" (change)="setFin({ daily_expense: $any($event.target).checked })" /> Daily reminder to log expenses</label>
+              @if (fin().daily_expense) { <input class="time" type="time" aria-label="Daily expense reminder time" [value]="fin().daily_expense_time" (change)="setTime('daily_expense_time', $any($event.target).value)" /> }
+            </div>
+            <label class="check"><input type="checkbox" [checked]="fin().chit_due" (change)="setFin({ chit_due: $any($event.target).checked })" /> Chit instalments due</label>
+            <label class="check"><input type="checkbox" [checked]="fin().lending_collection" (change)="setFin({ lending_collection: $any($event.target).checked })" /> Money to collect (lending)</label>
+            <label class="check"><input type="checkbox" [checked]="fin().repayment_due" (change)="setFin({ repayment_due: $any($event.target).checked })" /> Repayments I owe (borrowing)</label>
+            <div class="row">
+              <label class="check"><input type="checkbox" [checked]="fin().bank_interest" (change)="setFin({ bank_interest: $any($event.target).checked })" /> Record bank interest daily</label>
+              @if (fin().bank_interest) { <input class="time" type="time" aria-label="Bank interest reminder time" [value]="fin().bank_interest_time" (change)="setTime('bank_interest_time', $any($event.target).value)" /> }
+            </div>
+            <label class="check"><input type="checkbox" [checked]="fin().monthly_summary" (change)="setFin({ monthly_summary: $any($event.target).checked })" /> Monthly money summary</label>
+          </div>
+        </section>
         <button class="nx-btn outline" type="button" (click)="enable()"><ion-icon name="notifications-outline"></ion-icon> Allow notifications on this phone</button>
         <p class="nx-muted small">Notifications show the bill name and amount only, never message text.</p>
       </main>
@@ -45,6 +66,8 @@ const LEAD_OPTIONS = [7, 3, 1, 0];
     .opts { display: flex; flex-direction: column; gap: 10px; }
     .check { display: flex; gap: 10px; align-items: center; font-size: 14px; }
     .check input { width: 18px; height: 18px; accent-color: var(--nx-primary); }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .time { border: 1px solid var(--nx-line); border-radius: 10px; padding: 4px 8px; background: var(--nx-surface); color: var(--nx-ink); font: 500 13px var(--nx-font-body); }
   `,
 })
 export class NotificationSettingsPage implements OnInit {
@@ -54,6 +77,9 @@ export class NotificationSettingsPage implements OnInit {
   private readonly toast = inject(ToastService);
   readonly leadOptions = LEAD_OPTIONS;
   readonly lead = computed(() => this.settings.settings()?.reminder_lead_days ?? [3, 0]);
+  private readonly financeAlerts = inject(FinanceAlertsService);
+  private readonly insights = inject(InsightsService);
+  readonly fin = this.financeAlerts.prefs;
 
   ngOnInit(): void {
     if (!this.settings.settings()) void this.settings.load();
@@ -66,6 +92,21 @@ export class NotificationSettingsPage implements OnInit {
 
   setQuiet(key: 'quiet_hours_start' | 'quiet_hours_end', value: string) {
     return this.save({ [key]: value || null });
+  }
+
+  async setFin(patch: Partial<FinanceAlertPrefs>): Promise<void> {
+    try {
+      await this.financeAlerts.savePrefs(patch);
+      await this.calendar.scheduleNotifications();
+      if ('monthly_summary' in patch) await this.insights.scheduleMonthlyReport().catch(() => undefined);
+      await this.toast.show('Saved', 'success');
+    } catch (e) {
+      await this.toast.error(e);
+    }
+  }
+
+  setTime(key: 'daily_expense_time' | 'bank_interest_time', value: string): Promise<void> | void {
+    if (/^\d{2}:\d{2}$/.test(value)) return this.setFin({ [key]: value });
   }
 
   private async save(patch: Parameters<SettingsService['update']>[0]) {

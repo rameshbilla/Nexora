@@ -263,6 +263,11 @@ export class HomePage implements OnInit {
   readonly hidden = signal(false);
   /** Shortcut icons: every feature at a glance, in a grid (no sideways scrolling). */
   readonly quick = [
+    { link: '/money', icon: 'wallet-outline', color: 'blue', label: 'Daily Money', hint: 'Income, expenses and transfers' },
+    { link: '/chits', icon: 'people-outline', color: 'violet', label: 'Chits', hint: 'Chit funds and instalments' },
+    { link: '/lending', icon: 'cash-outline', color: 'green', label: 'Lending', hint: 'Money lent and borrowed, with interest' },
+    { link: '/bank-interest', icon: 'business-outline', color: 'teal', label: 'Bank Interest', hint: 'Daily interest on savings, FD and RD' },
+    { link: '/money/overview', icon: 'pie-chart-outline', color: 'amber', label: 'Overview', hint: 'All finance in one view' },
     { link: '/finance/report', icon: 'document-text-outline', color: 'orange', label: 'Report', hint: 'Where your money went this month' },
     { link: '/finance/net-worth', icon: 'trending-up-outline', color: 'violet', label: 'Net worth', hint: 'Own − owe' },
     { link: '/vault', icon: 'document-lock-outline', color: 'blue', label: 'Vault', hint: 'IDs, certificates, RC' },

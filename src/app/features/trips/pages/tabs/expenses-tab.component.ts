@@ -1,3 +1,4 @@
+import { ThumbComponent, ThumbSource } from '../../../../shared/ui/thumb.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonIcon } from '@ionic/angular';
@@ -11,7 +12,7 @@ type PaidFilter = 'all' | 'paid' | 'unpaid';
 
 @Component({
   selector: 'nx-trip-expenses',
-  imports: [IonIcon, RouterLink, EmptyStateComponent],
+  imports: [ThumbComponent, IonIcon, RouterLink, EmptyStateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="nx-field search"><input type="search" placeholder="Search title, notes, place or reference" [value]="term()" (input)="term.set($any($event.target).value)" aria-label="Search expenses" /></div>
@@ -37,7 +38,7 @@ type PaidFilter = 'all' | 'paid' | 'unpaid';
       <div class="nx-list">
         @for (e of g.items; track e.id) {
           <a class="nx-row" [routerLink]="['/trips', s.tripId(), 'expenses', e.id]">
-            <span [class]="'nx-tile ' + cat_(e.category).color"><ion-icon [name]="cat_(e.category).icon"></ion-icon></span>
+            <nx-thumb [src]="receiptPhoto(e.id)"><span [class]="'nx-tile ' + cat_(e.category).color"><ion-icon [name]="cat_(e.category).icon"></ion-icon></span></nx-thumb>
             <span class="body">
               <span class="title">{{ e.title }}</span>
               <span class="sub">{{ paidBy(e) }} · {{ e.splits.length === s.activeMembers().length ? 'everyone' : e.splits.length + ' people' }}
@@ -70,6 +71,15 @@ type PaidFilter = 'all' | 'paid' | 'unpaid';
 })
 export class ExpensesTabComponent {
   readonly s = inject(TripStore);
+
+  /** The expense's first receipt photo (earliest added), shown instead of the category icon. */
+  receiptPhoto(expenseId: string): ThumbSource | null {
+    const r = this.s
+      .receipts()
+      .filter((x) => x.expense_id === expenseId && x.mime_type.startsWith('image/'))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    return r ? { bucket: 'trip-receipts', path: r.storage_path, mime: r.mime_type, key: r.id } : null;
+  }
   readonly categories = TRIP_CATEGORIES;
   readonly term = signal('');
   readonly cat = signal<TripCategory | null>(null);

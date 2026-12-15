@@ -1,0 +1,84 @@
+import { FinanceFilesService } from '../../features/money/shared/finance-files.service';
+import { ThumbComponent } from '../../shared/ui/thumb.component';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { IonContent, IonIcon } from '@ionic/angular';
+import { personReports, rateLabel } from '../../shared/domain/lending';
+import { LendingKind } from '../../shared/models/domain';
+import { BackHeaderComponent } from '../../shared/ui/back-header.component';
+import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
+import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
+import { LendingService } from './lending.service';
+
+/** Person-wise report: every record with one person, and their totals. */
+@Component({
+  selector: 'nx-lending-person',
+  imports: [ThumbComponent, IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <ion-content>
+      <nx-back-header [title]="report()?.name ?? 'Person'" fallback="/lending" />
+      <main class="nx-page">
+        @if (report(); as p) {
+          <section class="nx-hero hero">
+            <span class="lbl">{{ p.kind === 'lent' ? 'Still to collect from' : 'Still owed to' }} {{ p.name }}</span>
+            <b class="big">{{ p.principalOutstanding + p.interestPending | inr }}</b>
+            <div class="grid">
+              <div><span>{{ p.kind === 'lent' ? 'Total lent' : 'Total borrowed' }}</span><b>{{ p.given | inr }}</b></div>
+              <div><span>Principal {{ p.kind === 'lent' ? 'received' : 'repaid' }}</span><b>{{ p.principalReceived | inr }}</b></div>
+              <div><span>Interest {{ p.kind === 'lent' ? 'received' : 'paid' }}</span><b>{{ p.interestReceived | inr }}</b></div>
+              <div><span>Interest pending</span><b>{{ p.interestPending | inr }}</b></div>
+            </div>
+            @if (p.overdue) { <span class="warn"><ion-icon name="alert-circle-outline"></ion-icon> {{ p.overdue | inr }} overdue</span> }
+          </section>
+          @if (p.mobile) { <a class="nx-btn outline sm call" [href]="'tel:' + p.mobile"><ion-icon name="call-outline"></ion-icon> Call {{ p.mobile }}</a> }
+          <div class="nx-section-head"><h2>Records</h2></div>
+          <div class="nx-list">
+            @for (i of items(); track i.rec.id) {
+              <a class="nx-row" [routerLink]="['/lending', i.rec.id]">
+                <nx-thumb [src]="photos.photoOf('lending_record', i.rec.id)"><span class="nx-tile violet"><ion-icon name="cash-outline"></ion-icon></span></nx-thumb>
+                <span class="body">
+                  <span class="title">{{ i.rec.principal | inr }} · {{ i.rec.start_date | shortDate }}</span>
+                  <span class="sub">{{ rate(i.rec.rate_bps, i.rec.frequency) }}@if (i.rec.closed_on) { · settled }@else if (i.sum.nextDue) { · next {{ i.sum.nextDue | shortDate }} }</span>
+                </span>
+                <span class="trail">{{ i.sum.state.totalDue | inr }}</span>
+              </a>
+            }
+          </div>
+          <a class="nx-btn" routerLink="/lending/new" [queryParams]="{ kind: p.kind, name: p.name, mobile: p.mobile }"><ion-icon name="add"></ion-icon> New record with {{ p.name }}</a>
+        } @else if (!svc.loading()) {
+          <nx-empty-state icon="people-outline" title="No records" text="Nothing is recorded for this person." />
+        }
+      </main>
+    </ion-content>
+  `,
+  styles: `
+    .hero { display: flex; flex-direction: column; gap: 4px; }
+    .lbl { font-size: 13px; opacity: .85; }
+    .big { font: 700 28px var(--nx-font-display); }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .grid div { display: flex; flex-direction: column; background: rgba(255, 255, 255, .14); border-radius: 12px; padding: 8px 10px; }
+    .grid span { font-size: 11.5px; opacity: .85; }
+    .grid b { font: 600 14px var(--nx-font-display); }
+    .warn { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; margin-top: 6px; }
+    h2 { font: 600 15px var(--nx-font-display); margin: 0; }
+    a.nx-btn { text-decoration: none; }
+  `,
+})
+export class LendingPersonPage implements OnInit {
+  readonly photos = inject(FinanceFilesService);
+  readonly svc = inject(LendingService);
+  readonly key = input.required<string>();
+  readonly kind = input<LendingKind | undefined>(undefined);
+  readonly rate = rateLabel;
+  readonly items = computed(() => this.svc.ofPerson(this.key(), this.kind()));
+  readonly report = computed(() => personReports(this.items())[0] ?? null);
+
+  ngOnInit(): void {
+    void this.svc.load().catch(() => undefined);
+  }
+
+  ionViewWillEnter(): void {
+    void this.svc.load().catch(() => undefined);
+  }
+}

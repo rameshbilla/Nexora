@@ -1,3 +1,4 @@
+import { FinanceFilesService } from '../../features/money/shared/finance-files.service';
 import { searchAmount } from '../../shared/domain/amount-search';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -151,7 +152,7 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
           <div class="nx-list">
             @for (t of shown(); track t.id) {
               <a class="nx-row" [routerLink]="['/finance/transactions', t.id]" (click)="openTxn()">
-                <nx-txn-icon [bank]="svc.describe(t).bank" [icon]="tile(t).icon" [color]="tile(t).color" [direction]="t.direction" />
+                <nx-txn-icon [photo]="photos.photoOf('transaction', t.id)" [bank]="svc.describe(t).bank" [icon]="tile(t).icon" [color]="tile(t).color" [direction]="t.direction" />
                 <span class="body">
                   <span class="title">{{ svc.describe(t).label }}</span>
                   <span class="sub">{{ svc.accountLabel(t.bank_account_id) }} • {{ t.channel.toUpperCase() }} • {{ date(t.txn_at) }}
@@ -226,6 +227,7 @@ import { FinanceService, TxnTypeFilter } from './finance.service';
   `,
 })
 export class TransactionsPage implements OnInit {
+  readonly photos = inject(FinanceFilesService);
   readonly svc = inject(FinanceService);
   private readonly budgetAlerts = inject(BudgetAlertService);
   private readonly dataStore = inject(DataStore);

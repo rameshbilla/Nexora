@@ -1,3 +1,4 @@
+import { FinanceFilesService } from '../../features/money/shared/finance-files.service';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, NavController } from '@ionic/angular';
@@ -81,7 +82,7 @@ const STATUS: Record<PolicyStatus, { label: string; tone: string }> = {
           <div class="nx-list">
             @for (t of payments(); track t.id) {
               <div class="nx-row">
-                <nx-txn-icon [bank]="fin.describe(t).bank" icon="arrow-up" color="red" direction="debit" />
+                <nx-txn-icon [photo]="photos.photoOf('transaction', t.id)" [bank]="fin.describe(t).bank" icon="arrow-up" color="red" direction="debit" />
                 <a class="body" [routerLink]="['/finance/transactions', t.id]"><span class="title">{{ fin.describe(t).label }}</span><span class="sub">{{ date(t.txn_at) }}{{ t.status === 'suggested' ? ' · to review' : '' }}</span></a>
                 <span class="trail"><b class="nx-amount nx-out">−{{ t.amount | inr }}</b><button class="unlink" type="button" (click)="unlink(t.id)" aria-label="Remove from this policy">Remove</button></span>
               </div>
@@ -143,6 +144,7 @@ const STATUS: Record<PolicyStatus, { label: string; tone: string }> = {
   `,
 })
 export class PolicyDetailPage implements OnInit {
+  readonly photos = inject(FinanceFilesService);
   readonly svc = inject(PoliciesService);
   readonly fin = inject(FinanceService);
   private readonly toast = inject(ToastService);

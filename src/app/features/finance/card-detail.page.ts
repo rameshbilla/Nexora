@@ -1,3 +1,4 @@
+import { FinanceFilesService } from '../../features/money/shared/finance-files.service';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, NavController } from '@ionic/angular';
@@ -125,7 +126,7 @@ type CardTab = 'spends' | 'payments' | 'all';
           <div class="nx-list">
             @for (t of list(); track t.id) {
               <a class="nx-row" [routerLink]="['/finance/transactions', t.id]">
-                <nx-txn-icon [bank]="svc.describe(t).bank" [icon]="t.direction === 'credit' ? 'return-down-back-outline' : 'cart-outline'" [color]="t.direction === 'credit' ? 'green' : 'violet'" [direction]="t.direction" />
+                <nx-txn-icon [photo]="photos.photoOf('transaction', t.id)" [bank]="svc.describe(t).bank" [icon]="t.direction === 'credit' ? 'return-down-back-outline' : 'cart-outline'" [color]="t.direction === 'credit' ? 'green' : 'violet'" [direction]="t.direction" />
                 <span class="body"><span class="title">{{ svc.describe(t).label }}</span><span class="sub">{{ svc.categoryName(t.category_id) }} • {{ date(t.txn_at) }}@if (t.status === 'suggested') { • to review }</span></span>
                 <span class="trail" [class.nx-in]="t.direction === 'credit'" [class.nx-out]="t.direction === 'debit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ t.amount | inr }}</span>
               </a>
@@ -186,6 +187,7 @@ type CardTab = 'spends' | 'payments' | 'all';
   `,
 })
 export class CardDetailPage implements OnInit {
+  readonly photos = inject(FinanceFilesService);
   readonly svc = inject(FinanceService);
   private readonly vault = inject(CardVaultService);
   private readonly bills = inject(BillsService);

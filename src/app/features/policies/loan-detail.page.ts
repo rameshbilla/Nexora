@@ -1,3 +1,4 @@
+import { FinanceFilesService } from '../../features/money/shared/finance-files.service';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, NavController } from '@ionic/angular';
@@ -136,7 +137,7 @@ import { PoliciesService } from './policies.service';
           <div class="nx-list">
             @for (t of txns(); track t.id) {
               <div class="nx-row">
-                <nx-txn-icon [bank]="fin.describe(t).bank" [icon]="t.direction === 'credit' ? 'arrow-down' : 'arrow-up'" [color]="t.direction === 'credit' ? 'green' : 'red'" [direction]="t.direction" />
+                <nx-txn-icon [photo]="photos.photoOf('transaction', t.id)" [bank]="fin.describe(t).bank" [icon]="t.direction === 'credit' ? 'arrow-down' : 'arrow-up'" [color]="t.direction === 'credit' ? 'green' : 'red'" [direction]="t.direction" />
                 <a class="body" [routerLink]="['/finance/transactions', t.id]"><span class="title">{{ fin.describe(t).label }}</span><span class="sub">{{ date(t.txn_at) }}{{ t.direction === 'credit' ? ' · Credit' : '' }}</span></a>
                 <span class="trail"><b class="nx-amount" [class.nx-out]="t.direction === 'debit'" [class.nx-in]="t.direction === 'credit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ t.amount | inr }}</b><button class="unlink" type="button" (click)="unlink(t.id)">Remove</button></span>
               </div>
@@ -240,6 +241,7 @@ import { PoliciesService } from './policies.service';
   `,
 })
 export class LoanDetailPage implements OnInit {
+  readonly photos = inject(FinanceFilesService);
   readonly svc = inject(PoliciesService);
   readonly fin = inject(FinanceService);
   private readonly toast = inject(ToastService);

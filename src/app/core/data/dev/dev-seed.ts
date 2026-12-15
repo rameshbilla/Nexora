@@ -2,6 +2,7 @@
  * DEVELOPMENT-ONLY synthetic data. No real person, account or message is represented.
  * Loaded only when environment.useMockData is true (never in staging/production builds).
  */
+import type { CalendarEventRow } from '../../../shared/models/domain';
 import { Row, TableName } from '../../../shared/models/domain';
 import { addDays, toIsoDate } from '../../../shared/domain/dates';
 import { OTP_TTL_HOURS } from '../../../shared/domain/otp';
@@ -21,9 +22,13 @@ type Seed = { [K in TableName]: Row<K>[] };
 
 let n = 0;
 const id = () => `00000000-0000-4000-9000-${String(++n).padStart(12, '0')}`;
+/** Finance-manager categories get their own sequence so the ids (and times) of the older seed rows don't shift. */
+let finCat = 0;
+const finCatId = () => `00000000-0000-4000-9100-${String(++finCat).padStart(12, '0')}`;
 
 export function buildDevSeed(today: Date = new Date()): Seed {
   n = 0;
+  finCat = 0;
   const now = today.toISOString();
   const base = { user_id: DEV_USER_ID, created_at: now, updated_at: now, deleted_at: null };
   const day = (offset: number) => toIsoDate(addDays(today, offset));
@@ -42,6 +47,15 @@ export function buildDevSeed(today: Date = new Date()): Seed {
     { id: id(), user_id: null, name: 'Travel', kind: 'expense', icon: 'car-outline', color: 'teal' },
     { id: id(), user_id: null, name: 'EMI & Loans', kind: 'expense', icon: 'home-outline', color: 'amber' },
     { id: id(), user_id: null, name: 'Refunds', kind: 'income', icon: 'return-down-back-outline', color: 'green' },
+    { id: finCatId(), user_id: null, name: 'Groceries', kind: 'expense', icon: 'basket-outline', color: 'green' },
+    { id: finCatId(), user_id: null, name: 'Electricity', kind: 'expense', icon: 'flash-outline', color: 'amber' },
+    { id: finCatId(), user_id: null, name: 'Home Loan EMI', kind: 'expense', icon: 'home-outline', color: 'amber' },
+    { id: finCatId(), user_id: null, name: 'Chit Payment', kind: 'expense', icon: 'people-outline', color: 'violet' },
+    { id: finCatId(), user_id: null, name: 'Insurance', kind: 'expense', icon: 'shield-checkmark-outline', color: 'violet' },
+    { id: finCatId(), user_id: null, name: 'Health', kind: 'expense', icon: 'heart-outline', color: 'red' },
+    { id: finCatId(), user_id: null, name: 'Education', kind: 'expense', icon: 'school-outline', color: 'green' },
+    { id: finCatId(), user_id: null, name: 'Other', kind: 'expense', icon: 'ellipsis-horizontal-outline', color: 'violet' },
+    { id: finCatId(), user_id: null, name: 'Interest income', kind: 'income', icon: 'trending-up-outline', color: 'green' },
   ];
   const cat = (name: string) => categories.find((c) => c.name === name)!.id;
 
@@ -275,6 +289,67 @@ export function buildDevSeed(today: Date = new Date()): Seed {
     note_folders: [],
     notes: devNotes(today),
     note_attachments: [],
+    ...devFinance(today),
+    ...devEvents(today),
+  };
+}
+
+/** A chit, money lent and borrowed, and a Slice account, so the finance manager screens have data. */
+function devFinance(today: Date) {
+  const day = (offset: number) => {
+    const d = new Date(today.getTime() + offset * 86_400_000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const stamp = new Date(today.getTime() - 60 * 86_400_000).toISOString();
+  const base = { user_id: DEV_USER_ID, created_at: stamp, updated_at: stamp, deleted_at: null };
+  const start = day(-75);
+  const chitId = id();
+  const chit: Row<'chit_funds'> = {
+    ...base,
+    id: chitId,
+    name: 'Office chit',
+    organizer: 'Sri Lakshmi Chits',
+    chit_value: 2_00_000_00,
+    months: 20,
+    installment: 10_000_00,
+    start_date: start,
+    end_date: day(-75 + 600),
+    due_day: Number(day(5).slice(8, 10)),
+    members: 20,
+    my_member_no: 7,
+    payout_month: null,
+    payout_amount: null,
+    payout_date: null,
+    auction_notes: 'Auction on the 1st Sunday',
+    notes: '',
+    remind_days: [3, 0],
+    reminders_on: true,
+    closed: false,
+  };
+  const ravi = id();
+  const anil = id();
+  const lending: Row<'lending_records'>[] = [
+    { ...base, id: ravi, kind: 'lent', person_name: 'Ravi Kumar', mobile: '9876543210', principal: 50_000_00, rate_bps: 200, method: 'simple', frequency: 'monthly', start_date: day(-95), due_date: day(90), schedule: 'monthly_interest', tenure_months: null, notes: 'For his shop', reminders_on: true, closed_on: null },
+    { ...base, id: anil, kind: 'borrowed', person_name: 'Anil', mobile: null, principal: 20_000_00, rate_bps: 1200, method: 'simple', frequency: 'yearly', start_date: day(-40), due_date: day(20), schedule: 'one_time', tenure_months: null, notes: '', reminders_on: true, closed_on: null },
+  ];
+  const slice = id();
+  return {
+    chit_funds: [chit],
+    chit_installments: [
+      { ...base, id: id(), chit_id: chitId, month_no: 1, due_date: day(-70), amount_due: 10_000_00, dividend: 0, paid_amount: 10_000_00, paid_on: day(-71), payment_mode: 'upi', reference: null, notes: '' },
+      { ...base, id: id(), chit_id: chitId, month_no: 2, due_date: day(-40), amount_due: 8_800_00, dividend: 1_200_00, paid_amount: 8_800_00, paid_on: day(-40), payment_mode: 'cash', reference: null, notes: '' },
+    ] as Row<'chit_installments'>[],
+    lending_records: lending,
+    lending_rate_changes: [] as Row<'lending_rate_changes'>[],
+    lending_payments: [
+      { ...base, id: id(), record_id: ravi, kind: 'payment', paid_on: day(-65), amount: 1_000_00, principal_part: 0, interest_part: 1_000_00, method: 'upi', principal_after: 50_000_00, interest_pending_after: 0, notes: '' },
+      { ...base, id: id(), record_id: ravi, kind: 'payment', paid_on: day(-34), amount: 11_000_00, principal_part: 10_000_00, interest_part: 1_000_00, method: 'cash', principal_after: 40_000_00, interest_pending_after: 0, notes: 'Part repayment' },
+    ] as Row<'lending_payments'>[],
+    interest_accounts: [
+      { ...base, id: slice, institution: 'Slice', nickname: 'Slice savings', account_type: 'savings', preset: 'slice', bank_account_id: null, opening_balance: 51_000_00, opening_date: day(-10), rate_bps: 530, day_basis: 365, calc_method: 'fixed_daily', fixed_daily: 7_41, credit_frequency: 'daily', maturity_date: null, monthly_deposit: null, notes: '', reminders_on: true },
+    ] as Row<'interest_accounts'>[],
+    bank_interest_entries: [-9, -8, -7, -6, -5, -4, -3].map((o) => ({ ...base, id: id(), account_id: slice, entry_date: day(o), kind: 'credit', amount: 7_41, opening_balance: null, closing_balance: null, notes: '' })) as Row<'bank_interest_entries'>[],
+    finance_attachments: [] as Row<'finance_attachments'>[],
   };
 }
 
@@ -312,4 +387,36 @@ function devNotes(today: Date): Row<'notes'>[] {
       updated_at: at(-5),
     },
   ];
+}
+
+/** A few birthdays, an anniversary and everyday events, so the Calendar and Events screens have data. */
+function devEvents(today: Date): { calendar_events: CalendarEventRow[]; calendar_event_exceptions: [] } {
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const day = (offset: number, yearsBack = 0) => {
+    const d = new Date(today.getTime() + offset * 86_400_000);
+    d.setFullYear(d.getFullYear() - yearsBack);
+    return iso(d);
+  };
+  let n = 0;
+  const stamp = new Date(today.getTime() - 40 * 86_400_000).toISOString();
+  const ev = (p: Partial<CalendarEventRow>): CalendarEventRow => ({
+    id: `00000000-0000-4000-9200-${String(++n).padStart(12, '0')}`,
+    user_id: DEV_USER_ID, created_at: stamp, updated_at: stamp, deleted_at: null,
+    category: 'personal', title: '', start_date: day(0), end_date: null, all_day: true, start_time: null, end_time: null,
+    description: '', location: '', contact_name: '', contact_phone: null, notes: '',
+    person_name: '', person2_name: '', relationship: '', year_known: true,
+    recurrence: 'none', repeat_interval: 1, repeat_weekdays: [], repeat_until: null, repeat_count: null,
+    status: null, reminders_on: true, remind_days: [0, 1], remind_time: '09:00', series_id: null,
+    ...p,
+  });
+  return {
+    calendar_events: [
+      ev({ category: 'birthday', person_name: 'Asha', relationship: 'Sister', start_date: day(3, 29), recurrence: 'yearly', contact_phone: '+919876543210' }),
+      ev({ category: 'birthday', person_name: 'Ravi', relationship: 'Friend', start_date: day(-20, 41), recurrence: 'yearly' }),
+      ev({ category: 'anniversary', person_name: 'Mom', person2_name: 'Dad', start_date: day(12, 34), recurrence: 'yearly', remind_days: [0, 7] }),
+      ev({ category: 'office', title: 'Team sync', start_date: day(-30), all_day: false, start_time: '10:30', end_time: '11:00', recurrence: 'weekly', location: 'Room 4B', remind_days: [0] }),
+      ev({ category: 'medical', title: 'Dental check-up', start_date: day(-5), all_day: false, start_time: '17:00', location: 'Smile Clinic', reminders_on: false }),
+    ],
+    calendar_event_exceptions: [],
+  };
 }

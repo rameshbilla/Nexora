@@ -178,6 +178,8 @@ export class MockGateway extends DataGateway {
 
   async select<T>(table: string, opts: SelectOptions = {}): Promise<T[]> {
     await wait(120);
+    // The change history is written by database triggers; the in-memory dev data has none.
+    if (table === 'finance_audit') return [];
     if (!this.trips.handles(table)) throw new DataError('Unknown table.', 'not_found');
     return this.trips.select<T>(table, opts.eq ?? {}, opts.excludeDeleted, opts.orderBy, opts.ascending);
   }
@@ -229,7 +231,30 @@ export class MockGateway extends DataGateway {
         const links = this.db.warranty_documents;
         for (let j = links.length - 1; j >= 0; j--) if (links[j].document_id === id) links.splice(j, 1);
         cascade('note_attachments', 'document_id');
+        cascade('finance_attachments', 'document_id');
       }
+      // Finance manager: mirrors the foreign keys and the receipt-cleanup triggers.
+      if (table === 'chit_funds') cascade('chit_installments', 'chit_id');
+      if (table === 'lending_records') {
+        cascade('lending_payments', 'record_id');
+        cascade('lending_rate_changes', 'record_id');
+      }
+      if (table === 'interest_accounts') cascade('bank_interest_entries', 'account_id');
+      // Paid-from links: on delete set null.
+      if (table === 'transactions') {
+        nullify('chit_installments', 'transaction_id');
+        nullify('lending_payments', 'transaction_id');
+      }
+      if (table === 'bank_accounts') {
+        nullify('chit_installments', 'bank_account_id');
+        nullify('lending_payments', 'bank_account_id');
+      }
+      if (table === 'calendar_events') {
+        cascade('calendar_event_exceptions', 'event_id');
+        cascade('finance_attachments', 'entity_id');
+        nullify('calendar_events', 'series_id');
+      }
+      if (['transactions', 'chit_funds', 'chit_installments', 'lending_records', 'lending_payments', 'bank_interest_entries'].includes(table)) cascade('finance_attachments', 'entity_id');
       // Notes: mirrors the foreign keys (cascade / set null).
       if (table === 'notes') cascade('note_attachments', 'note_id');
       if (table === 'note_folders') {

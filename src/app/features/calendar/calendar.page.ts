@@ -1,3 +1,6 @@
+import { ThumbComponent, ThumbSource } from '../../shared/ui/thumb.component';
+import { WarrantyService } from '../warranty/warranty.service';
+import { FinanceFilesService } from '../../features/money/shared/finance-files.service';
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -8,11 +11,17 @@ import { parseRupees } from '../../shared/domain/money';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
 import { errorText, rupeeAmount } from '../../shared/validators/validators';
-import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service';
+import { CalendarEvent, CalendarService, soonestFirst, UPCOMING_DAYS } from './calendar.service';
+import { EventThumbComponent } from '../events/event-thumb.component';
+import { addDaysIso } from '../../shared/domain/day-math';
+import { daysAway, EVENT_FILTERS, EventFilter, Occurrence, STATUS_LABEL } from '../../shared/domain/events';
+import { EventsService } from '../events/events.service';
+
+const FILTER_KEY = 'nx.calendar.filter';
 
 @Component({
   selector: 'nx-calendar',
-  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, ReactiveFormsModule, InrPipe, EmptyStateComponent],
+  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, ReactiveFormsModule, InrPipe, EmptyStateComponent, EventThumbComponent, ThumbComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -20,6 +29,7 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
       <header class="nx-header">
         <h1 class="nx-title longer">Calendar &amp; Reminders</h1>
         <div class="actions">
+          <a class="nx-icon-btn" routerLink="/events" aria-label="Events, birthdays and history"><ion-icon name="gift-outline"></ion-icon></a>
           <a class="nx-icon-btn" routerLink="/finance/bills" aria-label="Bills"><ion-icon name="receipt-outline"></ion-icon></a>
           <button class="nx-icon-btn" type="button" (click)="adding.set(!adding())" aria-label="Add reminder"><ion-icon name="ellipsis-vertical"></ion-icon></button>
         </div>
@@ -36,17 +46,22 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
             @for (d of weekdays; track d) { <span class="wd" role="columnheader">{{ d }}</span> }
             @for (c of svc.grid(); track c.date) {
               <button type="button" class="day" role="gridcell"
-                [class.out]="!c.inMonth" [class.today]="c.isToday" [class.sel]="c.date === svc.selected()" [class.ev]="c.hasEvents" [attr.data-st]="svc.dayStatus().get(c.date) ?? null"
-                [attr.aria-label]="ariaDay(c.date, c.hasEvents)" [attr.aria-selected]="c.date === svc.selected()"
+                [class.out]="!c.inMonth" [class.today]="c.isToday" [class.sel]="c.date === svc.selected()" [class.ev]="c.hasEvents" [class.xe]="eventDays().has(c.date)" [attr.data-st]="svc.dayStatus().get(c.date) ?? null"
+                [attr.aria-label]="ariaDay(c.date, c.hasEvents) + (eventDays().has(c.date) ? ', has events' : '')" [attr.aria-selected]="c.date === svc.selected()"
                 (click)="svc.selected.set(c.date)">{{ c.inMonth ? c.day : '' }}</button>
             }
           </div>
           <div class="legend" aria-hidden="true">
-            <span><i class="overdue"></i>Overdue</span><span><i class="due"></i>Due today</span><span><i class="upcoming"></i>Upcoming</span><span><i class="paid"></i>Paid</span>
+            <span><i class="overdue"></i>Overdue</span><span><i class="due"></i>Due today</span><span><i class="upcoming"></i>Upcoming</span><span><i class="paid"></i>Paid</span><span><i class="evt"></i>Event</span>
           </div>
         </section>
 
         @if (adding()) {
+          <div class="addev" role="group" aria-label="Add an event">
+            <a routerLink="/events/new" [queryParams]="{ date: svc.selected() }"><ion-icon name="calendar-outline"></ion-icon> Event</a>
+            <a routerLink="/events/new" [queryParams]="{ category: 'birthday', date: svc.selected() }"><ion-icon name="gift-outline"></ion-icon> Birthday</a>
+            <a routerLink="/events/new" [queryParams]="{ category: 'anniversary', date: svc.selected() }"><ion-icon name="heart-outline"></ion-icon> Anniversary</a>
+          </div>
           <form class="nx-card nx-form" [formGroup]="form" (ngSubmit)="addReminder()" novalidate>
             <div class="nx-field"><label for="cr-title">Personal reminder</label><input id="cr-title" formControlName="title" placeholder="e.g. Vehicle PUC renewal" />
               @if (titleErr(); as m) { <span class="err">{{ m }}</span> }</div>
@@ -72,16 +87,32 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
         </div>
         <div class="paidbar">
           <label class="tg"><input type="checkbox" role="switch" [checked]="svc.hidePaid()" (change)="svc.setHidePaid($any($event.target).checked)" /> Hide paid</label>
+          <select class="flt" [value]="filter()" (change)="setFilter($any($event.target).value)" aria-label="Show">
+            @for (f of filters; track f.key) { <option [value]="f.key">{{ f.label }}</option> }
+          </select>
           @if (paidInList().length) {
             <button class="link" type="button" (click)="clearPaid()"><ion-icon name="checkmark-done-outline"></ion-icon> Clear {{ paidInList().length }} paid</button>
           }
         </div>
+        @if (dayEvents().length) {
+          <div class="nx-list evlist" aria-label="Events">
+            @for (o of dayEvents(); track o.key) {
+              <a class="nx-row" routerLink="/events/{{ o.event.id }}" [queryParams]="{ on: o.original }">
+                <nx-event-thumb [eventId]="o.event.id" [icon]="o.info.icon" [color]="o.info.color" />
+                <span class="body"><span class="title">{{ o.title }}</span>
+                  <span class="sub">{{ o.badge ? o.badge + ' · ' : '' }}{{ o.startTime ? o.startTime + ' · ' : '' }}{{ o.date === svc.selected() ? o.info.label : away(o.date) + ' · ' + short(o.date) }}</span></span>
+                <span class="trail st"><span class="nx-pill" [class.ok]="o.status === 'completed'" [class.bad]="o.status === 'missed'" [class.info]="o.status === 'upcoming'">{{ statusLabel[o.status] }}</span></span>
+              </a>
+            }
+          </div>
+        }
+        @if (showFinance()) {
         <div class="nx-list">
           @for (e of list(); track e.id) {
             <div class="itemrow" [class.open]="openId() === e.id">
               <div class="rowline">
                 <a class="nx-row" [routerLink]="e.link">
-                  <span [class]="'nx-tile ' + e.color"><ion-icon [name]="e.icon"></ion-icon></span>
+                  <nx-thumb [src]="duePhoto(e)"><span [class]="'nx-tile ' + e.color"><ion-icon [name]="e.icon"></ion-icon></span></nx-thumb>
                   <span class="body"><span class="title">{{ e.title }}</span>
                     <span class="sub">{{ e.subtitle }} · {{ short(e.date) }}</span></span>
                   <span class="trail st">
@@ -95,12 +126,14 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
                 <div class="acts">
                   @if (e.kind === 'warranty' || e.kind === 'document') {
                     <a [routerLink]="e.link"><ion-icon [name]="e.kind === 'warranty' ? 'shield-half-outline' : 'document-lock-outline'"></ion-icon> {{ e.kind === 'warranty' ? 'Open warranty' : 'Open document' }}</a>
+                  } @else if (e.kind === 'lending') {
+                    <a [routerLink]="e.link" [class.primary]="e.status !== 'paid'"><ion-icon [name]="e.status === 'paid' ? 'open-outline' : 'checkmark-done-outline'"></ion-icon> {{ e.status === 'paid' ? 'Open record' : 'Record payment' }}</a>
                   } @else if (e.status === 'paid') {
                     <button type="button" (click)="unpay(e)" [disabled]="busy()"><ion-icon name="arrow-undo-outline"></ion-icon> Mark unpaid</button>
                   } @else {
                     <button type="button" class="primary" (click)="pay(e)" [disabled]="busy()"><ion-icon name="checkmark-done-outline"></ion-icon> {{ e.kind === 'reminder' ? 'Mark done' : 'Mark paid' }}</button>
                   }
-                  @if (e.kind !== 'reminder' && e.kind !== 'warranty' && e.kind !== 'document') {
+                  @if (e.kind !== 'reminder' && e.kind !== 'warranty' && e.kind !== 'document' && e.kind !== 'lending') {
                     <a [routerLink]="e.link"><ion-icon name="create-outline"></ion-icon> Open / edit</a>
                   }
                   @if (svc.canStopRepeating(e)) {
@@ -114,6 +147,19 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
             <nx-empty-state icon="calendar-clear-outline" title="Nothing due" text="No bills, EMIs or renewals on this day." />
           }
         </div>
+        @if (moneyDay().length) {
+          <div class="nx-section-head"><h2>Money on {{ short(svc.selected()) }}</h2></div>
+          <div class="nx-list">
+            @for (m of moneyDay(); track m.id) {
+              <a class="nx-row" [routerLink]="m.link" [queryParams]="m.queryParams ?? {}">
+                <span [class]="'nx-tile ' + m.color"><ion-icon [name]="m.icon"></ion-icon></span>
+                <span class="body"><span class="title">{{ m.title }}</span><span class="sub">{{ m.subtitle }}</span></span>
+                <span class="trail" [class.nx-in]="m.direction === 'in'">{{ m.amount | inr }}</span>
+              </a>
+            }
+          </div>
+        }
+        }
       </main>
     </ion-content>
   `,
@@ -145,6 +191,13 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
     @keyframes nx-in-l { from { opacity: .2; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
     .day.sel { background: var(--nx-primary); color: var(--nx-primary-contrast); box-shadow: 0 6px 14px rgba(91,63,228,.35); }
     .day.sel::after { background: #fff; }
+    .day.xe::before { content: ''; position: absolute; top: 5px; right: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--nx-tile-red); }
+    .day.sel.xe::before { background: #fff; }
+    .legend .evt { background: var(--nx-tile-red); }
+    .flt { margin-left: auto; max-width: 46%; border: 1px solid var(--nx-line); border-radius: 10px; padding: 4px 6px; background: var(--nx-surface); color: var(--nx-ink); font: 500 12.5px var(--nx-font-body); }
+    .addev { display: flex; gap: 8px; flex-wrap: wrap; }
+    .addev a { display: inline-flex; gap: 5px; align-items: center; border: 1px solid var(--nx-line); background: var(--nx-surface); color: var(--nx-ink); border-radius: 999px; padding: 6px 12px; font: 500 12.5px var(--nx-font-body); text-decoration: none; }
+    .evlist { margin-bottom: 4px; }
     .nx-section-head a { display: inline-flex; gap: 4px; align-items: center; }
     .paidbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: -4px 2px 2px; font-size: 13px; }
     .paidbar .tg { display: inline-flex; gap: 8px; align-items: center; color: var(--nx-muted); cursor: pointer; }
@@ -163,7 +216,41 @@ import { CalendarEvent, CalendarService, soonestFirst } from './calendar.service
   `,
 })
 export class CalendarPage implements OnInit, OnDestroy {
+  readonly photos = inject(FinanceFilesService);
+  private readonly warranties = inject(WarrantyService);
   readonly svc = inject(CalendarService);
+  readonly events = inject(EventsService);
+  readonly filters = EVENT_FILTERS;
+  readonly statusLabel = STATUS_LABEL;
+  readonly filter = signal<EventFilter>(this.storedFilter());
+  /** Bills, EMIs and other due dates are listed unless an event-only filter is chosen. */
+  readonly showFinance = computed(() => this.filter() === 'all' || this.filter() === 'financial');
+  private readonly showEvents = computed(() => this.filter() !== 'financial');
+  /** Event occurrences on the visible grid (for the small event dot). */
+  private readonly gridOccurrences = computed(() => {
+    const g = this.svc.grid();
+    return g.length ? this.events.occurrences(g[0].date, g[g.length - 1].date).filter((o) => this.passes(o)) : [];
+  });
+  readonly eventDays = computed(() => (this.showEvents() ? new Set(this.gridOccurrences().map((o) => o.date)) : new Set<string>()));
+  /** Events on the selected day; on today also the next 20 days (a few). In the list view, the list window. */
+  readonly dayEvents = computed<Occurrence[]>(() => {
+    if (!this.showEvents()) return [];
+    const sel = this.svc.selected();
+    if (this.view() === 'all') {
+      const w = this.svc.listWindow();
+      return this.events.occurrences(w.from, w.to).filter((o) => this.passes(o)).slice(0, 40);
+    }
+    const on = this.events.occurrences(sel, sel).filter((o) => this.passes(o));
+    if (!this.isToday()) return on;
+    const soon = this.events.occurrences(addDaysIso(sel, 1), addDaysIso(sel, UPCOMING_DAYS)).filter((o) => this.passes(o) && o.status === 'upcoming');
+    return [...on, ...soon.slice(0, 5)];
+  });
+  /** Money that moved on a past (or today's) selected day. */
+  readonly moneyDay = computed(() => {
+    const sel = this.svc.selected();
+    if (this.view() !== 'day' || sel > this.today) return [];
+    return this.events.moneyActivity(sel, sel);
+  });
   private readonly toast = inject(ToastService);
   readonly weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   readonly today = toIsoDate(new Date());
@@ -176,7 +263,7 @@ export class CalendarPage implements OnInit, OnDestroy {
   readonly busy = signal(false);
   readonly selShort = computed(() => shortDate(this.svc.selected()));
   /**
-   * "All": this month and next month (plus anything overdue). Day: that day's items; on today, also everything upcoming and
+   * "All": this month so far and the next 20 days (plus anything overdue). Day: that day's items; on today, also what is due in the next 20 days and
    * overdue. Always the coming dates first (overdue, today, then the next due dates).
    */
   readonly list = computed(() => {
@@ -186,11 +273,11 @@ export class CalendarPage implements OnInit, OnDestroy {
     const extra = this.svc.upcomingEvents().filter((e) => !sel.some((s) => s.id === e.id));
     return soonestFirst([...sel, ...extra]).slice(0, 12);
   });
-  /** e.g. "Dec – Jan": the months the reminders list covers. */
+  /** e.g. "1 Dec – 4 Jan": the dates the reminders list covers (this month so far, and the next 20 days). */
   readonly windowLabel = computed(() => {
     const w = this.svc.listWindow();
-    const m = (iso: string) => fromIsoDate(iso).toLocaleDateString('en-IN', { month: 'short' });
-    return `${m(w.from)} – ${m(w.to)}`;
+    const d = (iso: string) => fromIsoDate(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    return `${d(w.from)} – ${d(w.to)}`;
   });
   readonly slide = signal<'' | 'next' | 'prev'>('');
   private touch: { x: number; y: number; t: number } | null = null;
@@ -282,11 +369,34 @@ export class CalendarPage implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.svc.startAuto();
+    void this.events.load().catch(() => undefined);
+    void this.events.loadMoney();
+  }
+
+  private passes(o: Occurrence): boolean {
+    const f = this.filter();
+    return f === 'all' || o.info.group === f;
+  }
+
+  setFilter(v: string): void {
+    const f = (EVENT_FILTERS.find((x) => x.key === v)?.key ?? 'all') as EventFilter;
+    this.filter.set(f);
+    localStorage.setItem(FILTER_KEY, f);
+  }
+
+  private storedFilter(): EventFilter {
+    const v = localStorage.getItem(FILTER_KEY);
+    return (EVENT_FILTERS.find((x) => x.key === v)?.key ?? 'all') as EventFilter;
+  }
+
+  away(iso: string): string {
+    return daysAway(iso, this.today);
   }
 
   /** Refresh whenever the tab is shown again, and keep refreshing while it is open. */
   ionViewWillEnter(): void {
     this.svc.startAuto();
+    void this.events.load().catch(() => undefined);
   }
 
   ionViewDidLeave(): void {
@@ -297,9 +407,17 @@ export class CalendarPage implements OnInit, OnDestroy {
     this.svc.stopAuto();
   }
 
+  /** A due item's photo: the warranty product's or the lending record's first image. */
+  duePhoto(e: CalendarEvent): ThumbSource | null {
+    if (e.kind === 'warranty') return this.warranties.photoOf(e.entityId);
+    if (e.kind === 'lending') return this.photos.photoOf('lending_record', e.entityId);
+    return null;
+  }
+
   statusText(e: CalendarEvent) {
     if (e.kind === 'warranty') return e.date < this.today ? 'Expired' : e.date === this.today ? 'Ends today' : 'Cover ends';
     if (e.kind === 'document') return e.date < this.today ? 'Expired' : e.date === this.today ? 'Expires today' : 'Expires';
+    if (e.kind === 'lending' && e.status === 'paid') return 'Done';
     switch (e.status) {
       case 'paid':
         return e.paidOn ? `Paid ${shortDate(e.paidOn)}` : e.kind === 'reminder' ? 'Done' : 'Paid';
@@ -341,7 +459,7 @@ export class CalendarPage implements OnInit, OnDestroy {
   }
 
   async refresh(ev: CustomEvent): Promise<void> {
-    await this.svc.load(true);
+    await Promise.all([this.svc.load(true), this.events.load(true).catch(() => undefined)]);
     await (ev.target as HTMLIonRefresherElement).complete();
   }
 }

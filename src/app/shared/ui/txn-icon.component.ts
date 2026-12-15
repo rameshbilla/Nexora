@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ThumbSource, ThumbsService } from './thumb.component';
 import { IonIcon } from '@ionic/angular';
 import { BankBrand } from '../domain/txn-label';
 
@@ -12,7 +13,9 @@ import { BankBrand } from '../domain/txn-label';
   imports: [IonIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (bank(); as b) {
+    @if (photoUrl(); as u) {
+      <span class="nx-tile photo" aria-hidden="true"><img [src]="u" alt="" /></span>
+    } @else if (bank(); as b) {
       <span class="badge" [style.background]="b.bg" [style.color]="b.fg" [attr.aria-label]="b.name" role="img" [class.long]="b.short.length > 4">{{ b.short }}</span>
     } @else {
       <span [class]="'nx-tile ' + color()" aria-hidden="true"><ion-icon [name]="icon()"></ion-icon></span>
@@ -25,6 +28,8 @@ import { BankBrand } from '../domain/txn-label';
     .badge.long { font-size: 8.5px; }
     .dir { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--nx-surface); color: var(--nx-danger); box-shadow: 0 0 0 2px var(--nx-surface); }
     .dir.in { color: var(--nx-success); }
+    .photo { padding: 0; overflow: hidden; background: var(--nx-surface-2); }
+    .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
   `,
 })
 export class TxnIconComponent {
@@ -32,4 +37,8 @@ export class TxnIconComponent {
   readonly icon = input('swap-horizontal-outline');
   readonly color = input('violet');
   readonly direction = input<'credit' | 'debit'>('debit');
+  /** The transaction's first attached image, shown instead of the bank badge / icon when given. */
+  readonly photo = input<ThumbSource | null>(null);
+  private readonly thumbs = inject(ThumbsService);
+  readonly photoUrl = computed(() => this.thumbs.thumb(this.photo()));
 }

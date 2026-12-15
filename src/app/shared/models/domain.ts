@@ -46,6 +46,20 @@ export interface UserSettings extends Owned {
   quiet_hours_end: string | null;
   snippet_retention_days: number;
   screen_privacy: boolean;
+  /** Finance reminder switches (see shared/domain/finance-alerts.ts). */
+  finance_alerts?: Partial<FinanceAlertPrefs>;
+}
+
+/** Finance notification categories; each can be turned off. Times are "HH:MM". */
+export interface FinanceAlertPrefs {
+  daily_expense: boolean;
+  daily_expense_time: string;
+  chit_due: boolean;
+  lending_collection: boolean;
+  repayment_due: boolean;
+  bank_interest: boolean;
+  bank_interest_time: string;
+  monthly_summary: boolean;
 }
 
 export type ConsentType = 'terms' | 'privacy' | 'ai_processing' | 'email_access' | 'sms_access';
@@ -307,7 +321,7 @@ export interface NetWorthItem extends Owned {
   note: string;
 }
 
-export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault' | 'note';
+export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault' | 'note' | 'chit' | 'lending' | 'interest' | 'event';
 
 export interface Reminder extends Owned {
   entity_type: ReminderEntity;
@@ -548,6 +562,218 @@ export interface NoteAttachment extends Owned {
   document_id: Uuid;
 }
 
+// ---------------------------------------------------------------- finance manager
+
+export type PayMode = 'cash' | 'bank' | 'upi' | 'other';
+
+export interface ChitFund extends Owned {
+  name: string;
+  organizer: string;
+  chit_value: Paise;
+  months: number;
+  installment: Paise;
+  start_date: IsoDate;
+  end_date: IsoDate;
+  /** Day of the month each installment is due. */
+  due_day: number;
+  members: number;
+  my_member_no: number | null;
+  /** The month the user took the chit (auction / lucky draw), and what they received. */
+  payout_month: number | null;
+  payout_amount: Paise | null;
+  payout_date: IsoDate | null;
+  auction_notes: string;
+  notes: string;
+  /** Days before the due date to remind (0 = on the day). */
+  remind_days: number[];
+  reminders_on: boolean;
+  closed: boolean;
+}
+
+export interface ChitInstallment extends Owned {
+  chit_id: Uuid;
+  month_no: number;
+  due_date: IsoDate;
+  /** Due this month after the auction dividend. */
+  amount_due: Paise;
+  dividend: Paise;
+  paid_amount: Paise;
+  paid_on: IsoDate | null;
+  payment_mode: PayMode | null;
+  reference: string | null;
+  notes: string;
+  /** The bank account / card it was paid from (null = cash or not given). */
+  bank_account_id?: Uuid | null;
+  /** The Finance transaction for this payment (created by the app, or a matching bank-SMS one). */
+  transaction_id?: Uuid | null;
+}
+
+export type LendingKind = 'lent' | 'borrowed';
+export type InterestMethod = 'simple' | 'compound' | 'flat' | 'reducing';
+export type InterestFrequency = 'daily' | 'monthly' | 'yearly';
+export type LendingSchedule = 'one_time' | 'monthly_interest' | 'emi';
+
+export interface LendingRecord extends Owned {
+  kind: LendingKind;
+  person_name: string;
+  mobile: string | null;
+  principal: Paise;
+  /** Rate per `frequency` period, in basis points (2% a month = 200). */
+  rate_bps: number;
+  method: InterestMethod;
+  frequency: InterestFrequency;
+  start_date: IsoDate;
+  due_date: IsoDate | null;
+  schedule: LendingSchedule;
+  tenure_months: number | null;
+  notes: string;
+  reminders_on: boolean;
+  closed_on: IsoDate | null;
+}
+
+export interface LendingRateChange extends Owned {
+  record_id: Uuid;
+  effective_date: IsoDate;
+  rate_bps: number;
+  note: string;
+}
+
+export interface LendingPayment extends Owned {
+  record_id: Uuid;
+  kind: 'payment' | 'disbursement';
+  paid_on: IsoDate;
+  amount: Paise;
+  principal_part: Paise;
+  interest_part: Paise;
+  method: PayMode;
+  principal_after: Paise | null;
+  interest_pending_after: Paise | null;
+  notes: string;
+  /** The bank account / card the money went from or into (null = cash or not given). */
+  bank_account_id?: Uuid | null;
+  /** The Finance transaction for this payment (created by the app, or a matching bank-SMS one). */
+  transaction_id?: Uuid | null;
+}
+
+export type InterestAccountType = 'savings' | 'fd' | 'rd' | 'other';
+export type CreditFrequency = 'daily' | 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'maturity';
+
+export interface InterestAccount extends Owned {
+  institution: string;
+  nickname: string;
+  account_type: InterestAccountType;
+  preset: 'slice' | null;
+  bank_account_id: Uuid | null;
+  opening_balance: Paise;
+  opening_date: IsoDate;
+  /** Annual rate in basis points (7% = 700). */
+  rate_bps: number;
+  day_basis: 360 | 365 | 366;
+  calc_method: 'daily_balance' | 'fixed_daily';
+  fixed_daily: Paise | null;
+  credit_frequency: CreditFrequency;
+  maturity_date: IsoDate | null;
+  monthly_deposit: Paise | null;
+  notes: string;
+  reminders_on: boolean;
+}
+
+export type InterestEntryKind = 'credit' | 'accrual' | 'deposit' | 'withdrawal' | 'balance';
+
+export interface BankInterestEntry extends Owned {
+  account_id: Uuid;
+  entry_date: IsoDate;
+  kind: InterestEntryKind;
+  amount: Paise;
+  opening_balance: Paise | null;
+  closing_balance: Paise | null;
+  notes: string;
+}
+
+export type FinanceEntity = 'transaction' | 'chit_fund' | 'chit_installment' | 'lending_record' | 'lending_payment' | 'interest_entry' | 'calendar_event';
+
+export interface FinanceAttachment extends Owned {
+  entity_type: FinanceEntity;
+  entity_id: Uuid;
+  document_id: Uuid;
+}
+
+/** One change to a finance record, written by the database (read-only). */
+export interface FinanceAuditEntry {
+  id: number;
+  user_id: Uuid;
+  table_name: string;
+  row_id: Uuid;
+  action: 'insert' | 'update' | 'delete';
+  old_row: Record<string, unknown> | null;
+  new_row: Record<string, unknown> | null;
+  at: IsoDateTime;
+}
+
+export type EventCategory =
+  | 'birthday'
+  | 'anniversary'
+  | 'wedding'
+  | 'engagement'
+  | 'family'
+  | 'personal'
+  | 'office'
+  | 'festival'
+  | 'holiday'
+  | 'travel'
+  | 'medical'
+  | 'school'
+  | 'other';
+export type EventRecurrence = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
+/** Set by the user; upcoming / past are worked out from the date. */
+export type EventStatus = 'completed' | 'missed' | 'cancelled';
+
+/** A calendar event, or a recurring series (the rule; occurrences are worked out from it). */
+export interface CalendarEventRow extends Owned {
+  category: EventCategory;
+  title: string;
+  start_date: IsoDate;
+  end_date: IsoDate | null;
+  all_day: boolean;
+  /** 'HH:MM' */
+  start_time: string | null;
+  end_time: string | null;
+  description: string;
+  location: string;
+  contact_name: string;
+  contact_phone: string | null;
+  notes: string;
+  person_name: string;
+  person2_name: string;
+  relationship: string;
+  year_known: boolean;
+  recurrence: EventRecurrence;
+  repeat_interval: number;
+  /** 0 = Sunday … 6 = Saturday (weekly only; empty = the start date's weekday). */
+  repeat_weekdays: number[];
+  repeat_until: IsoDate | null;
+  repeat_count: number | null;
+  status: EventStatus | null;
+  reminders_on: boolean;
+  remind_days: number[];
+  remind_time: string;
+  /** The series this one continues ("this and future" edits). */
+  series_id: Uuid | null;
+}
+
+/** What happened to one occurrence of an event (keyed by its original date). */
+export interface CalendarEventException extends Owned {
+  event_id: Uuid;
+  occurrence_date: IsoDate;
+  status: EventStatus | null;
+  moved_to: IsoDate | null;
+  title: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  location: string | null;
+  notes: string | null;
+}
+
 /** Union of every table the app reads or writes, keyed by table name. */
 export interface Tables {
   user_settings: UserSettings;
@@ -587,6 +813,16 @@ export interface Tables {
   note_folders: NoteFolder;
   notes: Note;
   note_attachments: NoteAttachment;
+  chit_funds: ChitFund;
+  chit_installments: ChitInstallment;
+  lending_records: LendingRecord;
+  lending_rate_changes: LendingRateChange;
+  lending_payments: LendingPayment;
+  interest_accounts: InterestAccount;
+  bank_interest_entries: BankInterestEntry;
+  finance_attachments: FinanceAttachment;
+  calendar_events: CalendarEventRow;
+  calendar_event_exceptions: CalendarEventException;
 }
 
 export type TableName = keyof Tables;

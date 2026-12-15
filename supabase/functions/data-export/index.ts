@@ -15,6 +15,9 @@ const TABLES = [
   'warranty_products', 'warranty_coverages', 'warranty_documents', 'warranty_service_history', 'warranty_claims',
   'vault_persons', 'vault_categories', 'vault_tags', 'vault_entities', 'vault_documents', 'vault_document_sources', 'vault_document_tags',
   'note_folders', 'notes', 'note_attachments',
+  'chit_funds', 'chit_installments', 'lending_records', 'lending_rate_changes', 'lending_payments',
+  'interest_accounts', 'bank_interest_entries', 'finance_attachments', 'finance_audit',
+  'calendar_events', 'calendar_event_exceptions',
 ];
 const MAX_FILE_BYTES = 60 * 1024 * 1024;
 

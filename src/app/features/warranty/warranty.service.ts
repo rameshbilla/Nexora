@@ -1,3 +1,4 @@
+import { firstImage, ThumbSource } from '../../shared/ui/thumb.component';
 import { computed, inject, Injectable } from '@angular/core';
 import { AuthService } from '../../core/auth/auth.service';
 import { ConsentService } from '../../core/consent/consent.service';
@@ -95,6 +96,12 @@ export class WarrantyService {
       .map((link) => ({ link, doc: byId.get(link.document_id)! }))
       .filter((x) => !!x.doc)
       .sort((a, b) => b.link.created_at.localeCompare(a.link.created_at));
+  }
+
+  /** The product's first attached image (earliest added), for list thumbnails. */
+  photoOf(productId: string): ThumbSource | null {
+    const doc = firstImage(this.documentsFor(productId).map((x) => ({ doc: x.doc, at: x.link.created_at })));
+    return doc ? { doc } : null;
   }
 
   coveragesFor(productId: string) {

@@ -6,11 +6,14 @@ import { addDays, startOfMonth, toIsoDate } from '../../shared/domain/dates';
 import { buildReminderDrafts } from '../../shared/domain/reminders';
 import { deadlines } from '../../shared/domain/personal-vault';
 import { noteReminderDrafts } from '../../shared/domain/notes';
+import { eventReminderDrafts } from '../../shared/domain/events';
+import { lendingDueEvents } from '../../shared/domain/lending-calendar';
 import { emiDates } from '../../shared/domain/loan-math';
 import { buildDueEvents, DueEvent } from '../../shared/domain/calendar-events';
 import { IsoDate, Paise } from '../../shared/models/domain';
 import { SecureStore } from '../../core/native/secure-storage';
 import { BillsService } from '../bills/bills.service';
+import { FinanceAlertsService } from '../money/shared/finance-alerts.service';
 
 const HIDDEN_KEY = 'calendar.hidden';
 const HIDE_PAID_KEY = 'calendar.hidePaid';
@@ -19,6 +22,9 @@ const MARKED_KEY = 'calendar.markedPaid';
 
 /** A due date shown on the calendar (see shared/domain/calendar-events.ts). */
 export type CalendarEvent = DueEvent;
+
+/** How far ahead the reminder lists look (later dates are on the grid). */
+export const UPCOMING_DAYS = 20;
 
 export interface CalendarDay {
   date: IsoDate;
@@ -45,6 +51,7 @@ export class CalendarService {
   private readonly bills = inject(BillsService);
   private readonly settings = inject(SettingsService);
   private readonly scheduler = inject(ReminderSchedulerService);
+  private readonly financeAlerts = inject(FinanceAlertsService);
 
   readonly month = signal(startOfMonth(new Date()));
   readonly selected = signal<IsoDate>(toIsoDate(new Date()));
@@ -68,6 +75,11 @@ export class CalendarService {
   /** Every due date in range, with paid / due / overdue status from linked payments. */
   readonly events = computed<CalendarEvent[]>(() => {
     const r = this.range();
+    return this.dueEventsBetween(r.from, r.to);
+  });
+
+  /** Every due date (bills, EMIs, premiums, renewals, subscriptions, reminders) between two dates, with paid status. */
+  dueEventsBetween(from: Date, to: Date): CalendarEvent[] {
     const marked = this.marked();
     return buildDueEvents(
       {
@@ -83,11 +95,18 @@ export class CalendarService {
         warrantyCoverages: this.store.warrantyCoverages.items(),
         vaultDeadlines: this.vaultDeadlines(),
       },
-      r.from,
-      r.to,
+      from,
+      to,
       new Date(),
-    ).map((e) => (e.status !== 'paid' && marked[e.id] ? { ...e, status: 'paid' as const, paidOn: marked[e.id], subtitle: 'Marked paid' } : e));
-  });
+    )
+      .map((e) => (e.status !== 'paid' && marked[e.id] ? { ...e, status: 'paid' as const, paidOn: marked[e.id], subtitle: 'Marked paid' } : e))
+      .concat(this.lendingEvents(from, to));
+  }
+
+  /** Money lent and borrowed: amounts given, payments, overdue and coming dues (worked out from the lending records). */
+  private lendingEvents(from: Date, to: Date): CalendarEvent[] {
+    return lendingDueEvents(this.store.lendingRecords.items(), this.store.lendingPayments.items(), this.store.lendingRates.items(), toIsoDate(from), toIsoDate(to), toIsoDate(new Date()));
+  }
 
   /** Manual "paid" marks (kept on this phone). */
   /** Personal Vault expiry dates (documents and vehicle dates). */
@@ -175,6 +194,7 @@ export class CalendarService {
 
   /** Whether "Not recurring" applies: a repeating bill or an active subscription. */
   canStopRepeating(e: CalendarEvent): boolean {
+    if (e.kind === 'lending') return false;
     if (e.kind === 'bill') return (this.store.bills.items().find((b) => b.id === e.entityId)?.recurrence ?? 'none') !== 'none';
     return e.kind === 'subscription';
   }
@@ -237,12 +257,22 @@ export class CalendarService {
     await SecureStore.set({ key: MARKED_KEY, value: JSON.stringify(trimmed) }).catch(() => undefined);
   }
 
-  readonly eventDates = computed(() => new Set(this.shown().map((e) => e.date)));
+  /**
+   * Everything except items the user removed, paid ones included. The month grid and past
+   * dates use this, so what was paid on an earlier day stays visible there ("Hide paid" only
+   * tidies today's and the upcoming lists).
+   */
+  readonly visible = computed(() => {
+    const h = this.hidden();
+    return this.events().filter((e) => !h.has(e.id));
+  });
+
+  readonly eventDates = computed(() => new Set(this.visible().map((e) => e.date)));
   /** Most urgent status per day (for coloured dots): overdue > due > upcoming > unknown > paid. */
   readonly dayStatus = computed(() => {
     const rank = { overdue: 0, due: 1, upcoming: 2, unknown: 3, paid: 4 } as const;
     const m = new Map<IsoDate, DueEvent['status']>();
-    for (const e of this.shown()) {
+    for (const e of this.visible()) {
       const cur = m.get(e.date);
       if (!cur || rank[e.status] < rank[cur]) m.set(e.date, e.status);
     }
@@ -264,18 +294,26 @@ export class CalendarService {
     });
   });
 
-  /** The reminders list covers this month and next month only (plus anything still overdue). */
+  /**
+   * The reminders list: from the start of this month up to 20 days ahead (plus anything
+   * still overdue). Later dates stay on the grid and show when their day is tapped.
+   */
   readonly listWindow = computed(() => {
     this.tick();
     const now = new Date();
-    return { from: toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: toIsoDate(new Date(now.getFullYear(), now.getMonth() + 2, 0)) };
+    return { from: toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: toIsoDate(addDays(now, UPCOMING_DAYS)) };
   });
   readonly listed = computed(() => {
     const w = this.listWindow();
     return this.shown().filter((e) => (e.date >= w.from && e.date <= w.to) || e.status === 'overdue');
   });
 
-  readonly selectedEvents = computed(() => this.shown().filter((e) => e.date === this.selected()));
+  /** A past day lists everything that was due then, paid or not; today and later follow "Hide paid". */
+  readonly selectedEvents = computed(() => {
+    const sel = this.selected();
+    const past = sel < toIsoDate(new Date());
+    return (past ? this.visible() : this.shown()).filter((e) => e.date === sel);
+  });
   /** Open items, soonest first: overdue, then due today, then the next coming dates. Paid ones are left out. */
   readonly upcomingEvents = computed(() => {
     const today = toIsoDate(new Date());
@@ -283,7 +321,7 @@ export class CalendarService {
   });
 
   load(force = false) {
-    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.loadPrefs()]);
+    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.store.lendingRecords.load(force), this.store.lendingPayments.load(force), this.store.lendingRates.load(force), this.loadPrefs()]);
   }
 
 
@@ -339,7 +377,7 @@ export class CalendarService {
   /** Rebuilds on-device notifications for every open commitment (idempotent). */
   async scheduleNotifications(): Promise<number> {
     // Unlisted reminders are cancelled on sync, so warranties must be loaded first.
-    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load(), this.store.notes.load()]).catch(() => undefined);
+    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load(), this.store.notes.load(), this.store.calendarEvents.load(), this.store.eventExceptions.load()]).catch(() => undefined);
     const s = this.settings.settings();
     const drafts = buildReminderDrafts(
       {
@@ -355,6 +393,11 @@ export class CalendarService {
     );
     // Note reminders fire at the exact time the user picked (no lead days).
     drafts.push(...noteReminderDrafts(this.store.notes.items()));
+    // Birthdays, anniversaries and other events: the next occurrences only, at the chosen time.
+    drafts.push(...eventReminderDrafts(this.store.calendarEvents.items(), this.store.eventExceptions.items()));
+    // Chit instalments, lending collections and repayments (each category can be turned off).
+    drafts.push(...(await this.financeAlerts.drafts().catch(() => [])));
+    void this.financeAlerts.syncDaily().catch(() => undefined);
     return this.scheduler.sync(drafts, { start: s?.quiet_hours_start ?? null, end: s?.quiet_hours_end ?? null });
   }
 }
