@@ -60,3 +60,6 @@ Thumbs.db
 # Release signing (never commit: losing or leaking these breaks app updates)
 android/keystore.properties
 android/keystore/
+
+# Firebase Hosting deploy cache
+.firebase/

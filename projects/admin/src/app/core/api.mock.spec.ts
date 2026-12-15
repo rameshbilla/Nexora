@@ -14,6 +14,13 @@ describe('development mock backend', () => {
     await expect(api.call('users.list', {}, null)).rejects.toMatchObject({ status: 401 });
   });
 
+  it('local shortcut admin / admin123 opens the Super Admin; a wrong password does not', async () => {
+    const { challenge } = await api.call<{ challenge: string }>('auth.login', { email: 'admin', password: 'admin123' }, null);
+    const me = await api.call<{ admin: { role: string } }>('auth.verify', { challenge, code: '123456' }, null);
+    expect(me.admin.role).toBe('super_admin');
+    await expect(api.call('auth.login', { email: 'admin', password: 'admin' }, null)).rejects.toMatchObject({ status: 401 });
+  });
+
   it('rejects a wrong two-factor code', async () => {
     const { challenge } = await api.call<{ challenge: string }>('auth.login', { email: 'admin@nexora.test', password: 'x' }, null);
     await expect(api.call('auth.verify', { challenge, code: '000000' }, null)).rejects.toBeInstanceOf(ApiError);

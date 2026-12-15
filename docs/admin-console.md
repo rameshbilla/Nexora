@@ -71,8 +71,14 @@ Key choices:
 
 ## 2. Database changes
 
-One migration, `20261216000025_admin_console.sql`. It is **additive only**. The single change to an
+Migration `20261216000025_admin_console.sql` is **additive only**. The single change to an
 existing table is a new nullable column, `notifications.broadcast_id`, which the app ignores.
+Two follow-ups, found by the database tests:
+
+- `20261216000026_admin_redact_fix.sql`: `admin_redact` failed on JSON `null`, which broke every admin *create*.
+- `20261216000027_view_grants.sql`: restores `SELECT` for signed-in users on `v_bill_status`,
+  `v_countable_transactions` and `v_monthly_summary` (lost on the hosted project outside migrations), which four
+  AI-assistant tools need. The views are `security_invoker`, so row level security still applies.
 
 ### New tables
 
@@ -259,11 +265,12 @@ Run on 2026-12-15:
 | Admin console unit tests | `npm run admin:test` | **11 passed** (formatting, route guards, role enforcement in the dev backend, audience-change refusal, last Super Admin) |
 | Mobile production build | `npm run build` | succeeds; output still `www/` |
 | Console production build | `npm run admin:build` | succeeds; 282 kB initial (75 kB gzipped); mock backend verified absent |
-| Database tests (pgTAP) | `supabase test db` | **Written, not yet run.** `admin_console.test.sql` has 26 checks (no admin access for app users, append-only audit, redaction, allow-list, ticket and deletion RLS, category mirroring). Needs Docker; CI's `database` job runs it. |
+| Database tests (pgTAP), on the hosted project | each file run with `supabase db query --remote -f` inside a transaction that is always aborted (no Docker here) | **All pass: 116 checks.** admin_console 27, rls 20, notes 18, policies 8, trips 43. Nothing was kept: every run ended in an abort. |
 
-**Not yet verified:** the migration has not been applied to a live database, `admin-api` has not
-been deployed or called end to end, and the console has only been run against its development
-mock, not checked visually in a browser. Do these on staging first (see §8).
+**Deployed and checked on 2026-12-16:** migrations 0025–0027 applied; `admin-api` and `account-deletion`
+deployed; public config, locked admin tables, origin check and sign-in rejection verified from outside.
+**Not yet verified:** a full sign-in with a real admin account (needs the first invite), and the
+console checked visually in a browser.
 
 ---
 
@@ -285,8 +292,8 @@ if set, enables push for broadcasts.)
 
 ```bash
 supabase db push                         # applies 20261216000025_admin_console.sql
-supabase functions deploy admin-api      # verify_jwt=false is set in supabase/config.toml
-supabase functions deploy account-deletion   # now uses the shared deletion module (same behaviour)
+# --import-map is required: newer CLIs do not pick up supabase/functions/deno.json by themselves
+supabase functions deploy admin-api account-deletion --import-map supabase/functions/deno.json
 ```
 
 ### 8.3 First Super Admin
@@ -302,6 +309,19 @@ authenticator app, choose a password, and enter a code. Invite everyone else fro
 **Administrators**. The function refuses to run again while an active Super Admin exists.
 
 ### 8.4 Host the console
+
+**Live:** https://nexora-admin-console-cedb6.web.app (Firebase Hosting, project `nexora-admin-console`).
+`firebase.json` carries the same security headers as `_headers`, the SPA fallback and long caching for
+hashed files. To publish a new version:
+
+```bash
+npx firebase-tools deploy --only hosting:admin   # builds first (predeploy), then uploads dist/admin
+```
+
+The Supabase secret `ADMIN_CONSOLE_ORIGINS` lists this address (both `.web.app` and `.firebaseapp.com`),
+`https://admin.nexora.app` and `http://localhost:4300`. Add any new domain there, or the API refuses it.
+
+Other static hosts work the same way:
 
 ```bash
 npm run admin:build        # → dist/admin

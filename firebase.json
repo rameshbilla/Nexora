@@ -1,0 +1,33 @@
+{
+  "hosting": [
+    {
+      "target": "admin",
+      "public": "dist/admin",
+      "predeploy": ["npm run admin:build"],
+      "ignore": ["firebase.json", "**/.*", "_headers", "_redirects", "3rdpartylicenses.txt"],
+      "cleanUrls": false,
+      "trailingSlash": false,
+      "rewrites": [{ "source": "**", "destination": "/index.html" }],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://qtfhahmvycvyrhjjwfss.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+            { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
+            { "key": "X-Content-Type-Options", "value": "nosniff" },
+            { "key": "X-Frame-Options", "value": "DENY" },
+            { "key": "Referrer-Policy", "value": "no-referrer" },
+            { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=()" },
+            { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+            { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+            { "key": "Cache-Control", "value": "no-store" }
+          ]
+        },
+        {
+          "source": "**/*.@(js|css|woff2|svg|png|ico)",
+          "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+        }
+      ]
+    }
+  ]
+}

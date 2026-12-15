@@ -67,7 +67,7 @@ Never put a service-role key, Claude key or OAuth secret in the app.
 ```bash
 cp supabase/functions/.env.example supabase/functions/.env   # fill in
 supabase secrets set --env-file supabase/functions/.env
-supabase functions deploy
+supabase functions deploy --import-map supabase/functions/deno.json
 ```
 
 ### 4. Auth

@@ -4,7 +4,9 @@
  * the server. Production builds never include this file (see api-provider.prod.ts).
  *
  * Sign in as super@nexora.test, admin@nexora.test, support@nexora.test or content@nexora.test,
- * any password, and code 123456.
+ * any password, and code 123456. The shortcut `admin` / `admin123` also opens the Super Admin.
+ * None of this exists on the real server, where admins sign in with their own email, a strong
+ * password and an authenticator code.
  */
 import { Injectable } from '@angular/core';
 import { AdminApi, ApiError } from './api';
@@ -209,8 +211,11 @@ export class MockAdminApi extends AdminApi {
   private run(action: string, d: Data, me: AdminAccount | null): unknown {
     switch (action) {
       case 'auth.login': {
-        const a = admins.find((x) => x.email === String(d['email']).toLowerCase() && x.status === 'active');
-        if (!a || !d['password']) {
+        const id = String(d['email']).trim().toLowerCase();
+        // Local test shortcut: admin / admin123 → the sample Super Admin.
+        const shortcut = id === 'admin' && d['password'] === 'admin123';
+        const a = admins.find((x) => (shortcut ? x.role === 'super_admin' : x.email === id) && x.status === 'active');
+        if (!a || !d['password'] || (id === 'admin' && !shortcut)) {
           record(null, 'auth.login_failed', { admin_email: d['email'], metadata: { reason: 'bad_password' } });
           throw fail(401, 'unauthorized', 'Sign-in failed. Check your details, or wait 15 minutes if you tried several times.');
         }

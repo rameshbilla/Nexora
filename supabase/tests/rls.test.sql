@@ -31,8 +31,13 @@ select is((select count(*)::int from public.bills), 1, 'A sees own bill');
 select is((select user_id from public.bills limit 1), '11111111-1111-4111-8111-111111111111'::uuid, 'user_id defaults to auth.uid()');
 
 -- Server-only tables are invisible.
-select is((select count(*)::int from public.connected_email_accounts), 0, 'A cannot read token table');
-select is((select count(*)::int from public.rate_limits), 0, 'A cannot read rate limits');
+-- Either no table privilege at all (hosted project) or RLS hides every row: both keep tokens out of reach.
+select case when has_table_privilege('authenticated', 'public.connected_email_accounts', 'select')
+  then is_empty($$ select 1 from public.connected_email_accounts $$, 'A cannot read token table')
+  else pass('A cannot read token table') end;
+select case when has_table_privilege('authenticated', 'public.rate_limits', 'select')
+  then is_empty($$ select 1 from public.rate_limits $$, 'A cannot read rate limits')
+  else pass('A cannot read rate limits') end;
 
 -- Plan cannot be self-upgraded.
 update public.profiles set plan = 'premium' where id = '11111111-1111-4111-8111-111111111111';

@@ -1,0 +1,12 @@
+{
+  "projects": {
+    "default": "nexora-admin-console"
+  },
+  "targets": {
+    "nexora-admin-console": {
+      "hosting": {
+        "admin": ["nexora-admin-console-cedb6"]
+      }
+    }
+  }
+}
