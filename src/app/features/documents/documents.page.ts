@@ -17,6 +17,7 @@ const LIMITS: Record<DocumentBucket, { mb: number; types: string[] }> = {
   'bank-statements': { mb: 20, types: ['application/pdf', 'text/csv'] },
   'personal-documents': { mb: 15, types: ['application/pdf', 'image/jpeg', 'image/png'] },
   'warranty-documents': { mb: 15, types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] },
+  'note-attachments': { mb: 15, types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] },
 };
 
 const LABELS: Record<DocumentBucket, string> = {
@@ -25,6 +26,7 @@ const LABELS: Record<DocumentBucket, string> = {
   'bank-statements': 'Bank statements',
   'personal-documents': 'Personal',
   'warranty-documents': 'Warranties',
+  'note-attachments': 'Notes',
 };
 
 /** Private document vault. Files go to private Supabase Storage buckets; viewing uses 60-second signed links. */

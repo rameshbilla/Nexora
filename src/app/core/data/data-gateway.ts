@@ -13,7 +13,7 @@ export interface ListOptions {
   includeDeleted?: boolean;
 }
 
-export type StorageBucket = 'policy-documents' | 'bills-and-receipts' | 'bank-statements' | 'personal-documents' | 'profile-images' | 'trip-receipts' | 'warranty-documents';
+export type StorageBucket = 'policy-documents' | 'bills-and-receipts' | 'bank-statements' | 'personal-documents' | 'profile-images' | 'trip-receipts' | 'warranty-documents' | 'note-attachments';
 
 /** Options for `select`, used by features whose tables are shared between users (Trips). */
 export interface SelectOptions {

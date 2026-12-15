@@ -5,6 +5,7 @@ import { DataStore } from '../../core/state/data-store';
 import { addDays, startOfMonth, toIsoDate } from '../../shared/domain/dates';
 import { buildReminderDrafts } from '../../shared/domain/reminders';
 import { deadlines } from '../../shared/domain/personal-vault';
+import { noteReminderDrafts } from '../../shared/domain/notes';
 import { emiDates } from '../../shared/domain/loan-math';
 import { buildDueEvents, DueEvent } from '../../shared/domain/calendar-events';
 import { IsoDate, Paise } from '../../shared/models/domain';
@@ -338,7 +339,7 @@ export class CalendarService {
   /** Rebuilds on-device notifications for every open commitment (idempotent). */
   async scheduleNotifications(): Promise<number> {
     // Unlisted reminders are cancelled on sync, so warranties must be loaded first.
-    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load()]).catch(() => undefined);
+    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load(), this.store.notes.load()]).catch(() => undefined);
     const s = this.settings.settings();
     const drafts = buildReminderDrafts(
       {
@@ -352,6 +353,8 @@ export class CalendarService {
       },
       s?.reminder_lead_days ?? [3, 0],
     );
+    // Note reminders fire at the exact time the user picked (no lead days).
+    drafts.push(...noteReminderDrafts(this.store.notes.items()));
     return this.scheduler.sync(drafts, { start: s?.quiet_hours_start ?? null, end: s?.quiet_hours_end ?? null });
   }
 }

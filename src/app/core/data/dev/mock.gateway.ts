@@ -228,6 +228,13 @@ export class MockGateway extends DataGateway {
       if (table === 'documents') {
         const links = this.db.warranty_documents;
         for (let j = links.length - 1; j >= 0; j--) if (links[j].document_id === id) links.splice(j, 1);
+        cascade('note_attachments', 'document_id');
+      }
+      // Notes: mirrors the foreign keys (cascade / set null).
+      if (table === 'notes') cascade('note_attachments', 'note_id');
+      if (table === 'note_folders') {
+        nullify('notes', 'folder_id');
+        nullify('notes', 'category_id');
       }
       this.changed.next(table as TableName);
       return;

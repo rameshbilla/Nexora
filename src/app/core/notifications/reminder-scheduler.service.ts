@@ -68,6 +68,8 @@ function linkFor(d: ReminderDraft): string {
     case 'vault':
       // A document id, or a vehicle's id for dates entered on the vehicle (the page redirects).
       return `/vault/doc/${d.entity_id}`;
+    case 'note':
+      return `/notes/${d.entity_id}`;
     default:
       return '/tabs/calendar';
   }

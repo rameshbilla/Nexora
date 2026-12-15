@@ -66,7 +66,8 @@ export class Collection<K extends TableName> {
 
   async patch(id: string, patch: Partial<NewRow<K>>): Promise<Row<K>> {
     const saved = await this.gateway.update(this.table, id, patch);
-    this._items.update((list) => this.ordered(list.map((r) => ((r as { id: string }).id === id ? saved : r))));
+    // Merge: offline, the gateway may return only the patched fields of a row created offline.
+    this._items.update((list) => this.ordered(list.map((r) => ((r as { id: string }).id === id ? ({ ...r, ...saved } as Row<K>) : r))));
     return saved;
   }
 

@@ -272,5 +272,44 @@ export function buildDevSeed(today: Date = new Date()): Seed {
     vault_documents: [],
     vault_document_sources: [],
     vault_document_tags: [],
+    note_folders: [],
+    notes: devNotes(today),
+    note_attachments: [],
   };
+}
+
+/** Two sample notes so the Notes screens have something to show in development. */
+function devNotes(today: Date): Row<'notes'>[] {
+  const at = (days: number) => new Date(today.getTime() + days * 86_400_000).toISOString();
+  const base = { user_id: DEV_USER_ID, folder_id: null, category_id: null, trashed_at: null, last_viewed_at: null, deleted_at: null, is_archived: false };
+  return [
+    {
+      ...base,
+      id: id(),
+      title: 'Groceries',
+      content: '<ul data-check="1"><li data-done="1">Milk</li><li>Rice 5 kg</li><li>Tomatoes</li></ul>',
+      tags: ['home'],
+      color: 'green',
+      is_pinned: true,
+      is_favorite: false,
+      reminder_at: null,
+      edited_at: at(-1),
+      created_at: at(-3),
+      updated_at: at(-1),
+    },
+    {
+      ...base,
+      id: id(),
+      title: 'Trip ideas',
+      content: '<h2>Goa, March</h2><p>Book the <b>train</b> early. Check the beach shack list.</p>',
+      tags: ['travel'],
+      color: 'default',
+      is_pinned: false,
+      is_favorite: true,
+      reminder_at: at(2),
+      edited_at: at(-5),
+      created_at: at(-6),
+      updated_at: at(-5),
+    },
+  ];
 }

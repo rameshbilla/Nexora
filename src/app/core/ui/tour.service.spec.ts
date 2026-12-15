@@ -1,4 +1,5 @@
 import { TourService } from './tour.service';
+import { tourFor } from '../../shared/domain/tours';
 
 describe('TourService', () => {
   beforeEach(() => {
@@ -41,6 +42,14 @@ describe('TourService', () => {
     expect(t.maybeStart('/tabs/finance', all)).toBe(false);
     t.reset();
     expect(t.maybeStart('/tabs/home', all)).toBe(true);
+  });
+
+  it('matches the notes list and editor, but not a note detail page', () => {
+    expect(tourFor('/notes')?.key).toBe('notes');
+    expect(tourFor('/notes/new?folder=x')?.key).toBe('note-editor');
+    expect(tourFor('/notes/abc-123/edit')?.key).toBe('note-editor');
+    expect(tourFor('/notes/abc-123')).toBeNull();
+    expect(tourFor('/notes/trash')).toBeNull();
   });
 
   it('has no tour for screens without one', () => {
