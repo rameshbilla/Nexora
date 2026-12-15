@@ -32,7 +32,7 @@ class SmsInboxPlugin : Plugin() {
     // Some phones and networks drop the 2-letter prefix ("HDFCBK", "SBICRD"), so a bare ID that
     // starts with a letter is accepted too. Personal numbers (+91..., digits) never match.
     // Short codes (5–6 digits, e.g. "567676") are business senders too; 10-digit numbers are people.
-    private val senderPattern = Regex("^(?:(?:[A-Z]{2}[-:])?[A-Z][A-Z0-9]{4,9}(?:-[A-Z])?|\\d{5,6})$")
+    private val senderPattern = Regex("^(?:(?:[A-Z]{2}[-:])?[A-Z][A-Z0-9]{3,11}(?:-[A-Z])?|\\d{5,6})$")
 
     // Tells the app the moment a new SMS lands (while the app process is alive), so OTPs and
     // bank alerts show up within a second instead of waiting for the next check.

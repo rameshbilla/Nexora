@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { CardBillsService } from '../../features/bills/card-bills.service';
+import { UtilityBillsService } from '../../features/bills/utility-bills.service';
 import { BudgetAlertService } from '../../features/finance/budget-alert.service';
 import { InsightsService } from '../../features/finance/insights.service';
 import { WidgetService } from '../../features/finance/widget.service';
@@ -39,6 +40,7 @@ export class SessionBootstrapService {
   private readonly smsWatch = inject(SmsWatchService);
   private readonly finance = inject(FinanceService);
   private readonly cardBills = inject(CardBillsService);
+  private readonly utilityBills = inject(UtilityBillsService);
   private readonly budgets = inject(BudgetAlertService);
   private readonly insights = inject(InsightsService);
   private readonly widget = inject(WidgetService);
@@ -61,6 +63,8 @@ export class SessionBootstrapService {
       .revalidateImported()
       .catch(() => undefined)
       .then(() => this.cardBills.scanSavedOnce().catch(() => 0))
+      // Electricity / water / internet bill and payment messages update the matching bills.
+      .then(async (n) => n + (await this.utilityBills.scanSavedOnce().catch(() => 0)))
       .then((n) => (n ? this.calendar.scheduleNotifications().catch(() => 0) : 0))
       .then(() => this.budgets.check().catch(() => 0))
       .then(() => this.insights.runAll().catch(() => undefined))

@@ -21,9 +21,11 @@ interface Party {
 const UPI_ID = /\b([a-z0-9._-]{2,}@[a-z][a-z0-9]{1,})\b/i;
 const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
 
+import { TranslateComponent } from '../../shared/ui/translate.component';
+
 @Component({
   selector: 'nx-transaction-detail',
-  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, TxnIconComponent],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, TxnIconComponent, TranslateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -103,6 +105,7 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
               </div>
               @if (m.subject && m.channel === 'email') { <p class="subject">{{ m.subject }}</p> }
               <p class="body-text" [class.clamped]="!expanded()">{{ m.snippet }}</p>
+              <nx-translate [text]="m.snippet" />
               <div class="msg-actions">
                 @if (m.snippet.length > 180) {
                   <button class="nx-btn sm ghost" type="button" (click)="expanded.set(!expanded())">{{ expanded() ? 'Show less' : 'Show full message' }}</button>

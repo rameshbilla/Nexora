@@ -4,12 +4,14 @@ import { BillView, computeBillStatus, isOpen, nextDueDate } from '../../shared/d
 import { canAutoMatch, findPaymentCandidates, MatchCandidate } from '../../shared/domain/payment-matching';
 import { detectBank } from '../../shared/domain/txn-label';
 import { BankAccount, Bill, NewRow, Paise } from '../../shared/models/domain';
+import { ConsumerNumbersService } from './consumer-numbers.service';
 
 export type BillFilter = 'upcoming' | 'paid' | 'all';
 
 @Injectable({ providedIn: 'root' })
 export class BillsService {
   private readonly store = inject(DataStore);
+  private readonly numbers = inject(ConsumerNumbersService);
 
   readonly loading = computed(() => this.store.bills.loading());
   readonly error = this.store.bills.error;
@@ -91,7 +93,7 @@ export class BillsService {
       const m = t.source_message_id ? msgs.get(t.source_message_id) : undefined;
       return m ? `${m.sender} ${m.subject} ${m.snippet}` : '';
     };
-    return findPaymentCandidates(bill, this.store.transactions.items(), textOf).filter((c) => !used.has(c.transaction.id));
+    return findPaymentCandidates(bill, this.store.transactions.items(), textOf, this.numbers.get(bill)).filter((c) => !used.has(c.transaction.id));
   }
 
   /**
@@ -117,6 +119,7 @@ export class BillsService {
    * (exact amount, provider match, score ≥ 90). Everything else waits for the user.
    */
   async autoMatchAll(): Promise<number> {
+    await this.numbers.load();
     let matched = 0;
     for (const v of this.upcoming()) {
       const best = this.candidates(v.bill)[0];

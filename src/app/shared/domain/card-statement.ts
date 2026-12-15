@@ -9,6 +9,7 @@
 import { IsoDate, Paise } from '../models/domain';
 import { parseRupees } from './money';
 import { detectBank } from './txn-label';
+import { isCardBillPayment } from './txn-filter';
 
 export interface CardStatement {
   cardLast4: string | null;
@@ -26,7 +27,7 @@ export interface CardPaymentReceived {
 
 const MONEY = String.raw`(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)`;
 const CREDIT_CARD = /credit\s*card|\bcc\b|\bcard\b/i;
-const CARD_LAST4 = /(?:card|cc)\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?)?\s*[x*•.\s]*(\d{4})\b/i;
+const CARD_LAST4 = /(?:card|cc)\s*(?:a\/c|account)?\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?)?\s*[x*•.\s]*(\d{4})\b/i;
 const TOTAL_DUE = new RegExp(
   // "Amt due" / "Amount due" alone (not after "Min") is the total too: "Stmt for card XX1234: Amt due Rs 5,000".
   String.raw`(?:total\s*(?:amt\.?|amount)?\s*(?:due|payable)|total\s*outstanding|outstanding\s*(?:amt\.?|amount|balance)|statement\s*(?:amt\.?|amount|balance)|stmt\s*(?:amt\.?|amount|bal(?:ance)?)|bill\s*(?:amt\.?|amount)|(?<!min(?:imum)?\.?\s{0,2})(?:amt\.?|amount)\s*due|(?:payment|bill)\s+of)\s*(?:is|:|-|of)?\s*:?\s*` + MONEY,
@@ -34,7 +35,7 @@ const TOTAL_DUE = new RegExp(
 );
 const MIN_DUE = new RegExp(String.raw`min(?:imum)?\.?\s*(?:amt\.?|amount)?\s*(?:due|payable)\s*(?:is|:|-|of)?\s*:?\s*` + MONEY, 'i');
 const ANY_MONEY = new RegExp(MONEY, 'i');
-const DUE_WORDS = /\b(?:due\s*(?:date|on|by)?|payable\s*(?:by|on|before)|pay\s*(?:by|before)|last\s*date)\s*(?:is|:|-|of)?\s*:?\s*/i;
+const DUE_WORDS = /\b(?:due\s*(?:date|dt\.?|on|by)?|payable\s*(?:by|on|before)|pay\s*(?:by|before)|last\s*date)\s*(?:is|:|-|of)?\s*:?\s*/i;
 const STATEMENT_WORDS = /statement|\bstmt\b|amt\.?\s*due|amount\s*due|total\s*due|min(?:imum)?\.?\s*(?:amt\.?|amount)?\s*due|is\s+due|due\s+date|payable\s+by/i;
 const PAYMENT_RECEIVED =
   /(?:payment|paid|amount)\b.{0,60}?\b(?:received|credited|successful(?:ly)?|processed|realised|realized|posted)|received\s+(?:a\s+|your\s+)?payment|thank\s*(?:you|s)\s+for\s+(?:your\s+|the\s+)?payment/i;
@@ -73,7 +74,7 @@ function dueDateFrom(s: string, receivedAt: Date): IsoDate | null {
   return null;
 }
 
-function findDueDate(text: string, receivedAt: Date): IsoDate | null {
+export function findDueDate(text: string, receivedAt: Date): IsoDate | null {
   const re = new RegExp(DUE_WORDS.source, 'gi');
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const d = dueDateFrom(text.slice(m.index + m[0].length), receivedAt);
@@ -106,12 +107,27 @@ export function parseCardStatement(text: string, receivedAt: Date = new Date(), 
 
 /** "Payment of Rs X received on your Credit Card XX1234", or null. */
 export function parseCardPayment(text: string, sender?: string | null): CardPaymentReceived | null {
-  if (!text || !/credit\s*card|\bcc\b|\bcard\b/i.test(text) || !PAYMENT_RECEIVED.test(text)) return null;
-  if (/\b(?:failed|declined|unsuccessful|reversed|bounced|dishonou?red)\b/i.test(text)) return null;
+  if (!text) return null;
+  // "Payment received on your Credit Card", "INR 5,000 credited to Card XX1234", "received for your slice bill".
+  const known = /credit\s*card|\bcc\b|\w*card\b/i.test(text) && PAYMENT_RECEIVED.test(text);
+  if (!known && !isCardBillPayment(text)) return null;
+  if (/\b(?:failed|declined|unsuccessful|reversed|bounced|dishonou?red|refund|cash\s*back)\b/i.test(text)) return null;
   const raw = ANY_MONEY.exec(text)?.[1];
   const amount = raw ? parseRupees(raw) : null;
   if (!amount) return null;
   return { ...cardOf(text, sender), amount };
+}
+
+/**
+ * Money that left a bank account to pay a credit card bill ("Rs 5,000 debited from A/c XX4521
+ * towards Credit Card XX1234", "paid to CRED", "slice repayment"). The card spends were already
+ * counted as expenses, so this is a transfer between the user's own accounts, not a new expense.
+ */
+const CARD_BILL_DEBIT =
+  /\b(?:towards|for|to|of)\s+(?:your\s+)?(?:\w+\s+){0,3}(?:credit\s*card|cc)\s*(?:(?:no\.?\s*)?[x*•.\s]*\d{4}\s*)?(?:bill|payment|pymt|dues?|outstanding)?\b|\bcredit\s*card\s+(?:bill\s+)?(?:payment|pymt)\b|\bcc\s*(?:bill|payment|pymt)\b|\bcard\s+bill\s+(?:payment|pymt)\b|\bcred\s*club\b|\b(?:paid|sent|to)\s+(?:vpa\s+)?cred\b|\bcred\.(?:club|\w+)@|\b(?:slice|onecard|uni)\s+(?:card\s+)?(?:bill|repayment|dues?)\b/i;
+
+export function isCardBillPaymentDebit(text: string): boolean {
+  return CARD_BILL_DEBIT.test(text) && !/\b(?:refund|reversal|reversed|cash\s*back|failed|declined)\b/i.test(text);
 }
 
 /** A credit card message about an amount to pay (statement / due reminder), even if its format is not fully understood. */

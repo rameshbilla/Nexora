@@ -31,7 +31,7 @@ const BRANDS: Array<BankBrand & { re: RegExp }> = [
   { key: 'yes', name: 'Yes Bank', short: 'YES', bg: '#00518f', fg: '#ffffff', re: /\byes bank\b|yesbnk|yesbank/i },
   { key: 'indusind', name: 'IndusInd Bank', short: 'INDUS', bg: '#98272a', fg: '#ffffff', re: /\bindusind\b|indusb/i },
   { key: 'equitas', name: 'Equitas Small Finance Bank', short: 'EQUITAS', bg: '#e8742c', fg: '#ffffff', re: /\bequitas\b|equtas|eqitas|esfbnk/i },
-  { key: 'au', name: 'AU Small Finance Bank', short: 'AU', bg: '#6d2077', fg: '#ffffff', re: /\bau (?:small finance )?bank\b|aubank/i },
+  { key: 'au', name: 'AU Small Finance Bank', short: 'AU', bg: '#6d2077', fg: '#ffffff', re: /\bau (?:small finance )?bank\b|aubank|\bau\s+(?:credit\s+card|sfb)\b|ausfb/i },
   { key: 'federal', name: 'Federal Bank', short: 'FED', bg: '#003b73', fg: '#ffd200', re: /\bfederal bank\b|fedbnk/i },
   { key: 'idbi', name: 'IDBI Bank', short: 'IDBI', bg: '#00836c', fg: '#ffffff', re: /\bidbi\b|idbibk/i },
   { key: 'boi', name: 'Bank of India', short: 'BOI', bg: '#f58220', fg: '#ffffff', re: /\bbank of india\b|boiind|\bboi\b/i },
@@ -46,6 +46,9 @@ const BRANDS: Array<BankBrand & { re: RegExp }> = [
   { key: 'paytm', name: 'Paytm', short: 'PAYTM', bg: '#00baf2', fg: '#002e6e', re: /\bpaytm\b|paytmb/i },
   { key: 'phonepe', name: 'PhonePe', short: 'PE', bg: '#5f259f', fg: '#ffffff', re: /\bphonepe\b|phonpe/i },
   { key: 'airtel', name: 'Airtel Payments Bank', short: 'AIRTEL', bg: '#e40000', fg: '#ffffff', re: /airtel payments|airbnk|airtlb/i },
+  { key: 'slice', name: 'slice', short: 'SLICE', bg: '#5a2d82', fg: '#ffffff', re: /\bslice\b|slceit|sliceit|slicep/i },
+  { key: 'onecard', name: 'OneCard', short: 'ONE', bg: '#111111', fg: '#ffffff', re: /\bone\s?card\b|onecrd/i },
+  { key: 'uni', name: 'Uni Cards', short: 'UNI', bg: '#0b0b0b', fg: '#f5d547', re: /\buni\s+(?:card|pay)\b|unicrd/i },
   { key: 'jio', name: 'Jio Payments Bank', short: 'JIO', bg: '#0a2885', fg: '#ffffff', re: /jio payments|jiopbs/i },
 ];
 

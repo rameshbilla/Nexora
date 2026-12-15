@@ -87,6 +87,11 @@ const BANKS: Array<[RegExp, string]> = [
   [/\bequitas\b/i, 'Equitas Small Finance Bank'],
   [/\byes bank\b/i, 'Yes Bank'],
   [/\bindusind\b/i, 'IndusInd Bank'],
+  [/\bau\s+(?:small\s+finance\s+)?bank\b|\bau\s+(?:credit\s+card|sfb)\b|\baubank\b/i, 'AU Small Finance Bank'],
+  [/\bslice\b/i, 'slice'],
+  [/\bone\s?card\b/i, 'OneCard'],
+  [/\brbl\b/i, 'RBL Bank'],
+  [/\bfederal\s+bank\b/i, 'Federal Bank'],
 ];
 
 function monthIndex(name: string): number {
@@ -165,12 +170,15 @@ export function parseBankAlert(text: string, receivedAt: Date = new Date()): Par
   const counterparty = VPA.exec(text)?.[1] ?? MERCHANT.exec(text)?.[1]?.trim() ?? null;
   const bank = BANKS.find(([re]) => re.test(text))?.[1] ?? null;
 
-  const found = [accountLast4, txnDate, reference, counterparty, bank].filter(Boolean).length;
+  const channel = detectChannel(text);
+  // Card spend alerts never carry a reference number: the card's last 4 identifies them instead.
+  const cardRef = channel === 'card' && accountLast4 ? accountLast4 : null;
+  const found = [accountLast4, txnDate, reference ?? cardRef, counterparty, bank].filter(Boolean).length;
   // Without explicit "debited/credited/sent Rs" wording, never auto-confirm: send it to Review.
   const confidence = hasExecutedWording(text) ? Math.min(0.55 + found * 0.08, 0.95) : Math.min(0.5 + found * 0.05, 0.7);
 
   const balRaw = balMatch ? parseRupees(balMatch[1].replace(/^-/, '')) : null;
   const balance = balRaw === null ? null : balMatch![1].startsWith('-') ? -balRaw : balRaw;
 
-  return { direction, amount, accountLast4, txnDate, reference, channel: detectChannel(text), counterparty, bank, balance, confidence };
+  return { direction, amount, accountLast4, txnDate, reference, channel, counterparty, bank, balance, confidence };
 }

@@ -20,9 +20,11 @@ import { CalendarService } from '../calendar/calendar.service';
 import { FinanceService } from '../finance/finance.service';
 import { MessagesService } from './messages.service';
 
+import { TranslateComponent } from '../../shared/ui/translate.component';
+
 @Component({
   selector: 'nx-message-detail',
-  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, TranslateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -49,6 +51,7 @@ import { MessagesService } from './messages.service';
             @if (headline(); as h) { <h2>{{ h }}</h2><p class="subj nx-muted">{{ m.subject }}</p> } @else { <h2>{{ m.subject }}</h2> }
             <p class="from">From <b>{{ m.sender }}</b></p>
             <p class="snippet">{{ m.snippet }}</p>
+            <nx-translate [text]="m.snippet" />
             <p class="note nx-muted">Nexora keeps only this short preview. Open your mail app to read the full message.</p>
           </article>
 

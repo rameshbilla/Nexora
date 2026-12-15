@@ -8,7 +8,7 @@ import { BankAccount, Bill, IsoDate, Message, Paise } from '../../shared/models/
 import { BillsService } from './bills.service';
 
 /** Bump when statement / payment rules change so saved messages are scanned again once. */
-export const CARD_BILL_RULES_VERSION = '3';
+export const CARD_BILL_RULES_VERSION = '4';
 
 export type CardBillResult = 'statement' | 'payment' | null;
 

@@ -1,6 +1,7 @@
 import { addIcons } from 'ionicons';
 import {
   add,
+  remove,
   addCircleOutline,
   albumsOutline,
   appsOutline,
@@ -110,6 +111,7 @@ import {
   home,
   homeOutline,
   imageOutline,
+  languageOutline,
   informationCircleOutline,
   keyOutline,
   link,
@@ -194,6 +196,7 @@ import {
 export function registerAppIcons(): void {
   addIcons({
     add,
+    remove,
     addCircleOutline,
     albumsOutline,
   appsOutline,
@@ -303,6 +306,7 @@ export function registerAppIcons(): void {
     home,
     homeOutline,
     imageOutline,
+    languageOutline,
     informationCircleOutline,
     keyOutline,
     link,

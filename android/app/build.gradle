@@ -82,6 +82,9 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     implementation "androidx.biometric:biometric:1.1.0"
+    // On-device translation of messages (models download on first use per language).
+    implementation "com.google.mlkit:translate:17.0.3"
+    implementation "com.google.mlkit:language-id:17.0.6"
     implementation "androidx.fragment:fragment-ktx:$androidxFragmentVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

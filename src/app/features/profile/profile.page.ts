@@ -3,7 +3,10 @@ import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { SessionBootstrapService } from '../../core/startup/session-bootstrap.service';
+import { ToastService } from '../../core/ui/toast.service';
 import { AvatarComponent } from '../../shared/ui/avatar.component';
+import { CropArea, ImageCropComponent } from '../../shared/ui/image-crop.component';
+import { ProfilePhotoService } from './profile-photo.service';
 
 interface Item {
   icon: string;
@@ -13,7 +16,7 @@ interface Item {
 
 @Component({
   selector: 'nx-profile',
-  imports: [IonContent, IonIcon, RouterLink, AvatarComponent],
+  imports: [IonContent, IonIcon, RouterLink, AvatarComponent, ImageCropComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -23,7 +26,14 @@ interface Item {
       </header>
       <main class="nx-page">
         <section class="me">
-          <nx-avatar [name]="auth.profile()?.full_name ?? ''" [size]="80" />
+          <div class="photo">
+            <button class="photo-btn" type="button" (click)="photoMenu.set(!photoMenu())" [disabled]="photo.busy()" aria-label="Change profile photo">
+              <nx-avatar [name]="auth.profile()?.full_name ?? ''" [size]="80" [src]="photo.url()" />
+              <span class="cam" aria-hidden="true"><ion-icon name="camera-outline"></ion-icon></span>
+              @if (photo.busy()) { <span class="spin" aria-hidden="true"></span> }
+            </button>
+            <input #picker class="hidden" type="file" accept="image/jpeg,image/png,image/webp,image/*" (change)="picked($event)" />
+          </div>
           <div>
             <h2>{{ auth.profile()?.full_name ?? 'Your profile' }}</h2>
             <p class="nx-muted">{{ auth.profile()?.email || auth.profile()?.phone || auth.session()?.email || auth.session()?.phone }}</p>
@@ -34,6 +44,18 @@ interface Item {
             }
           </div>
         </section>
+
+        @if (photoMenu()) {
+          <div class="nx-card photo-menu" role="menu" aria-label="Profile photo">
+            <button class="nx-btn outline" type="button" role="menuitem" (click)="picker.click()">
+              <ion-icon name="image-outline"></ion-icon> {{ photo.url() ? 'Change photo' : 'Add photo' }}
+            </button>
+            @if (photo.url()) {
+              <button class="nx-btn danger outline" type="button" role="menuitem" (click)="removePhoto()"><ion-icon name="trash-outline"></ion-icon> Remove photo</button>
+            }
+            <button class="nx-btn ghost" type="button" (click)="photoMenu.set(false)">Cancel</button>
+          </div>
+        }
 
         <nav class="nx-settings-list" aria-label="Settings">
           @for (i of items; track i.link) {
@@ -52,18 +74,69 @@ interface Item {
         }
       </main>
     </ion-content>
+    @if (cropping(); as f) {
+      <nx-image-crop [file]="f" (done)="cropped(f, $event)" (cancel)="cropping.set(null)" />
+    }
   `,
   styles: `
     .me { display: flex; gap: 18px; align-items: center; padding: 8px 4px; }
     .me h2 { font-family: var(--nx-font-display); font-size: 19px; margin: 0; }
     .me p { margin: 2px 0 8px; font-size: 13.5px; }
     .nx-card p { margin: 0 0 12px; }
+    .photo { position: relative; flex: none; }
+    .photo-btn { position: relative; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+    .photo-btn:disabled { opacity: 0.7; }
+    .cam { position: absolute; right: -2px; bottom: -2px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--nx-primary); color: #fff; box-shadow: 0 0 0 3px var(--nx-surface); font-size: 15px; }
+    .spin { position: absolute; inset: 0; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.5); border-top-color: #fff; animation: nx-spin 0.8s linear infinite; }
+    @keyframes nx-spin { to { transform: rotate(360deg); } }
+    .hidden { display: none; }
+    .photo-menu { display: grid; gap: 8px; margin-bottom: 12px; }
+    .photo-menu .nx-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
   `,
 })
 export class ProfilePage {
   readonly auth = inject(AuthService);
   private readonly bootstrap = inject(SessionBootstrapService);
+  readonly photo = inject(ProfilePhotoService);
+  private readonly toast = inject(ToastService);
   readonly confirming = signal(false);
+  readonly photoMenu = signal(false);
+  /** The picked image while the crop step is open. */
+  readonly cropping = signal<File | null>(null);
+
+  async picked(ev: Event): Promise<void> {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // picking the same file again still fires (change)
+    if (!file) return;
+    this.photoMenu.set(false);
+    if (!file.type.startsWith('image/')) {
+      await this.toast.show('Pick an image file (JPG, PNG or WebP).', 'error');
+      return;
+    }
+    // Let the user choose the part of the photo to keep first.
+    this.cropping.set(file);
+  }
+
+  async cropped(file: File, area: CropArea): Promise<void> {
+    this.cropping.set(null);
+    try {
+      await this.photo.set(file, area);
+      await this.toast.show('Profile photo saved', 'success');
+    } catch (e) {
+      await this.toast.error(e, 'Could not save the photo. Please try again.');
+    }
+  }
+
+  async removePhoto(): Promise<void> {
+    this.photoMenu.set(false);
+    try {
+      await this.photo.remove();
+      await this.toast.show('Profile photo removed', 'info');
+    } catch (e) {
+      await this.toast.error(e, 'Could not remove the photo. Please try again.');
+    }
+  }
   readonly items: Item[] = [
     { icon: 'wallet-outline', label: 'My Accounts', link: '/settings/accounts' },
     { icon: 'notifications-outline', label: 'Notifications', link: '/settings/notifications' },

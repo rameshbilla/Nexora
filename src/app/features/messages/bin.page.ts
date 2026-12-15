@@ -9,9 +9,11 @@ import { MessagesService } from './messages.service';
 
 const KEEP_DAYS = 30;
 
+import { TranslateComponent } from '../../shared/ui/translate.component';
+
 @Component({
   selector: 'nx-message-bin',
-  imports: [IonContent, IonIcon, BackHeaderComponent, EmptyStateComponent, SkeletonListComponent],
+  imports: [IonContent, IonIcon, BackHeaderComponent, EmptyStateComponent, SkeletonListComponent, TranslateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -44,6 +46,7 @@ const KEEP_DAYS = 30;
               <div class="nx-card item">
                 <div class="top"><b>{{ m.sender }}</b><span class="nx-muted small">{{ date(m.received_at) }}</span></div>
                 <p class="snip">{{ m.snippet }}</p>
+                <nx-translate [text]="m.snippet" />
                 <div class="acts">
                   <span class="nx-muted small">{{ daysLeft(m) }}</span>
                   <button class="link" type="button" (click)="restore(m)" [disabled]="busy()"><ion-icon name="arrow-undo-outline"></ion-icon> Restore</button>

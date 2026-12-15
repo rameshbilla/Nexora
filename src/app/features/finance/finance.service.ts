@@ -7,7 +7,7 @@ import { counterpartyOf, describeTransaction, detectBank, TxnDescription } from 
 import { parseBankAlert, ParsedBankAlert, resolveTxnAt } from '../../shared/domain/bank-alert-parser';
 import { matchAccount } from '../../shared/domain/account-match';
 import { canCheckBalance, parseBalanceReply } from '../../shared/domain/balance-enquiry';
-import { parseCardStatement } from '../../shared/domain/card-statement';
+import { isCardBillPaymentDebit, parseCardStatement } from '../../shared/domain/card-statement';
 import { isCategoryRule, learnedCategory, payeeKey, samePayee } from '../../shared/domain/category-rules';
 import { duplicateCopies, transactionDedupeKey } from '../../shared/domain/dedupe';
 import { newestFirst, startOfMonth } from '../../shared/domain/dates';
@@ -46,7 +46,7 @@ export interface CardSummary {
 }
 
 /** Bump when the SMS / email transaction rules change so imported alerts are re-checked once. */
-export const TXN_RULES_VERSION = '8';
+export const TXN_RULES_VERSION = '10';
 
 export interface ManualTxnInput {
   direction: TxnDirection;
@@ -293,6 +293,23 @@ export class FinanceService {
       // The amount due entered when the card was added already includes earlier spends.
       if (new Date(t.txn_at).getTime() >= since) outstanding += (t.direction === 'debit' ? 1 : -1) * t.amount;
     }
+    // Bill payments read from "payment received on your card" SMS, or matched to the bank debit that
+    // paid the bill, reduce what is owed. Skipped when the same payment is already a credit on this card.
+    if (card.account_type === 'credit_card' && card.last4) {
+      const onCard = new Set(txns.map((t) => t.id));
+      const cardMsgs = new Set(txns.map((t) => t.source_message_id).filter(Boolean).map((id) => `msg:${id}`));
+      const billIds = new Set(
+        this.store.bills
+          .items()
+          .filter((b) => !b.deleted_at && b.bill_type === 'credit_card' && b.consumer_ref_last4 === card.last4)
+          .map((b) => b.id),
+      );
+      for (const p of this.store.billPayments.items()) {
+        if (p.deleted_at || !billIds.has(p.bill_id) || new Date(p.paid_at).getTime() < since) continue;
+        if ((p.transaction_id && onCard.has(p.transaction_id)) || (p.reference && cardMsgs.has(p.reference))) continue;
+        outstanding -= p.paid_amount;
+      }
+    }
     outstanding = Math.max(0, outstanding);
     const limit = card.credit_limit;
     return {
@@ -394,6 +411,12 @@ export class FinanceService {
     const party =
       p.counterparty ??
       (origin.text ? counterpartyOf({ counterparty: '', description: '', direction: p.direction } as unknown as Transaction, { subject: '', snippet: origin.text }) : null);
+    // Money credited to one of the user's credit cards settles its bill: a transfer, never income.
+    // Refunds / cashback on the card are real credits and stay as they are.
+    // The bank debit that paid a card bill is the same kind of transfer (the card spends were already expenses).
+    const cardSettlement =
+      (p.direction === 'credit' && account?.account_type === 'credit_card' && !/\b(?:refund|reversal|reversed|cash\s*back|chargeback)\b/i.test(origin.text ?? '')) ||
+      (p.direction === 'debit' && account?.account_type !== 'credit_card' && isCardBillPaymentDebit(origin.text ?? ''));
     return this.store.transactions.add({
       bank_account_id: account?.id ?? null,
       direction: p.direction,
@@ -401,11 +424,11 @@ export class FinanceService {
       txn_at: txnAt,
       channel: p.channel,
       counterparty: party ?? (p.direction === 'credit' ? 'Credit' : 'Debit'),
-      description: p.bank ? `${p.bank} alert` : 'Shared bank alert',
+      description: cardSettlement ? 'Credit card bill payment' : p.bank ? `${p.bank} alert` : 'Shared bank alert',
       reference: p.reference,
       // Learned from the user's earlier choice for this payee.
-      category_id: this.learnedCategory(party),
-      is_self_transfer: false,
+      category_id: cardSettlement ? null : this.learnedCategory(party),
+      is_self_transfer: cardSettlement,
       source: origin.source,
       source_message_id: origin.messageId,
       status: p.confidence >= 0.85 ? 'confirmed' : 'suggested',
@@ -446,6 +469,14 @@ export class FinanceService {
           if (parsed && parsed.direction !== t.direction) {
             await this.store.transactions.patch(t.id, { direction: parsed.direction });
             fixed++;
+          }
+          // A bank debit that paid a credit card bill: a transfer, not a second expense.
+          if ((parsed?.direction ?? t.direction) === 'debit' && !t.is_self_transfer && isCardBillPaymentDebit(m.snippet)) {
+            const acct = t.bank_account_id ? this.accounts().find((a) => a.id === t.bank_account_id) : null;
+            if (acct?.account_type !== 'credit_card') {
+              await this.store.transactions.patch(t.id, { is_self_transfer: true, category_id: null });
+              fixed++;
+            }
           }
           // Dates: an alert happened when its SMS arrived (or the plausible date written in it),
           // never when the app imported it. Email dates come from the server; fix only impossible ones.

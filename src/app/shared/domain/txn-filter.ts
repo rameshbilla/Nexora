@@ -68,8 +68,23 @@ const UNLESS_EXECUTED: Array<[RegExp, string]> = [
 const BANK_DEBIT = /\b(?<!will be |to be |be )(?:debited|deducted|spent|withdrawn)\b/i;
 
 /** Credit-card bill payment credited / posted to the card: a transfer between the user's own accounts, not income. */
-const CARD_PAYMENT_CREDIT =
-  /\b(?:payment|paid|bill)\b.{0,80}?\b(?:credited|received|posted|reali[sz]ed|processed|applied)\b.{0,60}?\b(?:credit\s+)?card\b|\bcard\b.{0,60}?\b(?:payment|paid)\b.{0,60}?\b(?:credited|received|posted|reali[sz]ed|processed|applied)\b|\b(?:credited|posted)\s+to\s+(?:your\s+)?(?:\w+\s+){0,3}credit\s+card\b/i;
+const CARD_PAYMENT_CREDIT = new RegExp(
+  [
+    String.raw`\b(?:payment|paid|bill)\b.{0,80}?\b(?:credited|received|posted|reali[sz]ed|processed|applied)\b.{0,60}?\b(?:credit\s+)?(?<!debit\s)\w*card\b`,
+    String.raw`\b(?<!debit\s)\w*card\b.{0,60}?\b(?:payment|paid)\b.{0,60}?\b(?:credited|received|posted|reali[sz]ed|processed|applied)\b`,
+    String.raw`\b(?:credited|posted)\s+to\s+(?:your\s+)?(?:\w+\s+){0,3}(?:credit\s+card|onecard)\b`,
+    // "INR 5,000 credited to Card XX1234", "Rs 5000 received in your Credit Card a/c", "Credit of Rs 5,000 received on your OneCard".
+    String.raw`\b(?:credited|received)\s+(?:on|to|in|into|towards)\s+(?:your\s+)?(?:\w+\s+){0,3}(?<!debit\s)\w*card\b`,
+    // "Your AU Credit Card XX1234 has been credited with INR 5,000".
+    String.raw`\b(?<!debit\s)\w*card\b.{0,40}?\b(?:has\s+been\s+|is\s+|was\s+)?credited\s+with\b`,
+    // slice / BNPL style: "Payment of Rs 5,000 received for your slice bill", "received Rs 5,000 towards your repayment".
+    String.raw`\b(?:payment|repayment)\b.{0,60}?\b(?:received|credited)\s+(?:for|towards|against)\s+(?:your\s+)?(?:\w+\s+){0,2}(?:bill|repayment|dues?|outstanding)\b`,
+    String.raw`\b(?:received|credited)\b.{0,40}?\btowards\s+(?:your\s+)?(?:\w+\s+){0,2}(?:repayment|bill|dues?|outstanding)\b`,
+    // "Your payment of Rs 5,000 towards Credit Card XX1234 has been processed".
+    String.raw`\bpayment\s+of\s+(?:rs\.?|inr|₹)\s*[\d,.]+\s+(?:towards|to|for)\s+(?:your\s+)?(?:\w+\s+){0,3}credit\s+card\b`,
+  ].join('|'),
+  'i',
+);
 const CARD_REFUND = /\b(?:refund|reversal|reversed|cash\s*back|chargeback)\b/i;
 
 /** "Payment successful", "We have received your payment": confirmations from merchants, billers and apps. */
@@ -80,7 +95,7 @@ const CONFIRMATION =
 const WALLET_TOPUP = /\b(?:added|loaded|topped\s+up|top-?up(?:\s+of)?)\b.{0,40}?\b(?:to|in|into)\s+(?:your\s+)?(?:\w+\s+){0,2}(?:wallet|balance)\b|\bwallet\s+(?:top-?up|recharge|load)\b/i;
 
 /** The user's own card / account named with its last digits ("card ending 1234", "A/c XX4521"). */
-const OWN_ACCOUNT = /\b(?:a\/c|acct|account|card)\s*(?:no\.?\s*)?(?:ending\s*(?:with\s*)?)?[x*•.\s]*\d{4}\b/i;
+const OWN_ACCOUNT = /\b(?:a\/c|acct|account|\w*card)\s*(?:no\.?\s*)?(?:ending\s*(?:with\s*)?)?[x*•.\s]*\d{4}\b/i;
 /**
  * Card / account activity worded without "debited": "INR 649 charged on Axis Bank Card XX1234",
  * "Transaction of Rs 649 on your SBI Card ending 1234 at NETFLIX has been successfully processed",
@@ -89,9 +104,25 @@ const OWN_ACCOUNT = /\b(?:a\/c|acct|account|card)\s*(?:no\.?\s*)?(?:ending\s*(?:
 const CARD_ACTIVITY =
   /\bcharged\b|\bused\s+(?:for|at|on)\b|\b(?:has\s+been|was|is)\s+(?:successfully\s+)?(?:processed|executed|completed)\b|\bsuccessfully\s+(?:processed|executed|completed|debited|paid)\b|\bexecuted\b/i;
 
+/**
+ * Card spends worded as a "transaction" on the card, often without the card's digits:
+ * "Your slice card was used for a transaction of Rs 349", "a transaction of INR 2,000 has been
+ * made on your AU Credit Card", "Rs 1,250 txn on your Kotak Credit Card", "You have done a
+ * transaction of INR 500 on your RBL credit card".
+ */
+const TXN_MADE =
+  /\bused\s+for\s+(?:a\s+|an\s+)?(?:transaction|txn|purchase|payment)\b|\b(?:transaction|txn|purchase)\s+of\s+(?:rs\.?|inr|₹)\s*[\d,.]+\s+(?:has\s+been\s+|was\s+|is\s+)?(?:made|done|performed)\b|\b(?:rs\.?|inr|₹)\s*[\d,.]+\s+(?:txn|transaction|purchase)\s+(?:made\s+|done\s+)?(?:on|at|using)\b|\b(?:done|made)\s+(?:a\s+)?(?:transaction|txn|purchase)\s+(?:of|for)\b/i;
+const ANY_CARD = /(?<!debit\s)\w*card\b/i;
+
 /** True when the text reports money moving on the user's own card / account in words other than "debited". */
 export function cardOrAccountActivity(text: string): boolean {
-  return OWN_ACCOUNT.test(text) && CARD_ACTIVITY.test(text) && /(?:rs\.?|inr|₹)\s*[\d,]/i.test(text);
+  if (!/(?:rs\.?|inr|₹)\s*[\d,]/i.test(text)) return false;
+  return (OWN_ACCOUNT.test(text) && CARD_ACTIVITY.test(text)) || (ANY_CARD.test(text) && TXN_MADE.test(text));
+}
+
+/** A payment / credit posted to the user's credit card: settles the card bill, never income. */
+export function isCardBillPayment(text: string): boolean {
+  return CARD_PAYMENT_CREDIT.test(text) && !CARD_REFUND.test(text) && !BANK_DEBIT.test(text);
 }
 
 /** Returns why the text is not a completed transaction, or null if it may be one. */
@@ -100,7 +131,7 @@ export function nonTransactionReason(text: string): string | null {
   for (const [re, why] of ALWAYS_NOT) if (re.test(text)) return why;
   const bankDebit = BANK_DEBIT.test(text);
   const ownActivity = cardOrAccountActivity(text);
-  if (CARD_PAYMENT_CREDIT.test(text) && !CARD_REFUND.test(text) && !bankDebit) return 'credit card bill payment (transfer, not income)';
+  if (isCardBillPayment(text)) return 'credit card bill payment (transfer, not income)';
   if (CONFIRMATION.test(text) && !bankDebit && !ownActivity) return 'payment confirmation (the bank alert already counts it)';
   if (WALLET_TOPUP.test(text) && !bankDebit) return 'wallet top-up (transfer, not income)';
   if (FAILED.test(text) && !REFUND.test(text)) return 'failed or declined';

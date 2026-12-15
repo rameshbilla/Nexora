@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
-import { InrPipe } from '../../shared/ui/pipes';
+import { ProfilePhotoService } from '../profile/profile-photo.service';
+import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
+import { isOpen } from '../../shared/domain/bill-status';
 import { AvatarComponent } from '../../shared/ui/avatar.component';
 import { SparklineComponent } from '../../shared/ui/sparkline.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
@@ -13,7 +15,7 @@ import { DashboardService } from './dashboard.service';
 
 @Component({
   selector: 'nx-home',
-  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent],
+  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -21,7 +23,7 @@ import { DashboardService } from './dashboard.service';
 
       <header class="nx-header greet">
         <div class="who">
-          <nx-avatar [name]="auth.profile()?.full_name ?? ''" [size]="50" />
+          <a class="me-link" routerLink="/tabs/profile" aria-label="Open your profile"><nx-avatar [name]="auth.profile()?.full_name ?? ''" [size]="50" [src]="photo.url()" /></a>
           <div>
             <h1>Hello, {{ auth.firstName() }}! <span aria-hidden="true">👋</span></h1>
             <p>Here's your financial overview</p>
@@ -41,28 +43,53 @@ import { DashboardService } from './dashboard.service';
           <nx-error-state [message]="e"><button class="nx-btn sm" type="button" (click)="load(true)">Retry</button></nx-error-state>
         }
 
-        <section class="nx-hero balance" aria-label="Total balance">
+        <section class="nx-hero balance" aria-label="Available balance">
           <div class="row">
-            <button class="lbl" type="button" (click)="showSheet.set(!showSheet())" [attr.aria-expanded]="showSheet()">Total Balance <ion-icon [name]="showSheet() ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></ion-icon></button>
+            <button class="lbl" type="button" (click)="showSheet.set(!showSheet())" [attr.aria-expanded]="showSheet()">
+              <ion-icon name="wallet-outline" aria-hidden="true"></ion-icon> Available Balance <ion-icon [name]="showSheet() ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></ion-icon>
+            </button>
             <button class="eye" type="button" (click)="hidden.set(!hidden())" [attr.aria-label]="hidden() ? 'Show balance' : 'Hide balance'">
               <ion-icon [name]="hidden() ? 'eye-off' : 'eye'"></ion-icon>
             </button>
           </div>
           <div class="row amt">
-            <span class="big nx-amount">{{ hidden() ? '₹ • • • • •' : (shownBalance() | inr) }}</span>
+            <span class="big nx-amount" [class.minus]="available() < 0">{{ hidden() ? '₹ • • • • •' : (available() | inr) }}</span>
             @if (change() !== null) {
               <span class="chg" [class.neg]="change()! < 0"><ion-icon [name]="change()! < 0 ? 'arrow-down' : 'arrow-up'"></ion-icon>{{ change()! > 0 ? '+' : '' }}{{ change() }}%</span>
             }
           </div>
-          <nx-sparkline class="spark" [points]="dash.trend()" />
-          @if (finance.creditCards().length) {
-            <button class="afterc" type="button" [class.on]="afterCards()" [attr.aria-pressed]="afterCards()" (click)="afterCards.set(!afterCards())">
-              <ion-icon [name]="afterCards() ? 'checkmark-circle' : 'card-outline'" aria-hidden="true"></ion-icon>
-              {{ afterCards() ? 'After card bills' : 'Deduct card bills' }}
-              <span>{{ hidden() ? '•••' : '−' + (finance.cardDues() | inr) }}</span>
-            </button>
+          <p class="formula">Bank balance − credit card bills = what you can spend</p>
+
+          <div class="split">
+            <a class="tile" routerLink="/finance/accounts">
+              <span class="ti bank"><ion-icon name="business-outline" aria-hidden="true"></ion-icon></span>
+              <span class="tb">
+                <small>Bank balance</small>
+                <b>{{ hidden() ? '•••' : (bankBalance() | inr) }}</b>
+                <small>{{ dash.sheet().rows.length }} account{{ dash.sheet().rows.length === 1 ? '' : 's' }}</small>
+              </span>
+            </a>
+            <a class="tile" routerLink="/finance/cards">
+              <span class="ti card"><ion-icon name="card-outline" aria-hidden="true"></ion-icon></span>
+              <span class="tb">
+                <small>Card bills</small>
+                <b>{{ hidden() ? '•••' : (cardDues() > 0 ? '−' : '') + (cardDues() | inr) }}</b>
+                <small>@if (nextCardDue(); as d) { Next due {{ d | shortDate }} } @else { {{ finance.creditCards().length }} card{{ finance.creditCards().length === 1 ? '' : 's' }} }</small>
+              </span>
+            </a>
+          </div>
+
+          @if (bankBalance() > 0 && cardDues() > 0) {
+            <div class="meter" role="img" [attr.aria-label]="duesPct() + '% of your bank balance is owed on credit cards'">
+              <span [style.width.%]="duesPct()"></span>
+            </div>
+            <p class="meter-l">{{ duesPct() }}% of your bank balance is owed on credit cards</p>
+          } @else if (available() < 0) {
+            <p class="meter-l warn"><ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon> Card bills are more than your bank balance</p>
           }
-          <p class="est">{{ afterCards() ? 'Bank / debit card balance minus all credit card bills owed.' : 'Bank / debit card accounts only (credit cards not included).' }} Tap "Total Balance" for details.</p>
+
+          <nx-sparkline class="spark" [points]="dash.trend()" />
+
           @if (showSheet()) {
             <ul class="sheet">
               @for (r of dash.sheet().rows; track r.account.id) {
@@ -70,9 +97,10 @@ import { DashboardService } from './dashboard.service';
               } @empty {
                 <li><span>No bank account added<small>Add one in Profile → My Accounts</small></span></li>
               }
-              @if (finance.creditCards().length) {
-                <li><span>Credit card bills owed<small>{{ finance.creditCards().length }} card{{ finance.creditCards().length === 1 ? '' : 's' }} · deducted only with "Deduct card bills"</small></span><b>{{ hidden() ? '•••' : '−' + (finance.cardDues() | inr) }}</b></li>
+              @for (c of finance.cardSummaries(); track c.card.id) {
+                <li class="owe"><span>{{ c.card.nickname || c.card.bank_name }} Credit Card ••{{ c.card.last4 }}<small>Amount owed (spends − payments)</small></span><b>{{ hidden() ? '•••' : (c.outstanding > 0 ? '−' : '') + (c.outstanding | inr) }}</b></li>
               }
+              <li class="tot"><span>Available balance</span><b>{{ hidden() ? '•••' : (available() | inr) }}</b></li>
               @if (dash.sheet().unlinkedCount) {
                 <li><span>Alerts not linked to an account<small>{{ dash.sheet().unlinkedCount }} transactions · not in the total · link them in Finance</small></span><b>{{ hidden() ? '•••' : (dash.sheet().unlinked | inr) }}</b></li>
               }
@@ -169,23 +197,40 @@ import { DashboardService } from './dashboard.service';
     .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .who h1 { font-family: var(--nx-font-display); font-size: 20px; font-weight: 600; margin: 0; }
     .who p { margin: 2px 0 0; color: var(--nx-muted); font-size: 13px; }
-    .balance { padding-bottom: 0; }
-    .balance .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .me-link { display: inline-flex; border-radius: 50%; flex: none; }
+    .me-link:active { transform: scale(0.96); }
+    .balance { padding-bottom: 0; overflow: hidden; }
+    .balance::before { content: ''; position: absolute; width: 220px; height: 220px; right: -70px; top: -90px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 70%); pointer-events: none; }
+    .balance .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; }
     .lbl { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; opacity: 0.95; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
-    .sheet { list-style: none; margin: 0 0 12px; padding: 8px 12px; border-radius: 14px; background: rgba(255,255,255,.14); position: relative; display: flex; flex-direction: column; gap: 8px; }
+    .sheet { list-style: none; margin: 0 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.14); position: relative; display: flex; flex-direction: column; gap: 8px; }
     .sheet li { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
     .sheet li span { display: flex; flex-direction: column; }
+    .sheet li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .sheet li.owe b { color: #ffd1da; }
+    .sheet li.tot { border-top: 1px dashed rgba(255,255,255,.4); padding-top: 8px; font-weight: 600; font-size: 14px; }
     .sheet small { font-size: 10.5px; opacity: .75; }
     .eye { background: none; border: 0; color: #fff; font-size: 22px; padding: 4px; cursor: pointer; }
     .amt { justify-content: flex-start; margin-top: 6px; }
-    .big { font-size: 32px; letter-spacing: -0.01em; }
+    .big { font-size: 34px; letter-spacing: -0.01em; font-weight: 700; }
+    .big.minus { color: #ffd1da; }
     .chg { display: inline-flex; align-items: center; gap: 2px; color: #3cf0a0; font-weight: 600; font-size: 14px; margin-left: 10px; }
     .chg.neg { color: #ffb3c0; }
-    .spark { height: 72px; margin: 8px -18px 0; }
-    .afterc { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.45); background: rgba(255,255,255,.12); color: #fff; font: 500 12.5px var(--nx-font-body); cursor: pointer; position: relative; }
-    .afterc span { opacity: .85; font-variant-numeric: tabular-nums; }
-    .afterc.on { background: #fff; color: var(--nx-primary); border-color: #fff; }
-    .est { margin: 0 0 12px; font-size: 11px; opacity: 0.75; position: relative; }
+    .formula { margin: 2px 0 12px; font-size: 11.5px; opacity: .8; position: relative; }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: relative; }
+    .tile { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); color: #fff; text-decoration: none; backdrop-filter: blur(6px); min-width: 0; }
+    .tile:active { background: rgba(255,255,255,.22); }
+    .ti { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 18px; flex: none; }
+    .ti.bank { background: rgba(60, 240, 160, .25); color: #b9ffe0; }
+    .ti.card { background: rgba(255, 120, 150, .25); color: #ffd1da; }
+    .tb { display: flex; flex-direction: column; min-width: 0; }
+    .tb small { font-size: 11px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tb b { font-size: 15.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meter { height: 6px; margin: 12px 0 4px; border-radius: 3px; background: rgba(60, 240, 160, .35); overflow: hidden; position: relative; }
+    .meter span { display: block; height: 100%; max-width: 100%; border-radius: 3px; background: linear-gradient(90deg, #ff9db2, #ff6b8b); }
+    .meter-l { margin: 0; font-size: 11px; opacity: .85; position: relative; display: flex; align-items: center; gap: 4px; }
+    .meter-l.warn { margin-top: 10px; color: #ffd1da; opacity: 1; font-weight: 600; }
+    .spark { height: 64px; margin: 6px -18px 0; }
     .stat { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; padding: 14px; }
     .stat .nx-amount { font-size: 19px; display: inline-flex; align-items: center; gap: 4px; }
     .nx-banner { text-decoration: none; color: var(--nx-ink); }
@@ -215,6 +260,7 @@ import { DashboardService } from './dashboard.service';
 })
 export class HomePage implements OnInit {
   readonly auth = inject(AuthService);
+  readonly photo = inject(ProfilePhotoService);
   readonly dash = inject(DashboardService);
   readonly finance = inject(FinanceService);
   private readonly bills = inject(BillsService);
@@ -239,10 +285,26 @@ export class HomePage implements OnInit {
   readonly topAlerts = computed(() => this.dash.alerts().slice(0, 4));
   readonly change = computed(() => this.dash.summary().incomeChangePct);
   readonly showSheet = signal(false);
-  /** Show the bank balance minus everything owed on credit cards. Remembered on this device. */
-  readonly afterCards = signal(localStorage.getItem('nx.home.afterCards') === '1');
-  readonly shownBalance = computed(() => this.dash.balance() - (this.afterCards() ? this.finance.cardDues() : 0));
-  private readonly keepAfterCards = effect(() => localStorage.setItem('nx.home.afterCards', this.afterCards() ? '1' : '0'));
+  /** Money in bank / debit card accounts. */
+  readonly bankBalance = computed(() => this.dash.balance());
+  /** Everything owed on credit cards right now. */
+  readonly cardDues = computed(() => this.finance.cardDues());
+  /** What the user can really spend: bank balance minus credit card bills. */
+  readonly available = computed(() => this.bankBalance() - this.cardDues());
+  readonly duesPct = computed(() => {
+    const bank = this.bankBalance();
+    return bank > 0 ? Math.min(100, Math.round((this.cardDues() / bank) * 100)) : 0;
+  });
+  /** Earliest due date among unpaid credit card bills. */
+  readonly nextCardDue = computed(() => {
+    const dates = this.finance
+      .creditCards()
+      .map((c) => this.bills.cardBill(c))
+      .filter((v) => v && isOpen(v.status))
+      .map((v) => v!.bill.due_date)
+      .sort();
+    return dates[0] ?? null;
+  });
 
   ngOnInit(): void {
     void this.load();

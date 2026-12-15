@@ -28,8 +28,12 @@ export function providerTokens(name: string): string[] {
  */
 export const AUTO_MATCH_SCORE = 90;
 
-/** `textOf`: extra text for a transaction (its original SMS / e-mail), searched for the provider and consumer number. */
-export function findPaymentCandidates(bill: Bill, transactions: readonly Transaction[], textOf: (t: Transaction) => string = () => ''): MatchCandidate[] {
+/**
+ * `textOf`: extra text for a transaction (its original SMS / e-mail), searched for the provider and consumer number.
+ * `consumerNumber`: the full consumer number kept on the phone, when known.
+ */
+export function findPaymentCandidates(bill: Bill, transactions: readonly Transaction[], textOf: (t: Transaction) => string = () => '', consumerNumber: string | null = null): MatchCandidate[] {
+  const fullRef = consumerNumber ? consumerNumber.replace(/[^a-z0-9]/gi, '').toLowerCase() : '';
   const due = fromIsoDate(bill.due_date);
   const tokens = providerTokens(bill.provider);
   const tolerance = Math.max(100, Math.round(bill.expected_amount * 0.02));
@@ -59,7 +63,10 @@ export function findPaymentCandidates(bill: Bill, transactions: readonly Transac
         reasons.push('Provider name matches');
       }
 
-      if (bill.consumer_ref_last4 && haystack.includes(bill.consumer_ref_last4)) {
+      if (fullRef.length >= 4 && haystack.replace(/[^a-z0-9]/g, '').includes(fullRef)) {
+        score += 35;
+        reasons.push('Full consumer number matches');
+      } else if (bill.consumer_ref_last4 && haystack.includes(bill.consumer_ref_last4)) {
         score += 15;
         reasons.push('Consumer number matches');
       }
@@ -71,11 +78,8 @@ export function findPaymentCandidates(bill: Bill, transactions: readonly Transac
     .sort((a, b) => b.score - a.score);
 }
 
-/** True only for the strictest case: high score, exact amount and a provider match. */
+/** True only for the strictest case: high score, exact amount and the provider (or full consumer number) matching. */
 export function canAutoMatch(bill: Bill, candidate: MatchCandidate): boolean {
-  return (
-    candidate.score >= AUTO_MATCH_SCORE &&
-    candidate.transaction.amount === bill.expected_amount &&
-    candidate.reasons.includes('Provider name matches')
-  );
+  const exact = candidate.transaction.amount === bill.expected_amount;
+  return (exact && candidate.score >= AUTO_MATCH_SCORE && candidate.reasons.includes('Provider name matches')) || (exact && candidate.reasons.includes('Full consumer number matches'));
 }

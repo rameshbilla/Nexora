@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, input, OnInit, signal } fro
 import { Router } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
+import { ProfilePhotoService } from '../profile/profile-photo.service';
 import { AppLockService } from '../../core/security/app-lock.service';
 import { AvatarComponent } from '../../shared/ui/avatar.component';
 import { LogoComponent } from '../../shared/ui/logo.component';
@@ -16,7 +17,7 @@ import { LogoComponent } from '../../shared/ui/logo.component';
       <main class="lock">
         <nx-logo [size]="30" />
         <div class="who">
-          <nx-avatar [name]="auth.profile()?.full_name ?? ''" [size]="72" />
+          <nx-avatar [name]="auth.profile()?.full_name ?? ''" [size]="72" [src]="photo.url()" />
           <h1 class="nx-title">Welcome back{{ auth.firstName() !== 'there' ? ', ' + auth.firstName() : '' }}</h1>
           <p class="nx-muted">{{ auth.session()?.email || auth.session()?.phone }}</p>
         </div>
@@ -42,6 +43,7 @@ import { LogoComponent } from '../../shared/ui/logo.component';
 })
 export class LockPage implements OnInit {
   readonly auth = inject(AuthService);
+  readonly photo = inject(ProfilePhotoService);
   private readonly lock = inject(AppLockService);
   private readonly router = inject(Router);
   readonly next = input<string>('/tabs/home');

@@ -10,13 +10,16 @@ import { detectBank } from '../../shared/domain/txn-label';
 import { extractOtp, isOtpExpired, looksLikeOtp, otpExpiry } from '../../shared/domain/otp';
 import { parseCardPayment, parseCardStatement } from '../../shared/domain/card-statement';
 import { CardBillsService } from '../bills/card-bills.service';
+import { BillsService } from '../bills/bills.service';
+import { UtilityBillsService } from '../bills/utility-bills.service';
+import { parseUtilityMessage } from '../../shared/domain/utility-bill';
 import { FinanceService } from '../finance/finance.service';
 
 const LAST_IMPORT_KEY = 'sms.lastImport';
 const FIRST_IMPORT_DAYS = 90;
 const READER_VERSION_KEY = 'sms.reader.version';
 /** Bump when the native reader starts accepting messages it used to skip. */
-const READER_VERSION = '4';
+const READER_VERSION = '5';
 
 export type SmsPermission = 'granted' | 'denied' | 'prompt' | 'unavailable';
 
@@ -27,7 +30,7 @@ export interface SmsImportResult {
   otps: number;
   /** OTPs imported in this run (newest last), so the app can tell the user right away. */
   newOtps: { sender: string; code: string }[];
-  /** Credit card statements / payments turned into bills or bill payments. */
+  /** Bills created / updated or marked paid from card statements, utility bills and payment messages. */
   cardBills?: number;
 }
 
@@ -52,6 +55,8 @@ export class SmsImportService {
   private readonly store = inject(DataStore);
   private readonly finance = inject(FinanceService);
   private readonly cardBills = inject(CardBillsService);
+  private readonly utilityBills = inject(UtilityBillsService);
+  private readonly bills = inject(BillsService);
   private readonly source = inject(SMS_SOURCE);
   private readonly gateway = inject(DataGateway);
   readonly running = signal(false);
@@ -103,6 +108,8 @@ export class SmsImportService {
       await SecureStore.set({ key: LAST_IMPORT_KEY, value: String(startedAt) });
       if (rescan) await SecureStore.set({ key: READER_VERSION_KEY, value: READER_VERSION }).catch(() => undefined);
       if (result.messages > 0) await Promise.all([this.store.otpCodes.load(true), this.store.transactions.load(true)]);
+      // A bank / card debit that paid a tracked bill (amount + provider or consumer number) marks it Paid.
+      if (result.transactions > 0) await this.bills.autoMatchAll().catch(() => 0);
       return result;
     } finally {
       this.running.set(false);
@@ -155,6 +162,8 @@ export class SmsImportService {
     const card = statement ? 'Card statement' : isOtp || parsed || personal ? null : parseCardPayment(sms.body, sms.sender) ? 'Card payment received' : null;
     // The bank's reply to a missed-call balance check: no transaction, just the balance.
     const balanceReply = !isOtp && !parsed && !card && !personal && parseBalanceReply(sms.body) !== null;
+    // Electricity / water / internet bill or a payment towards one: updates the matching bill.
+    const utility = isOtp || parsed || card || personal || balanceReply ? null : parseUtilityMessage(sms.body, receivedAt);
     // Other SMS from a bank's sender id (account updates, KYC, limits…) belong under Banking, not
     // "Other messages". Promotions from banks are still moved to "Other messages" by the list rules.
     const fromBank = !isOtp && !personal && detectBank(senderName(sms.sender)) !== null;
@@ -164,17 +173,17 @@ export class SmsImportService {
       channel: 'sms',
       external_id: `sms:${sms.id}`,
       sender: senderName(sms.sender),
-      subject: isOtp ? 'One-time password' : parsed ? `${parsed.direction === 'credit' ? 'Credit' : 'Debit'} alert` : balanceReply ? 'Balance update' : (card ?? preview.slice(0, 60)),
+      subject: isOtp ? 'One-time password' : parsed ? `${parsed.direction === 'credit' ? 'Credit' : 'Debit'} alert` : balanceReply ? 'Balance update' : utility ? (utility.kind === 'bill' ? 'Bill due' : 'Bill payment received') : (card ?? preview.slice(0, 60)),
       snippet: preview,
       received_at: receivedAt.toISOString(),
-      category: personal ? 'personal' : isOtp ? 'otp' : parsed || card || balanceReply || fromBank ? 'banking' : 'uncategorized',
+      category: personal ? 'personal' : isOtp ? 'otp' : parsed || card || balanceReply || fromBank ? 'banking' : utility ? 'bills' : 'uncategorized',
       category_source: 'rule',
       confidence: null,
       is_important: false,
       is_read: false,
       is_archived: false,
     };
-    return { receivedAt, isOtp, parsed, card, row };
+    return { receivedAt, isOtp, parsed, card, utility, row };
   }
 
   private async importOne(c: Classified, result: SmsImportResult): Promise<void> {
@@ -191,7 +200,7 @@ export class SmsImportService {
   }
 
   private async afterSave(c: Classified, messageId: string, result: SmsImportResult): Promise<void> {
-    const { sms, receivedAt, isOtp, parsed, card } = c;
+    const { sms, receivedAt, isOtp, parsed, card, utility } = c;
     if (isOtp) {
       const code = extractOtp(sms.body);
       const expires = otpExpiry(receivedAt).toISOString();
@@ -205,6 +214,12 @@ export class SmsImportService {
 
     if (card) {
       if (await this.cardBills.fromMessage(sms.body, receivedAt, sms.sender, messageId).catch(() => null)) result.cardBills = (result.cardBills ?? 0) + 1;
+      return;
+    }
+
+    if (utility) {
+      const r = await this.utilityBills.fromMessage(sms.body, receivedAt, messageId).catch(() => ({ kind: 'none' as const }));
+      if (r.kind !== 'none') result.cardBills = (result.cardBills ?? 0) + 1;
       return;
     }
 
