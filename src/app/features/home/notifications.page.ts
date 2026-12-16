@@ -44,6 +44,7 @@ export class NotificationsPage implements OnInit {
 
   async open(n: AppNotification): Promise<void> {
     if (!n.read_at) await this.store.notifications.patch(n.id, { read_at: new Date().toISOString() }).catch(() => undefined);
-    if (n.link) await this.router.navigateByUrl(n.link);
+    // Messages without a screen of their own (e.g. from the admin) open in full.
+    await this.router.navigateByUrl(n.link || `/notifications/${n.id}`);
   }
 }

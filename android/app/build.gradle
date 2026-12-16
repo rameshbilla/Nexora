@@ -1,6 +1,11 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
+// App version comes from package.json ("version": "MAJOR.MINOR.PATCH"); scripts/release.mjs bumps it.
+// versionCode = MAJOR*10000 + MINOR*100 + PATCH, so every release installs over the previous one.
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))['version']
+def appVersionCode = appVersion.tokenize('.').collect { it as int }.with { it[0] * 10000 + it[1] * 100 + it[2] }
+
 android {
     namespace = "app.nexora.android"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -8,8 +13,8 @@ android {
         applicationId "app.nexora.android"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -36,6 +41,9 @@ android {
             if (keystorePropsFile.exists()) signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
+            // Real phones only (ARM): drops the x86 emulator libraries, ~40 MB, so the APK fits
+            // the 50 MB storage limit the in-app updater downloads from. Debug builds keep x86.
+            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

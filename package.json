@@ -1,6 +1,6 @@
 {
   "name": "nexora",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -20,6 +20,7 @@
     "functions:test": "deno test --allow-env supabase/functions",
     "apk:test": "ng build --configuration development && npx cap sync android && node scripts/gradle.mjs assembleSmsEnabledDebug",
     "apk:live": "ng build --configuration staging && npx cap sync android && node scripts/gradle.mjs assembleSmsEnabledDebug",
+    "release": "node scripts/release.mjs",
     "apk:release": "ng build --configuration staging && npx cap sync android && node scripts/gradle.mjs assembleSmsEnabledRelease"
   },
   "private": true,

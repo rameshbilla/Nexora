@@ -1,14 +1,22 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { IonIcon } from '@ionic/angular';
+import { filter, map } from 'rxjs';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { AppConfigService } from '../../core/config/app-config.service';
+import { noteLines } from '../../features/update/release-notes';
+
+/** The newest version whose "what's new" popup was already shown (once per version). */
+const SEEN_KEY = 'nx.update_popup_seen';
 
 /**
  * App-wide notices set by admins: a full-screen "update required" when this version is
  * below the minimum, otherwise a dismissible maintenance or "update available" strip.
+ * A new release also opens a "What's new" popup once, with the button that downloads it.
  */
 @Component({
   selector: 'nx-app-notice',
-  imports: [IonIcon],
+  imports: [IonIcon, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (config.updateRequired()) {
@@ -18,7 +26,11 @@ import { AppConfigService } from '../../core/config/app-config.service';
           <h2 id="upd-h">Update required</h2>
           <p id="upd-p">{{ config.updateMessage() }}</p>
           <p class="ver">You have version {{ config.appVersion }}.</p>
-          <a class="nx-btn" [href]="config.storeUrl" target="_blank" rel="noopener">Update Nexora</a>
+          @if (config.latestRelease(); as r) {
+            <ul class="notes">@for (l of lines(r.notes).slice(0, 6); track $index) { <li>{{ l }}</li> }</ul>
+          }
+          <a class="nx-btn" [href]="config.downloadUrl() ?? config.storeUrl" target="_blank" rel="noopener">Update Nexora</a>
+          <a class="more" routerLink="/update">See everything that's new</a>
         </div>
       </div>
     } @else if (config.maintenance().enabled && !dismissed().has('maint')) {
@@ -27,10 +39,22 @@ import { AppConfigService } from '../../core/config/app-config.service';
         <span>{{ config.maintenance().message || 'Nexora is under maintenance. Some things may not work for a while.' }}</span>
         <button type="button" aria-label="Dismiss" (click)="dismiss('maint')"><ion-icon name="close"></ion-icon></button>
       </div>
-    } @else if (config.updateAvailable() && !dismissed().has('update')) {
+    } @else if (popup(); as r) {
+      <div class="block dim" role="dialog" aria-labelledby="new-h">
+        <div class="box card">
+          <ion-icon name="rocket-outline" aria-hidden="true"></ion-icon>
+          <h2 id="new-h">Nexora {{ r.version }} is here</h2>
+          <p class="ver">What's new in this update:</p>
+          <ul class="notes">@for (l of lines(r.notes).slice(0, 6); track $index) { <li>{{ l }}</li> }</ul>
+          <a class="nx-btn" [href]="r.apk_url" target="_blank" rel="noopener" (click)="seen(r.version)">Update now</a>
+          <a class="more" routerLink="/update" (click)="seen(r.version)">See all changes</a>
+          <button type="button" class="later" (click)="seen(r.version)">Later</button>
+        </div>
+      </div>
+    } @else if (config.updateAvailable() && !dismissed().has('update') && !onUpdatePage()) {
       <div class="strip nx-banner info" role="status">
         <ion-icon name="cloud-download-outline" aria-hidden="true"></ion-icon>
-        <a [href]="config.storeUrl" target="_blank" rel="noopener">{{ config.updateMessage() }}</a>
+        <a routerLink="/update">{{ config.updateMessage() }}</a>
         <button type="button" aria-label="Dismiss" (click)="dismiss('update')"><ion-icon name="close"></ion-icon></button>
       </div>
     }
@@ -43,6 +67,11 @@ import { AppConfigService } from '../../core/config/app-config.service';
     .box p { margin: 0; font-size: 14.5px; line-height: 1.5; }
     .box .ver { color: var(--nx-muted); font-size: 12.5px; }
     .box .nx-btn { margin-top: 10px; width: 100%; text-decoration: none; text-align: center; }
+    .block.dim { background: rgba(10, 8, 30, 0.55); }
+    .box.card { background: var(--nx-surface, #fff); border-radius: 20px; padding: 22px 20px; box-shadow: var(--nx-shadow-card); max-height: 86vh; overflow: auto; }
+    .notes { align-self: stretch; text-align: left; margin: 4px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; line-height: 1.45; }
+    .more { color: var(--nx-primary); font-size: 13.5px; font-weight: 600; text-decoration: none; }
+    .later { background: none; border: 0; color: var(--nx-muted); font: 500 14px var(--nx-font-body); padding: 6px; cursor: pointer; }
     .strip { position: fixed; left: 10px; right: 10px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 9999; margin: 0; font-size: 13px; box-shadow: var(--nx-shadow-card); }
     .strip span, .strip a { flex: 1; color: inherit; }
     .strip button { background: none; border: 0; color: inherit; font-size: 18px; padding: 2px; cursor: pointer; display: inline-flex; }
@@ -51,6 +80,29 @@ import { AppConfigService } from '../../core/config/app-config.service';
 export class AppNoticeComponent {
   readonly config = inject(AppConfigService);
   readonly dismissed = signal(new Set<string>());
+  readonly lines = noteLines;
+  private readonly seenVersion = signal(localStorage.getItem(SEEN_KEY) ?? '');
+  private readonly url = toSignal(
+    inject(Router).events.pipe(
+      filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+      map((e) => e.urlAfterRedirects),
+    ),
+    { initialValue: '' },
+  );
+  readonly onUpdatePage = computed(() => this.url().startsWith('/update'));
+  /** The newest release, until its popup has been seen (not on sign-in screens or the update page). */
+  readonly popup = computed(() => {
+    const r = this.config.latestRelease();
+    const u = this.url();
+    if (!r || !this.config.updateAvailable() || r.version === this.seenVersion()) return null;
+    if (u.startsWith('/update') || u.startsWith('/lock') || u === '' ) return null;
+    return r;
+  });
+
+  seen(version: string): void {
+    localStorage.setItem(SEEN_KEY, version);
+    this.seenVersion.set(version);
+  }
 
   dismiss(k: string): void {
     this.dismissed.update((s) => new Set(s).add(k));

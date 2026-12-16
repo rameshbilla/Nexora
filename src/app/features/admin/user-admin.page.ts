@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { normalizeUsername } from '../../core/auth/identifier';
 import { DataGateway } from '../../core/data/data-gateway';
@@ -25,6 +26,16 @@ interface AuthEventRow {
   detail: string | null;
 }
 
+interface TicketRow {
+  id: string;
+  number: number;
+  subject: string;
+  status: string;
+  who: string;
+  last_at: string;
+  last_author: 'user' | 'admin' | 'system' | null;
+}
+
 const EVENT_LABEL: Record<string, string> = {
   signed_in: 'Signed in',
   signed_out: 'Signed out',
@@ -41,7 +52,7 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
 /** Super admin only: create username accounts, reset passwords to the default, see sign-in activity. */
 @Component({
   selector: 'nx-user-admin',
-  imports: [IonContent, IonIcon, BackHeaderComponent],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -56,6 +67,8 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
         <div class="nx-segment" role="tablist" aria-label="Admin sections">
           <button type="button" role="tab" [class.active]="tab() === 'users'" [attr.aria-selected]="tab() === 'users'" (click)="tab.set('users')"><ion-icon name="people-outline"></ion-icon> Users</button>
           <button type="button" role="tab" [class.active]="tab() === 'activity'" [attr.aria-selected]="tab() === 'activity'" (click)="showActivity(null)"><ion-icon name="pulse-outline"></ion-icon> Activity</button>
+          <button type="button" role="tab" [class.active]="tab() === 'support'" [attr.aria-selected]="tab() === 'support'" (click)="showSupport()"><ion-icon name="chatbubbles-outline"></ion-icon> Support</button>
+          <button type="button" role="tab" [class.active]="tab() === 'message'" [attr.aria-selected]="tab() === 'message'" (click)="compose(null)"><ion-icon name="megaphone-outline"></ion-icon> Message</button>
         </div>
 
         @if (error()) {
@@ -89,18 +102,31 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
                     @if (u.must_change_password) { <span class="nx-pill warn">Default password</span> }
                   </span>
                   <span class="sub">{{ login(u) }} · {{ u.last_sign_in_at ? 'last sign-in ' + fmt(u.last_sign_in_at) : 'never signed in' }}</span>
-                  @if (confirmReset() === u.id) {
+                  @if (confirming()?.id === u.id && confirming()?.kind === 'reset') {
                     <span class="confirm">
                       Reset the password of {{ u.full_name || login(u) }} to {{ defaultPassword() }}?
                       <span class="nx-grid-2">
                         <button class="nx-btn danger sm" type="button" (click)="reset(u)" [disabled]="busy()">Reset</button>
-                        <button class="nx-btn outline sm" type="button" (click)="confirmReset.set(null)">Cancel</button>
+                        <button class="nx-btn outline sm" type="button" (click)="confirming.set(null)">Cancel</button>
+                      </span>
+                    </span>
+                  } @else if (confirming()?.id === u.id && confirming()?.kind === 'delete') {
+                    <span class="confirm" role="alertdialog">
+                      <b class="nx-out">Delete {{ u.full_name || login(u) }} ({{ login(u) }})?</b>
+                      All their data, files and connected mailboxes are removed for good. This cannot be undone.
+                      <span class="nx-grid-2">
+                        <button class="nx-btn danger sm" type="button" (click)="remove(u)" [disabled]="busy()">{{ busy() ? 'Deleting…' : 'Delete' }}</button>
+                        <button class="nx-btn outline sm" type="button" (click)="confirming.set(null)">Cancel</button>
                       </span>
                     </span>
                   } @else {
                     <span class="actions">
-                      <button class="nx-btn outline sm" type="button" (click)="confirmReset.set(u.id)"><ion-icon name="key-outline"></ion-icon> Reset password</button>
+                      <button class="nx-btn outline sm" type="button" (click)="confirming.set({ id: u.id, kind: 'reset' })"><ion-icon name="key-outline"></ion-icon> Reset password</button>
                       <button class="nx-btn ghost sm" type="button" (click)="showActivity(u)"><ion-icon name="pulse-outline"></ion-icon> Activity</button>
+                      <button class="nx-btn ghost sm" type="button" (click)="compose(u)"><ion-icon name="megaphone-outline"></ion-icon> Message</button>
+                      @if (!u.super_admin) {
+                        <button class="nx-btn ghost sm danger-text" type="button" (click)="confirming.set({ id: u.id, kind: 'delete' })"><ion-icon name="trash-outline"></ion-icon> Delete</button>
+                      }
                     </span>
                   }
                 </span>
@@ -109,6 +135,43 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
               <p class="nx-muted empty">{{ loading() ? 'Loading users…' : 'No users found.' }}</p>
             }
           </div>
+        } @else if (tab() === 'support') {
+          <div class="filter">
+            <span>{{ ticketFilter() === 'active' ? 'Open requests' : 'All requests' }}</span>
+            <button class="nx-btn ghost sm" type="button" (click)="showSupport(ticketFilter() === 'active' ? 'all' : 'active')">{{ ticketFilter() === 'active' ? 'Show all' : 'Show open only' }}</button>
+          </div>
+          <div class="nx-list">
+            @for (t of tickets(); track t.id) {
+              <a class="nx-row" [routerLink]="['/admin/support', t.id]">
+                <span class="nx-tile" [class.orange]="t.last_author === 'user' || !t.last_author" [class.green]="t.status === 'resolved' || t.status === 'closed'" [class.blue]="t.last_author === 'admin' && t.status !== 'resolved' && t.status !== 'closed'"><ion-icon name="chatbubbles-outline"></ion-icon></span>
+                <span class="body">
+                  <span class="title">@if (t.subject === 'Chat with admin') { Chat · {{ t.who }} } @else { #{{ t.number }} · {{ t.subject }} }</span>
+                  <span class="sub">{{ t.who }} · {{ statusText(t.status) }} · {{ fmt(t.last_at) }}@if (t.last_author === 'user' && t.status !== 'closed') { · <b>needs reply</b> }</span>
+                </span>
+              </a>
+            } @empty {
+              <p class="nx-muted empty">{{ loading() ? 'Loading support requests…' : 'No support requests.' }}</p>
+            }
+          </div>
+        } @else if (tab() === 'message') {
+          <section class="nx-card create">
+            <h2>Send a message</h2>
+            <p class="nx-muted intro">It appears in the notification bell of the people you choose, e.g. news about a new feature.</p>
+            <div class="nx-field">
+              <label for="ua-to">To</label>
+              <select id="ua-to" [value]="msgTo()" (change)="msgTo.set($any($event.target).value)">
+                <option value="">All users ({{ users().length }})</option>
+                @for (u of users(); track u.id) { <option [value]="u.id">{{ (u.full_name || login(u)) + ' · ' + login(u) }}</option> }
+              </select>
+            </div>
+            <div class="nx-field"><label for="ua-title">Title</label><input id="ua-title" maxlength="120" [value]="msgTitle()" (input)="msgTitle.set($any($event.target).value)" placeholder="e.g. New: AI chat reads answers aloud" /></div>
+            <div class="nx-field">
+              <label for="ua-body">Message</label>
+              <textarea id="ua-body" rows="5" maxlength="2000" [value]="msgBody()" (input)="msgBody.set($any($event.target).value)"></textarea>
+              <span class="hint">{{ msgBody().length }}/2000</span>
+            </div>
+            <button class="nx-btn" type="button" (click)="send()" [disabled]="busy()">{{ busy() ? 'Sending…' : msgTo() ? 'Send to this user' : 'Send to everyone' }}</button>
+          </section>
         } @else {
           @if (activityUser(); as au) {
             <div class="filter"><span>Showing {{ au.full_name || login(au) }}</span><button class="nx-btn ghost sm" type="button" (click)="showActivity(null)">Show everyone</button></div>
@@ -140,11 +203,14 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
     .nx-banner { margin-bottom: 12px; }
     .create { display: grid; gap: 12px; margin-bottom: 14px; }
     .create h2 { margin: 0; font-size: 16px; }
+    .intro { margin: -4px 0 0; font-size: 13px; }
+    textarea { resize: vertical; }
     .hint { font-size: 12px; color: var(--nx-muted); }
     .search { margin-bottom: 10px; }
     .user, .event { align-items: flex-start; }
     .title .nx-pill { margin-left: 6px; }
     .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .danger-text { color: var(--nx-danger); }
     .actions .nx-btn { display: inline-flex; gap: 6px; align-items: center; }
     .confirm { display: grid; gap: 8px; margin-top: 8px; font-size: 13px; }
     .filter { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 14px; }
@@ -154,7 +220,13 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
 export class UserAdminPage implements OnInit {
   private readonly api = inject(DataGateway);
 
-  readonly tab = signal<'users' | 'activity'>('users');
+  readonly tab = signal<'users' | 'activity' | 'message' | 'support'>('users');
+  readonly tickets = signal<TicketRow[]>([]);
+  readonly ticketFilter = signal<'active' | 'all'>('active');
+  /** Message recipient: a user id, or '' for everyone. */
+  readonly msgTo = signal('');
+  readonly msgTitle = signal('');
+  readonly msgBody = signal('');
   readonly users = signal<AdminUser[]>([]);
   readonly events = signal<AuthEventRow[]>([]);
   readonly defaultPassword = signal('123456');
@@ -165,7 +237,7 @@ export class UserAdminPage implements OnInit {
   readonly query = signal('');
   readonly newName = signal('');
   readonly newUsername = signal('');
-  readonly confirmReset = signal<string | null>(null);
+  readonly confirming = signal<{ id: string; kind: 'reset' | 'delete' } | null>(null);
   readonly activityUser = signal<AdminUser | null>(null);
 
   readonly filtered = computed(() => {
@@ -233,10 +305,72 @@ export class UserAdminPage implements OnInit {
     try {
       const r = await this.call<{ user: AdminUser; default_password: string }>({ action: 'reset_password', user_id: u.id });
       this.users.update((list) => list.map((x) => (x.id === u.id ? r.user : x)));
-      this.confirmReset.set(null);
+      this.confirming.set(null);
       this.notice.set(`Password of ${u.full_name || this.login(u)} is now ${r.default_password}. They must choose a new one when they sign in.`);
     } catch (e) {
       this.fail(e, 'Could not reset the password.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async remove(u: AdminUser): Promise<void> {
+    this.error.set(null);
+    this.notice.set(null);
+    this.busy.set(true);
+    try {
+      await this.call<{ deleted: boolean }>({ action: 'delete_user', user_id: u.id });
+      this.users.update((list) => list.filter((x) => x.id !== u.id));
+      this.confirming.set(null);
+      this.notice.set(`Deleted ${u.full_name || this.login(u)}.`);
+    } catch (e) {
+      this.fail(e, 'Could not delete the user.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async showSupport(filter: 'active' | 'all' = this.ticketFilter()): Promise<void> {
+    this.tab.set('support');
+    this.ticketFilter.set(filter);
+    this.error.set(null);
+    this.notice.set(null);
+    this.loading.set(true);
+    try {
+      const r = await this.call<{ tickets: TicketRow[] }>({ action: 'list_tickets', status: filter });
+      this.tickets.set(r.tickets);
+    } catch (e) {
+      this.fail(e, 'Could not load support requests.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  statusText(s: string): string {
+    return ({ open: 'Open', in_progress: 'In progress', waiting_user: 'Waiting for user', resolved: 'Resolved', closed: 'Closed' } as Record<string, string>)[s] ?? s;
+  }
+
+  compose(u: AdminUser | null): void {
+    this.tab.set('message');
+    this.msgTo.set(u?.id ?? '');
+    this.error.set(null);
+    this.notice.set(null);
+  }
+
+  async send(): Promise<void> {
+    this.error.set(null);
+    this.notice.set(null);
+    const title = this.msgTitle().trim();
+    if (!title) return this.error.set('Enter a title.');
+    const to = this.msgTo();
+    this.busy.set(true);
+    try {
+      const r = await this.call<{ sent: number }>({ action: 'send_message', user_ids: to ? [to] : [], title, body: this.msgBody().trim() });
+      this.msgTitle.set('');
+      this.msgBody.set('');
+      this.notice.set(`Message sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.`);
+    } catch (e) {
+      this.fail(e, 'Could not send the message.');
     } finally {
       this.busy.set(false);
     }

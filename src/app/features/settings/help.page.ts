@@ -24,6 +24,11 @@ const FAQ = [
         @for (f of faq; track f.q) {
           <details class="nx-card"><summary>{{ f.q }}</summary><p>{{ f.a }}</p></details>
         }
+        <a class="nx-card contact req" routerLink="/settings/chat">
+          <ion-icon name="chatbubbles-outline"></ion-icon>
+          <span><b>Chat with admin</b><span class="nx-muted">Send a message and get a reply in the app</span></span>
+          <ion-icon class="chev" name="chevron-forward"></ion-icon>
+        </a>
         <a class="nx-card contact req" routerLink="/settings/support">
           <ion-icon name="chatbubble-ellipses-outline"></ion-icon>
           <span><b>Contact support</b><span class="nx-muted">Send a request and follow our replies</span></span>

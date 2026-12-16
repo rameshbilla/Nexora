@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
@@ -61,8 +61,11 @@ interface Item {
           @if (auth.superAdmin()) {
             <a routerLink="/admin"><ion-icon class="lead-icon" name="people-outline"></ion-icon><span>User management</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
           }
+          @if (!auth.superAdmin()) {
+            <a routerLink="/settings/chat"><ion-icon class="lead-icon" name="chatbubbles-outline"></ion-icon><span>Chat with admin</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
+          }
           <a routerLink="/account/password"><ion-icon class="lead-icon" name="lock-closed-outline"></ion-icon><span>Change password</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
-          @for (i of items; track i.link) {
+          @for (i of visibleItems(); track i.link) {
             <a [routerLink]="i.link"><ion-icon class="lead-icon" [name]="i.icon"></ion-icon><span>{{ i.label }}</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
           }
         </nav>
@@ -141,6 +144,8 @@ export class ProfilePage {
       await this.toast.error(e, 'Could not remove the photo. Please try again.');
     }
   }
+  /** The super admin answers support requests (User management → Support), so does not see "Help & Support". */
+  readonly visibleItems = computed(() => (this.auth.superAdmin() ? this.items.filter((i) => i.link !== '/settings/help') : this.items));
   readonly items: Item[] = [
     { icon: 'wallet-outline', label: 'My Accounts', link: '/settings/accounts' },
     { icon: 'notifications-outline', label: 'Notifications', link: '/settings/notifications' },

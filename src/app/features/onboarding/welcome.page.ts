@@ -85,13 +85,15 @@ import { LogoComponent } from '../../shared/ui/logo.component';
         </svg>
 
         <div class="cta">
-          <a class="nx-btn" routerLink="/auth/sign-up">Get Started</a>
-          <a class="nx-btn ghost" routerLink="/auth/sign-in">Sign In</a>
+          <!-- Accounts are created by the super admin (public sign-up is off). -->
+          <a class="nx-btn" routerLink="/auth/sign-in">Sign In</a>
+          <p class="no-account">Don't have an account? Ask your admin to create one for you.</p>
         </div>
       </main>
     </ion-content>
   `,
   styles: `
+    .no-account { margin: 4px 0 0; text-align: center; font-size: 13px; opacity: 0.8; }
     ion-content {
       --background: linear-gradient(
         180deg,

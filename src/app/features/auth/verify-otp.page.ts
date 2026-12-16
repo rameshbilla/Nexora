@@ -46,7 +46,7 @@ const RESEND_AFTER_S = 30;
               Didn't get it? <button type="button" class="link" (click)="resend()" [disabled]="busy()">Send a new code</button>
             }
           </p>
-          <p class="switch"><a [routerLink]="p.purpose === 'signup' ? '/auth/sign-up' : '/auth/sign-in'">Use a different {{ p.id.kind === 'phone' ? 'number' : 'email' }}</a></p>
+          <p class="switch"><a routerLink="/auth/sign-in">Use a different {{ p.id.kind === 'phone' ? 'number' : 'email' }}</a></p>
         } @else {
           <div class="nx-card">
             <p>Nothing is waiting for a code. Start again from sign in.</p>

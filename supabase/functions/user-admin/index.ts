@@ -1,10 +1,11 @@
 import { User } from '@supabase/supabase-js';
 import { z } from 'zod';
+import { deleteUserAccount } from '../_shared/account-deletion.ts';
 import { adminClient, handler, HttpError } from '../_shared/http.ts';
 
 /**
  * Super admin tools for the mobile app: create username accounts, reset a user's password to the
- * default, and see every user's sign-in activity. Only a caller whose app_metadata.role is
+ * default, delete accounts (e.g. sign-ups with made-up emails), and see every user's sign-in activity. Only a caller whose app_metadata.role is
  * 'super_admin' may use it (app_metadata can be set only with the service-role key).
  *
  * Username accounts are ordinary Supabase email accounts on a domain that never receives mail
@@ -25,6 +26,22 @@ const schema = z.discriminatedUnion('action', [
     full_name: z.string().trim().min(1).max(80),
   }),
   z.object({ action: z.literal('reset_password'), user_id: z.string().uuid() }),
+  z.object({ action: z.literal('delete_user'), user_id: z.string().uuid() }),
+  z.object({
+    action: z.literal('send_message'),
+    /** Empty = every user. */
+    user_ids: z.array(z.string().uuid()).max(500).default([]),
+    title: z.string().trim().min(1).max(120),
+    body: z.string().trim().max(2000).default(''),
+  }),
+  z.object({ action: z.literal('list_tickets'), status: z.enum(['active', 'all', 'open', 'in_progress', 'waiting_user', 'resolved', 'closed']).default('active') }),
+  z.object({ action: z.literal('get_ticket'), ticket_id: z.string().uuid() }),
+  z.object({
+    action: z.literal('reply_ticket'),
+    ticket_id: z.string().uuid(),
+    body: z.string().trim().max(5000).default(''),
+    status: z.enum(['open', 'in_progress', 'waiting_user', 'resolved', 'closed']).optional(),
+  }),
   z.object({ action: z.literal('activity'), user_id: z.string().uuid().optional(), limit: z.number().int().min(1).max(500).optional() }),
 ]);
 
@@ -103,6 +120,43 @@ Deno.serve(
         });
         if (error) weakPasswordError(error);
         return { user: summary(data.user), default_password: DEFAULT_PASSWORD };
+      }
+
+      case 'delete_user': {
+        if (body.user_id === user.id) throw new HttpError(400, 'self', 'You cannot delete your own account here.');
+        const { data: found, error: getErr } = await db.auth.admin.getUserById(body.user_id);
+        if (getErr || !found.user) throw new HttpError(400, 'not_found', 'That user no longer exists.');
+        if (found.user.app_metadata?.['role'] === 'super_admin') throw new HttpError(400, 'super_admin', 'A super admin account cannot be deleted here.');
+        // Same steps as a user deleting their own account: mailbox tokens, files, then every row.
+        await deleteUserAccount(body.user_id, { deleted_by: 'super_admin' });
+        return { deleted: true };
+      }
+
+      case 'send_message': {
+        const { data, error } = await db.rpc('send_admin_message', { p_user_ids: body.user_ids, p_title: body.title, p_body: body.body });
+        if (error) throw error;
+        return { sent: Number(data ?? 0) };
+      }
+
+      // Support inbox (migration 0030). Users' tickets and replies also arrive as notifications.
+      case 'list_tickets': {
+        const { data, error } = await db.rpc('admin_app_tickets', { p_status: body.status });
+        if (error) throw error;
+        return { tickets: data ?? [] };
+      }
+
+      case 'get_ticket': {
+        const { data, error } = await db.rpc('admin_app_ticket', { p_ticket: body.ticket_id });
+        if (error) throw error;
+        if (!data) throw new HttpError(400, 'not_found', 'That support request no longer exists.');
+        return data;
+      }
+
+      case 'reply_ticket': {
+        if (!body.body && !body.status) throw new HttpError(400, 'validation', 'Write a reply or choose a status.');
+        const { data, error } = await db.rpc('admin_app_ticket_reply', { p_ticket: body.ticket_id, p_body: body.body, p_status: body.status ?? null });
+        if (error) throw error;
+        return data;
       }
 
       case 'activity': {

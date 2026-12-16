@@ -12,6 +12,7 @@ export const SETTINGS_ROUTES: Routes = [
   { path: 'passwords/backup', loadComponent: () => import('./password-backup.page').then((m) => m.PasswordBackupPage) },
   { path: 'passwords/import', loadComponent: () => import('./password-import.page').then((m) => m.PasswordImportPage) },
   { path: 'passwords/:id/edit', loadComponent: () => import('./password-form.page').then((m) => m.PasswordFormPage) },
+  { path: 'chat', loadComponent: () => import('./chat.page').then((m) => m.ChatPage) },
   { path: 'support', loadComponent: () => import('./support.page').then((m) => m.SupportPage) },
   { path: 'support/:id', loadComponent: () => import('./support-ticket.page').then((m) => m.SupportTicketPage) },
   { path: 'dashboard', loadComponent: () => import('./dashboard-prefs.page').then((m) => m.DashboardPrefsPage) },

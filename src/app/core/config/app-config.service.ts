@@ -19,6 +19,15 @@ const CONFIG_KEY = 'nx.app_config';
 const INSTALL_KEY = 'nx.install_id';
 const PREFS_KEY = 'nx.dashboard_prefs.';
 
+/** A published APK with its "what's new" notes (public.app_releases). */
+export interface AppRelease {
+  version: string;
+  notes: string;
+  apk_url: string;
+  mandatory: boolean;
+  released_at: string;
+}
+
 export interface DashboardPrefs {
   hidden: string[];
   order: string[];
@@ -59,6 +68,13 @@ export class AppConfigService {
   readonly supportEmail = computed(() => settingString(this._config(), 'support_email') ?? environment.supportEmail);
   readonly storeUrl = 'https://play.google.com/store/apps/details?id=app.nexora.android';
 
+  /** Releases newer than this app, newest first (loaded when an update is available). */
+  private readonly _releases = signal<AppRelease[]>([]);
+  readonly releases = this._releases.asReadonly();
+  readonly latestRelease = computed(() => this._releases()[0] ?? null);
+  /** Where the update is downloaded: the newest APK (the app is not on the Play Store). */
+  readonly downloadUrl = computed(() => this.latestRelease()?.apk_url ?? null);
+
   /** Loads the latest configuration. Safe to call signed out (the function is public). Never throws. */
   async load(): Promise<void> {
     try {
@@ -68,6 +84,17 @@ export class AppConfigService {
       writeJson(CONFIG_KEY, cfg);
     } catch {
       /* offline or not deployed yet: keep the cached (or no) configuration */
+    }
+    if (this.updateAvailable() || this.updateRequired()) await this.loadReleases();
+  }
+
+  /** Loads the release notes of every version newer than this one. Never throws. */
+  async loadReleases(): Promise<void> {
+    try {
+      const list = await this.gateway.rpc<AppRelease[]>('app_releases_since', { p_version: this.appVersion });
+      if (Array.isArray(list)) this._releases.set(list);
+    } catch {
+      /* offline: the update prompt still works with the configured message */
     }
   }
 

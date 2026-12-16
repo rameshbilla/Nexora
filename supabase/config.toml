@@ -87,6 +87,11 @@ verify_jwt = false
 # validates the signed, single-use `state` instead.
 verify_jwt = false
 
+[functions.password-help]
+# "Forgot password" for username accounts, sent before sign-in (no JWT). Rate limited per IP
+# and username; answers the same whether or not the username exists.
+verify_jwt = false
+
 [functions.admin-api]
 # Admin Console API. Admins are not Supabase users: the function checks its own sessions
 # (x-admin-token) and permissions (see supabase/functions/admin-api).

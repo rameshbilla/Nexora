@@ -32,7 +32,6 @@ import { errorText } from '../../shared/validators/validators';
           <div class="nx-segment" role="tablist" aria-label="Sign in with">
             <button type="button" role="tab" [class.active]="channel() === 'username'" [attr.aria-selected]="channel() === 'username'" (click)="setChannel('username')"><ion-icon name="at-outline"></ion-icon> Username</button>
             <button type="button" role="tab" [class.active]="channel() === 'email'" [attr.aria-selected]="channel() === 'email'" (click)="setChannel('email')"><ion-icon name="mail-outline"></ion-icon> Email</button>
-            <button type="button" role="tab" [class.active]="channel() === 'phone'" [attr.aria-selected]="channel() === 'phone'" (click)="setChannel('phone')"><ion-icon name="phone-portrait-outline"></ion-icon> Mobile number</button>
           </div>
           @if (channel() === 'phone' && auth.phoneEnabled() === false) {
             <div class="nx-banner info" role="status"><ion-icon name="information-circle-outline"></ion-icon><span>Mobile number sign-in is not switched on yet. Please use your email for now.</span></div>
@@ -67,7 +66,7 @@ import { errorText } from '../../shared/validators/validators';
             @if (err('password', 'Password'); as e) { <span class="err">{{ e }}</span> }
           </div>
           @if (channel() === 'email') { <a class="forgot" routerLink="/auth/forgot">Forgot password?</a> }
-          @if (channel() === 'username') { <p class="forgot-hint">Forgot your password? Ask your admin to reset it.</p> }
+          @if (channel() === 'username') { <a class="forgot" routerLink="/auth/forgot-username">Forgot password?</a> }
           <button class="nx-btn" type="submit" [disabled]="busy() || phoneOff()">{{ busy() ? 'Signing in…' : 'Sign In' }}</button>
           @if (channel() !== 'username') {
             <button class="nx-btn ghost" type="button" (click)="sendCode()" [disabled]="busy() || phoneOff()">
@@ -76,7 +75,7 @@ import { errorText } from '../../shared/validators/validators';
           }
         </form>
 
-        <p class="switch">New to Nexora? <a routerLink="/auth/sign-up">Create an account</a></p>
+        <p class="switch">Don't have an account? Ask your admin to create one for you.</p>
       </main>
     </ion-content>
   `,
@@ -91,7 +90,6 @@ import { errorText } from '../../shared/validators/validators';
     .cc span { display: grid; place-items: center; padding: 0 12px; border-radius: 12px; background: var(--nx-surface-2); color: var(--nx-ink); font-weight: 600; }
     .cc input { flex: 1; min-width: 0; }
     .forgot { align-self: flex-end; color: var(--nx-primary); font-size: 13px; font-weight: 600; text-decoration: none; margin-top: -6px; }
-    .forgot-hint { align-self: flex-end; color: var(--nx-muted); font-size: 13px; margin: -6px 0 0; }
     .switch { text-align: center; color: var(--nx-muted); }
     .switch a { color: var(--nx-primary); font-weight: 600; text-decoration: none; }
   `,

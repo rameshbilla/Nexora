@@ -27,6 +27,9 @@ export const routes: Routes = [
   { path: 'assistant', canActivate: secure, loadComponent: () => import('./features/assistant/assistant.page').then((m) => m.AssistantPage) },
   { path: 'review', canActivate: secure, loadComponent: () => import('./features/review/review.page').then((m) => m.ReviewPage) },
   { path: 'share', canActivate: secure, loadComponent: () => import('./features/finance/share-intake.page').then((m) => m.ShareIntakePage) },
+  // Chat with admin (also the link of the admin's reply notifications).
+  { path: 'chat', pathMatch: 'full', redirectTo: 'settings/chat' },
+  { path: 'notifications/:id', canActivate: secure, loadComponent: () => import('./features/home/notification-detail.page').then((m) => m.NotificationDetailPage) },
   { path: 'notifications', canActivate: secure, loadComponent: () => import('./features/home/notifications.page').then((m) => m.NotificationsPage) },
   { path: 'warranties', canActivate: secure, loadChildren: () => import('./features/warranty/warranty.routes').then((m) => m.WARRANTY_ROUTES) },
   { path: 'vault', canActivate: secure, loadChildren: () => import('./features/personal-vault/personal-vault.routes').then((m) => m.VAULT_ROUTES) },
@@ -38,7 +41,12 @@ export const routes: Routes = [
   { path: 'bank-interest', canActivate: secure, loadChildren: () => import('./features/bank-interest/bank-interest.routes').then((m) => m.BANK_INTEREST_ROUTES) },
   { path: 'documents', canActivate: secure, loadComponent: () => import('./features/documents/documents.page').then((m) => m.DocumentsPage) },
   { path: 'admin', canActivate: [...secure, superAdminGuard], loadComponent: () => import('./features/admin/user-admin.page').then((m) => m.UserAdminPage) },
+  { path: 'admin/support/:id', canActivate: [...secure, superAdminGuard], loadComponent: () => import('./features/admin/admin-ticket.page').then((m) => m.AdminTicketPage) },
+  { path: 'admin/password-request/:id', canActivate: [...secure, superAdminGuard], loadComponent: () => import('./features/admin/password-request.page').then((m) => m.PasswordRequestPage) },
   { path: 'settings', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES) },
+
+  // What's new + download of a newer APK. No guards: also reachable from the "update required" screen.
+  { path: 'update', loadComponent: () => import('./features/update/update.page').then((m) => m.UpdatePage) },
 
   // A feature an admin has switched off, paused or limited (see AppConfigService).
   { path: 'unavailable', canActivate: [authGuard], loadComponent: () => import('./features/unavailable/feature-unavailable.page').then((m) => m.FeatureUnavailablePage) },

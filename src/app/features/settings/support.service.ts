@@ -52,6 +52,9 @@ export const STATUS_LABELS: Record<TicketStatus, string> = {
   closed: 'Closed',
 };
 
+/** The subject that marks a ticket as the user's "Chat with admin" conversation (see migration 0031). */
+export const CHAT_SUBJECT = 'Chat with admin';
+
 const TICKET_COLUMNS = 'id,number,subject,description,category,status,resolution,created_at,updated_at';
 
 /**
@@ -63,8 +66,10 @@ const TICKET_COLUMNS = 'id,number,subject,description,category,status,resolution
 export class SupportService {
   private readonly gateway = inject(DataGateway);
 
-  tickets(): Promise<SupportTicket[]> {
-    return this.gateway.select<SupportTicket>('support_tickets', { columns: TICKET_COLUMNS, orderBy: 'created_at', ascending: false, limit: 50 });
+  /** The user's support requests; the chat conversations only when `includeChat` is set. */
+  async tickets(includeChat = false): Promise<SupportTicket[]> {
+    const rows = await this.gateway.select<SupportTicket>('support_tickets', { columns: TICKET_COLUMNS, orderBy: 'created_at', ascending: false, limit: 50 });
+    return includeChat ? rows : rows.filter((t) => t.subject !== CHAT_SUBJECT);
   }
 
   async ticket(id: string): Promise<{ ticket: SupportTicket | null; events: TicketEvent[] }> {
