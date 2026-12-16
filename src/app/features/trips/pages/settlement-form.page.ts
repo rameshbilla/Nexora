@@ -8,7 +8,7 @@ import { PAYMENT_METHODS, PaymentMethod } from '../../../shared/models/trips';
 import { BackHeaderComponent } from '../../../shared/ui/back-header.component';
 import { TripStore } from '../state/trip.store';
 import { tripErrorMessage } from '../ui/errors';
-import { fromLocalInput, toInput, toLocalInput } from '../ui/format';
+import { fromLocalInput, stampNow, toInput, toLocalInput } from '../ui/format';
 import { CURRENCIES } from './trip-form.page';
 
 @Component({
@@ -54,7 +54,7 @@ import { CURRENCIES } from './trip-form.page';
               <select id="sf-method" (change)="method.set($any($event.target).value)">
                 @for (pm of methods; track pm.value) { <option [value]="pm.value" [selected]="pm.value === method()">{{ pm.label }}</option> }
               </select></div>
-            <div class="nx-field"><label for="sf-when">Paid on</label><input id="sf-when" type="datetime-local" [value]="paidAt()" (change)="paidAt.set($any($event.target).value)" /></div>
+            <div class="nx-field"><label for="sf-when">Paid on</label><input id="sf-when" type="date" [value]="paidAt().slice(0, 10)" (change)="paidAt.set($any($event.target).value ? $any($event.target).value + paidAt().slice(10) : '')" /></div>
           </div>
           <div class="nx-field"><label for="sf-ref">Transaction reference (optional)</label><input id="sf-ref" [value]="reference()" (input)="reference.set($any($event.target).value)" maxlength="100" placeholder="UPI / bank reference" /></div>
           <div class="nx-field"><label for="sf-note">Note (optional)</label><input id="sf-note" [value]="note()" (input)="note.set($any($event.target).value)" maxlength="500" /></div>
@@ -172,7 +172,7 @@ export class SettlementFormPage implements OnInit {
       await this.toast.show('Enter a valid exchange rate.', 'error');
       return;
     }
-    const paidAt = fromLocalInput(this.paidAt());
+    const paidAt = fromLocalInput(stampNow(this.paidAt()));
     if (!paidAt) {
       await this.toast.show('Enter when the money was paid.', 'error');
       return;

@@ -29,10 +29,7 @@ import { errorText } from '../../shared/validators/validators';
         }
 
         <form class="nx-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-          <div class="nx-segment" role="tablist" aria-label="Sign in with">
-            <button type="button" role="tab" [class.active]="channel() === 'username'" [attr.aria-selected]="channel() === 'username'" (click)="setChannel('username')"><ion-icon name="at-outline"></ion-icon> Username</button>
-            <button type="button" role="tab" [class.active]="channel() === 'email'" [attr.aria-selected]="channel() === 'email'" (click)="setChannel('email')"><ion-icon name="mail-outline"></ion-icon> Email</button>
-          </div>
+          <!-- Username only for now (accounts are created by the admin). The email / mobile branches below stay for later. -->
           @if (channel() === 'phone' && auth.phoneEnabled() === false) {
             <div class="nx-banner info" role="status"><ion-icon name="information-circle-outline"></ion-icon><span>Mobile number sign-in is not switched on yet. Please use your email for now.</span></div>
           }

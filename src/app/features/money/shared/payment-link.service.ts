@@ -1,6 +1,7 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { DataStore } from '../../../core/state/data-store';
 import { transactionDedupeKey } from '../../../shared/domain/dedupe';
+import { atNowOn } from '../../../shared/domain/dates';
 import { addDaysIso } from '../../../shared/domain/day-math';
 import { channelFor } from '../../../shared/domain/money-manager';
 import { BankAccount, IsoDate, NewRow, Paise, PayMode, Transaction, TxnDirection, Uuid } from '../../../shared/models/domain';
@@ -178,7 +179,8 @@ export class PaymentLinkService {
     }
 
     const categoryId = v.category ? (this.store.categories.items().find((c) => c.name === v.category)?.id ?? null) : null;
-    const txnAt = new Date(`${v.date}T12:00:00`).toISOString();
+    // Saved now on the picked day; an edit that keeps the same day keeps its original time.
+    const txnAt = existing && this.ours(existing) && localDay(existing.txn_at) === v.date ? existing.txn_at : atNowOn(v.date);
 
     if (existing && this.ours(existing)) {
       await this.store.transactions.patch(existing.id, {

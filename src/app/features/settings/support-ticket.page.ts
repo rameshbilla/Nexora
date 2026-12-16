@@ -69,7 +69,9 @@ import { STATUS_LABELS, SupportService, SupportTicket, TICKET_CATEGORIES, Ticket
     .sys { text-align: center; font-size: 12px; color: var(--nx-muted); }
     .reply { display: flex; flex-direction: column; gap: 8px; }
     .reply label { font-size: 13px; }
-    textarea { width: 100%; }
+    textarea { width: 100%; font: 400 15px var(--nx-font-body); color: var(--nx-ink); background: var(--nx-surface); border: 1.5px solid var(--nx-line); border-radius: 14px; padding: 12px 14px; outline: none; resize: vertical; }
+    textarea:focus { border-color: var(--nx-primary); }
+    textarea::placeholder { color: var(--nx-muted); }
     .closed { text-align: center; font-size: 13px; }
   `,
 })

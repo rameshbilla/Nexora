@@ -38,10 +38,7 @@ import { FinanceFilesComponent } from './shared/finance-files.component';
               <input id="mf-amount" formControlName="amount" inputmode="decimal" placeholder="0" autocomplete="off" />
               @if (err('amount', 'Amount'); as e) { <span class="err">{{ e }}</span> }
             </div>
-            <div class="nx-grid-2">
-              <div class="nx-field"><label for="mf-date">Date</label><input id="mf-date" type="date" formControlName="date" [max]="today" /></div>
-              <div class="nx-field"><label for="mf-time">Time</label><input id="mf-time" type="time" formControlName="time" /></div>
-            </div>
+            <div class="nx-field"><label for="mf-date">Date</label><input id="mf-date" type="date" formControlName="date" [max]="today" /></div>
 
             @if (type() === 'transfer') {
               <div class="nx-grid-2">
@@ -228,7 +225,8 @@ export class MoneyFormPage implements OnInit {
       type: v.type,
       amount: amount!,
       date: v.date,
-      time: v.time,
+      // No time box: a new record takes the time it is saved; an edit keeps its original time.
+      time: this.original ? v.time : new Date().toTimeString().slice(0, 5),
       categoryId: v.categoryId || null,
       method: v.method,
       accountId: v.accountId || null,

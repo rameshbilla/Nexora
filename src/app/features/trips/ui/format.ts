@@ -37,6 +37,11 @@ export function toLocalInput(iso: string | Date = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** Keeps the picked day of a local date-time value and uses the current time (records take the time they are saved). */
+export function stampNow(v: string): string {
+  return v ? `${v.slice(0, 10)}T${toLocalInput().slice(11)}` : v;
+}
+
 /** <input type="datetime-local"> value → ISO timestamp, or null when empty/invalid. */
 export function fromLocalInput(v: string): string | null {
   if (!v) return null;

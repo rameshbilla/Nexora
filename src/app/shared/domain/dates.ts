@@ -92,3 +92,9 @@ export function newestFirst<T>(list: readonly T[], at: (x: T) => string | null |
     return ta === tb ? 0 : tb > ta ? 1 : -1;
   });
 }
+
+/** A record's timestamp for a picked day: that day at the current local time (when it is being saved). */
+export function atNowOn(date: IsoDate, now: Date = new Date()): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds()).toISOString();
+}

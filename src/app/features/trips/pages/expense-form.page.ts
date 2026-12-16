@@ -10,7 +10,7 @@ import { PAYMENT_METHODS, PaymentMethod, SplitMethod, TRIP_CATEGORIES, TripCateg
 import { BackHeaderComponent } from '../../../shared/ui/back-header.component';
 import { TripStore } from '../state/trip.store';
 import { tripErrorMessage } from '../ui/errors';
-import { fromLocalInput, toInput, toLocalInput } from '../ui/format';
+import { fromLocalInput, stampNow, toInput, toLocalInput } from '../ui/format';
 import { CURRENCIES } from './trip-form.page';
 
 const SPLIT_LABEL: Record<SplitMethod, string> = { equal: 'Equally', exact: 'Amounts', percent: 'Percent', shares: 'Shares' };
@@ -58,7 +58,7 @@ const SPLIT_LABEL: Record<SplitMethod, string> = { equal: 'Equally', exact: 'Amo
               </div>
             }
 
-            <div class="nx-field"><label for="ef-when">Date &amp; time of expense</label><input id="ef-when" type="datetime-local" [value]="spentAt()" (change)="spentAt.set($any($event.target).value)" /></div>
+            <div class="nx-field"><label for="ef-when">Date of expense</label><input id="ef-when" type="date" [value]="spentAt().slice(0, 10)" (change)="spentAt.set($any($event.target).value ? $any($event.target).value + spentAt().slice(10) : '')" /></div>
           </section>
 
           <section class="nx-card nx-form" aria-label="Who paid">
@@ -89,7 +89,7 @@ const SPLIT_LABEL: Record<SplitMethod, string> = { equal: 'Equally', exact: 'Amo
             </div>
             @if (paid()) {
               <div class="nx-grid-2">
-                <div class="nx-field"><label for="ef-paidat">Paid on</label><input id="ef-paidat" type="datetime-local" [value]="paidAt()" (change)="paidAt.set($any($event.target).value)" /></div>
+                <div class="nx-field"><label for="ef-paidat">Paid on</label><input id="ef-paidat" type="date" [value]="paidAt().slice(0, 10)" (change)="paidAt.set($any($event.target).value ? $any($event.target).value + paidAt().slice(10) : '')" /></div>
                 <div class="nx-field"><label for="ef-method">Method</label>
                   <select id="ef-method" (change)="method.set($any($event.target).value)">
                     @for (pm of methods; track pm.value) { <option [value]="pm.value" [selected]="pm.value === method()">{{ pm.label }}</option> }
@@ -284,7 +284,7 @@ export class ExpenseFormPage implements OnInit {
   readonly draft = computed<Omit<ExpenseDraft, 'baseCurrency'> | null>(() => {
     const amount = this.amount();
     if (amount === null) return null;
-    const paidAt = this.paid() ? fromLocalInput(this.paidAt()) : null;
+    const paidAt = this.paid() ? fromLocalInput(this.eid() ? this.paidAt() : stampNow(this.paidAt())) : null;
     const participants = this.s
       .activeMembers()
       .filter((m) => this.included().has(m.id))
@@ -466,7 +466,7 @@ export class ExpenseFormPage implements OnInit {
         title: this.title(),
         category: this.cat(),
         notes: this.notes(),
-        spentAt: fromLocalInput(this.spentAt())!,
+        spentAt: fromLocalInput(this.eid() ? this.spentAt() : stampNow(this.spentAt()))!,
         location: this.location() || null,
         reference: this.reference() || null,
         draft: this.draft()!,

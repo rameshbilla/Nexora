@@ -27,7 +27,17 @@ export class BillsService {
   });
 
   readonly upcoming = computed(() => this.views().filter((v) => isOpen(v.status)));
-  readonly paid = computed(() => this.views().filter((v) => v.status === 'paid').reverse());
+  /** Paid bills, most recently paid first (latest payment date and time; due date for ties). */
+  readonly paid = computed(() => {
+    const last = new Map<string, string>();
+    for (const p of this.store.billPayments.items()) {
+      if (p.deleted_at || !p.confirmed) continue;
+      if ((last.get(p.bill_id) ?? '') < p.paid_at) last.set(p.bill_id, p.paid_at);
+    }
+    return this.views()
+      .filter((v) => v.status === 'paid')
+      .sort((a, b) => (last.get(b.bill.id) ?? b.bill.due_date).localeCompare(last.get(a.bill.id) ?? a.bill.due_date));
+  });
   readonly pendingTotal = computed(() => this.upcoming().reduce((s, v) => s + v.bill.expected_amount - v.paidAmount, 0));
 
   load(force = false) {
@@ -37,7 +47,8 @@ export class BillsService {
   list(filter: BillFilter): BillView[] {
     if (filter === 'upcoming') return this.upcoming();
     if (filter === 'paid') return this.paid();
-    return this.views();
+    // "All": latest due date on top. (Upcoming stays soonest-due first: what to pay next.)
+    return [...this.views()].reverse();
   }
 
   /**

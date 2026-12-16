@@ -8,7 +8,7 @@ import { BackHeaderComponent } from '../../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
 import { TripStore } from '../state/trip.store';
 import { tripErrorMessage } from '../ui/errors';
-import { category, dateTime, methodLabel, toLocalInput } from '../ui/format';
+import { category, dateTime, methodLabel, stampNow, toLocalInput } from '../ui/format';
 
 @Component({
   selector: 'nx-expense-detail',
@@ -37,7 +37,7 @@ import { category, dateTime, methodLabel, toLocalInput } from '../ui/format';
           @if (!fullyPaid() && canChange() && !x.deleted_at) {
             <section class="nx-card markpaid">
               <div class="nx-grid-2">
-                <div class="nx-field"><label for="ed-paid">Paid on</label><input id="ed-paid" type="datetime-local" [value]="paidAt()" (change)="paidAt.set($any($event.target).value)" /></div>
+                <div class="nx-field"><label for="ed-paid">Paid on</label><input id="ed-paid" type="date" [value]="paidAt().slice(0, 10)" (change)="paidAt.set($any($event.target).value ? $any($event.target).value + paidAt().slice(10) : '')" /></div>
                 <div class="nx-field"><label>&nbsp;</label><button class="nx-btn sm" type="button" (click)="markPaid(x)" [disabled]="busy()">Mark as paid</button></div>
               </div>
             </section>
@@ -213,7 +213,7 @@ export class ExpenseDetailPage implements OnInit {
   }
 
   async markPaid(x: TripExpense) {
-    const when = this.paidAt() ? new Date(this.paidAt()).toISOString() : null;
+    const when = this.paidAt() ? new Date(stampNow(this.paidAt())).toISOString() : null;
     if (!when) return;
     this.busy.set(true);
     try {

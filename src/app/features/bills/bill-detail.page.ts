@@ -4,7 +4,7 @@ import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
 import { BILL_STATUS_LABEL } from '../../shared/domain/bill-status';
 import { BILL_TYPES } from '../../shared/domain/catalog';
-import { relativeDue, toIsoDate } from '../../shared/domain/dates';
+import { atNowOn, relativeDue, toIsoDate } from '../../shared/domain/dates';
 import { formatInr, parseRupees } from '../../shared/domain/money';
 import { MatchCandidate } from '../../shared/domain/payment-matching';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
@@ -260,7 +260,7 @@ export class BillDetailPage implements OnInit {
     const f = this.form.getRawValue();
     this.busy.set(true);
     try {
-      await this.svc.recordPayment(v.bill, { amount: parseRupees(f.amount)!, paidAt: new Date(`${f.date}T12:00:00`).toISOString(), reference: f.reference.trim() || null, transactionId: null });
+      await this.svc.recordPayment(v.bill, { amount: parseRupees(f.amount)!, paidAt: atNowOn(f.date), reference: f.reference.trim() || null, transactionId: null });
       this.recording.set(false);
       await this.toast.show('Payment recorded', 'success');
     } catch (e) {

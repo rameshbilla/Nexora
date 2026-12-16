@@ -326,7 +326,8 @@ export class LendingDetailPage implements OnInit {
 
   readonly item = computed(() => this.svc.byId(this.id()));
   readonly payments = computed(() => this.svc.paymentsOf(this.id()));
-  readonly rates = computed(() => this.svc.ratesOf(this.id()));
+  /** Rate changes, latest first (ratesOf is oldest first for the interest calculation). */
+  readonly rates = computed(() => [...this.svc.ratesOf(this.id())].reverse());
   readonly rowsDesc = computed(() => [...(this.item()?.sum.state.rows ?? [])].reverse());
   readonly emi = computed(() => {
     const r = this.item()?.rec;

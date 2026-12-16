@@ -71,7 +71,10 @@ export class LendingPersonPage implements OnInit {
   readonly key = input.required<string>();
   readonly kind = input<LendingKind | undefined>(undefined);
   readonly rate = rateLabel;
-  readonly items = computed(() => this.svc.ofPerson(this.key(), this.kind()));
+  /** Latest loan first (start date, then when it was recorded). */
+  readonly items = computed(() =>
+    [...this.svc.ofPerson(this.key(), this.kind())].sort((a, b) => b.rec.start_date.localeCompare(a.rec.start_date) || b.rec.created_at.localeCompare(a.rec.created_at)),
+  );
   readonly report = computed(() => personReports(this.items())[0] ?? null);
 
   ngOnInit(): void {

@@ -10,7 +10,7 @@ import { canCheckBalance, parseBalanceReply } from '../../shared/domain/balance-
 import { isCardBillPaymentDebit, parseCardStatement } from '../../shared/domain/card-statement';
 import { isCategoryRule, learnedCategory, payeeKey, samePayee } from '../../shared/domain/category-rules';
 import { duplicateCopies, transactionDedupeKey } from '../../shared/domain/dedupe';
-import { newestFirst, startOfMonth } from '../../shared/domain/dates';
+import { atNowOn, newestFirst, startOfMonth } from '../../shared/domain/dates';
 import { balanceSheet, bankWise, bucketBars, categoryWise, dailyBars, monthSummary, sheetTrend } from '../../shared/domain/summary';
 import { BankAccount, NewRow, Paise, Transaction, TxnChannel, TxnDirection } from '../../shared/models/domain';
 
@@ -331,7 +331,7 @@ export class FinanceService {
 
   async addManual(input: ManualTxnInput): Promise<Transaction> {
     const account = this.accounts().find((a) => a.id === input.bankAccountId);
-    const txnAt = new Date(`${input.date}T12:00:00`).toISOString();
+    const txnAt = atNowOn(input.date);
     const row: NewRow<'transactions'> = {
       bank_account_id: input.bankAccountId,
       direction: input.direction,

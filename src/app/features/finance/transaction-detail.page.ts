@@ -119,10 +119,7 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
 
           <section class="nx-card">
             @if (t.source === 'manual') {
-              <div class="nx-grid-2 when">
-                <div class="nx-field"><label for="td-date">Date</label><input id="td-date" type="date" [value]="dateOf(t.txn_at)" [max]="today" (change)="setDate($any($event.target).value, timeOf(t.txn_at))" [disabled]="busy()" /></div>
-                <div class="nx-field"><label for="td-time">Time</label><input id="td-time" type="time" [value]="timeOf(t.txn_at)" (change)="setDate(dateOf(t.txn_at), $any($event.target).value)" [disabled]="busy()" /></div>
-              </div>
+              <div class="nx-field when"><label for="td-date">Date</label><input id="td-date" type="date" [value]="dateOf(t.txn_at)" [max]="today" (change)="setDate($any($event.target).value, timeOf(t.txn_at))" [disabled]="busy()" /></div>
             }
             <div class="nx-field">
               <span class="catlbl"><label for="td-cat">Category</label><a routerLink="/finance/categories" [queryParams]="{ txn: t.id }">+ New category</a></span>
