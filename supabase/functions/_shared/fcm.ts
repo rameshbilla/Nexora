@@ -14,6 +14,12 @@ interface ServiceAccount {
 
 let cached: { token: string; exp: number } | null = null;
 
+/** FCM_SERVICE_ACCOUNT holds the key file's JSON, either as is or base64-encoded (safer in env files). */
+function serviceAccount(): ServiceAccount {
+  const raw = env('FCM_SERVICE_ACCOUNT').trim();
+  return JSON.parse(raw.startsWith('{') ? raw : new TextDecoder().decode(Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)))) as ServiceAccount;
+}
+
 function b64url(data: Uint8Array | string): string {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -40,8 +46,8 @@ async function accessToken(sa: ServiceAccount): Promise<string> {
 }
 
 /** Returns false when the token is no longer valid (caller should delete it). */
-export async function sendPush(token: string, title: string, body: string, link: string | null): Promise<boolean> {
-  const sa = JSON.parse(env('FCM_SERVICE_ACCOUNT')) as ServiceAccount;
+export async function sendPush(token: string, title: string, body: string, link: string | null, channel = 'reminders'): Promise<boolean> {
+  const sa = serviceAccount();
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await accessToken(sa)}`, 'Content-Type': 'application/json' },
@@ -50,7 +56,7 @@ export async function sendPush(token: string, title: string, body: string, link:
         token,
         notification: { title, body },
         data: link ? { link } : {},
-        android: { priority: 'high', notification: { channel_id: 'reminders' } },
+        android: { priority: 'high', notification: { channel_id: channel } },
       },
     }),
   });

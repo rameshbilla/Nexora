@@ -7,6 +7,7 @@ import { LocalDbService } from '../db/local-db.service';
 import { CardVaultService } from '../security/card-vault.service';
 import { PasswordVaultService } from '../security/password-vault.service';
 import { SecureStore } from '../native/secure-storage';
+import { PushRegistrationService } from '../notifications/push-registration.service';
 
 const VAULT_OWNER_KEY = 'vault.owner';
 import { AppLockService } from '../security/app-lock.service';
@@ -25,6 +26,7 @@ export class AuthService {
   private readonly zone = inject(NgZone);
   private readonly vault = inject(CardVaultService);
   private readonly passwords = inject(PasswordVaultService);
+  private readonly push = inject(PushRegistrationService);
 
   private readonly _session = signal<AuthSession | null>(null);
   private readonly _status = signal<AuthStatus>('unknown');
@@ -223,6 +225,8 @@ export class AuthService {
     const s = this._session();
     // Recorded while still signed in, so the event is tied to the account.
     if (s) await this.backend.logEvent({ event: 'signed_out', channel: s.phone && !s.email ? 'phone' : 'email', identifier: s.email || s.phone || null });
+    // While still signed in: this phone stops getting this account's push notifications.
+    await this.push.unregister().catch(() => undefined);
     await this.backend.signOut();
     await this.lock.reset();
     await this.local.wipe();

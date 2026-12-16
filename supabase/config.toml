@@ -92,6 +92,11 @@ verify_jwt = false
 # and username; answers the same whether or not the username exists.
 verify_jwt = false
 
+[functions.push-send]
+# Called by the notifications_push trigger (pg_net) with only a notification id; push_claim()
+# sends each notification once and only while fresh, so it needs no JWT.
+verify_jwt = false
+
 [functions.admin-api]
 # Admin Console API. Admins are not Supabase users: the function checks its own sessions
 # (x-admin-token) and permissions (see supabase/functions/admin-api).

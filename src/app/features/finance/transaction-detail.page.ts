@@ -160,6 +160,9 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
               </div>
             </div>
           } @else {
+            @if (t.source === 'manual') {
+              <a class="nx-btn outline edit" [routerLink]="['/money', t.id]"><ion-icon name="create-outline"></ion-icon> Edit details</a>
+            }
             <button class="nx-btn danger" type="button" (click)="confirmDelete.set(true)"><ion-icon name="trash-outline"></ion-icon> Delete transaction</button>
           }
         } @else {
@@ -169,6 +172,7 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
     </ion-content>
   `,
   styles: `
+    .edit { margin-bottom: 10px; }
     .catlbl { display: flex; justify-content: space-between; align-items: baseline; }
     .catlbl a { color: var(--nx-primary); font: 500 12.5px var(--nx-font-body); text-decoration: none; }
     .head { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }

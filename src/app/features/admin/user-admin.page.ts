@@ -62,6 +62,7 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
           <div class="nx-card"><span>Users</span><b>{{ users().length }}</b></div>
           <div class="nx-card"><span>Signed in today</span><b>{{ activeToday() }}</b></div>
           <div class="nx-card"><span>Default password</span><b>{{ pendingCount() }}</b></div>
+          <button type="button" class="nx-card" [class.alert]="needsReply() > 0" (click)="showSupport('active')"><span>Needs reply</span><b>{{ needsReply() }}</b></button>
         </section>
 
         <div class="nx-segment" role="tablist" aria-label="Admin sections">
@@ -194,8 +195,10 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
     </ion-content>
   `,
   styles: `
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
-    .stats .nx-card { padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+    .stats .nx-card { padding: 12px; display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; color: inherit; }
+    .stats button.nx-card { cursor: pointer; }
+    .stats .alert b { color: var(--nx-danger, #d14343); }
     .stats span { font-size: 12px; color: var(--nx-muted); }
     .stats b { font: 700 20px var(--nx-font-display); }
     .nx-segment { margin-bottom: 14px; }
@@ -250,10 +253,23 @@ export class UserAdminPage implements OnInit {
     return this.users().filter((u) => u.last_sign_in_at && new Date(u.last_sign_in_at).toDateString() === today).length;
   });
   readonly pendingCount = computed(() => this.users().filter((u) => u.must_change_password).length);
+  /** Open support requests and chats whose last message is from the user. */
+  readonly needsReply = computed(() => this.tickets().filter((t) => t.last_author === 'user' && t.status !== 'resolved' && t.status !== 'closed').length);
   private readonly byId = computed(() => new Map(this.users().map((u) => [u.id, u])));
 
   ngOnInit(): void {
     void this.loadUsers();
+    void this.loadActiveTickets();
+  }
+
+  /** Fills the "Needs reply" count without leaving the Users tab. */
+  private async loadActiveTickets(): Promise<void> {
+    try {
+      const r = await this.call<{ tickets: TicketRow[] }>({ action: 'list_tickets', status: 'active' });
+      if (this.ticketFilter() === 'active') this.tickets.set(r.tickets);
+    } catch {
+      /* the count stays 0; the Support tab shows the error */
+    }
   }
 
   private async call<T>(body: Record<string, unknown>): Promise<T> {

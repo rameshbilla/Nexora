@@ -109,3 +109,30 @@ const pub = await fetch(`${url}/rest/v1/rpc/publish_app_release`, {
 if (!pub.ok) fail(`publish failed: ${pub.status} ${await pub.text()}`);
 const result = await pub.json();
 console.log(`release: published ${version}${required ? ' (required)' : ''}; ${result.notified} users notified.`);
+
+// 5. Clean up ------------------------------------------------------------------------------
+// The free storage plan holds 1 GB and every APK is ~40 MB: keep only the newest KEEP builds.
+// Old release notes stay in app_releases; the app always downloads the latest APK.
+const KEEP = 2;
+const listed = await fetch(`${url}/storage/v1/object/list/app-releases`, {
+  method: 'POST',
+  headers: { ...auth, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ prefix: '', limit: 1000 }),
+});
+if (!listed.ok) {
+  console.warn(`release: could not list old APKs (${listed.status}); nothing removed`);
+} else {
+  const apks = (await listed.json())
+    .map((o) => ({ name: o.name, v: /^nexora-(\d+\.\d+\.\d+)\.apk$/.exec(o.name)?.[1] }))
+    .filter((o) => o.v)
+    .sort((a, b) => (newer(a.v, b.v) ? -1 : newer(b.v, a.v) ? 1 : 0));
+  const old = apks.slice(KEEP).map((o) => o.name);
+  if (old.length) {
+    const del = await fetch(`${url}/storage/v1/object/app-releases`, {
+      method: 'DELETE',
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefixes: old }),
+    });
+    console.log(del.ok ? `release: removed old APKs: ${old.join(', ')}` : `release: could not remove old APKs (${del.status})`);
+  }
+}

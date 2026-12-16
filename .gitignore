@@ -63,3 +63,6 @@ android/keystore/
 
 # Firebase Hosting deploy cache
 .firebase/
+
+# Firebase service-account private key (server secret; set as the FCM_SERVICE_ACCOUNT Supabase secret, never commit)
+*firebase-adminsdk*.json

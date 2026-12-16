@@ -12,7 +12,12 @@ describe('UtilityBillsService', () => {
   let utility: UtilityBillsService;
 
   beforeEach(async () => {
-    localStorage.clear();
+    // In-memory localStorage for the test environment (Node has none); a fresh one per test.
+    const m = new Map<string, string>();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear(), key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size; } },
+    });
     TestBed.configureTestingModule({ providers: [{ provide: DataGateway, useClass: MockGateway }] });
     bills = TestBed.inject(BillsService);
     utility = TestBed.inject(UtilityBillsService);

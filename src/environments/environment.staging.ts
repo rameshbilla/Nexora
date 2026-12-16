@@ -5,12 +5,12 @@ export const environment = {
   // Public values only: the anon key is safe to ship because every table is protected by RLS.
   supabaseUrl: 'https://qtfhahmvycvyrhjjwfss.supabase.co',
   supabaseAnonKey: 'sb_publishable_ukBTUCcSBvNkxSdbxNobDQ_RcXqklSb',
-  // Set to true only after android/app/google-services.json (Firebase) is added; without it
+  // Needs android/app/google-services.json (Firebase project nexora-admin-console); without it
   // PushNotifications.register() crashes the app on Android.
-  pushEnabled: false,
+  pushEnabled: true,
   oauthRedirect: 'app.nexora.android://auth/callback',
   privacyPolicyUrl: 'https://nexora.app/privacy',
   deleteAccountUrl: 'https://nexora.app/delete-account',
   supportEmail: 'support@nexora.app',
-  appVersion: '0.3.3',
+  appVersion: '0.3.5',
 };

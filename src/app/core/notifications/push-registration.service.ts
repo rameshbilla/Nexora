@@ -15,6 +15,8 @@ export class PushRegistrationService {
   private readonly sb = inject(SUPABASE);
   private readonly router = inject(Router);
   private readonly zone = inject(NgZone);
+  private token: string | null = null;
+  private listening = false;
 
   async register(): Promise<void> {
     // Without google-services.json, register() throws natively and kills the app.
@@ -23,13 +25,28 @@ export class PushRegistrationService {
     if (perm.receive === 'prompt') perm = await PushNotifications.requestPermissions();
     if (perm.receive !== 'granted') return;
 
-    await PushNotifications.addListener('registration', ({ value }) => {
-      void this.sb.from('device_tokens').upsert({ fcm_token: value, platform: 'android' }, { onConflict: 'fcm_token' });
-    });
-    await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
-      const link = (notification.data as { link?: string } | undefined)?.link;
-      if (link?.startsWith('/')) this.zone.run(() => void this.router.navigateByUrl(link));
-    });
+    if (!this.listening) {
+      this.listening = true;
+      // Chat replies, admin messages and update notices arrive on this channel.
+      await PushNotifications.createChannel({ id: 'messages', name: 'Messages', description: 'Chat replies, admin messages and app updates', importance: 4, visibility: 1 }).catch(() => undefined);
+      await PushNotifications.addListener('registration', ({ value }) => {
+        this.token = value;
+        // The token moves to whoever signed in on this phone last (see register_push_token).
+        void this.sb.rpc('register_push_token', { p_token: value, p_platform: 'android' });
+      });
+      await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
+        const link = (notification.data as { link?: string } | undefined)?.link;
+        if (link?.startsWith('/')) this.zone.run(() => void this.router.navigateByUrl(link));
+      });
+    }
     await PushNotifications.register();
+  }
+
+  /** Before sign-out: this phone stops receiving the signed-in user's notifications. */
+  async unregister(): Promise<void> {
+    if (!this.token) return;
+    const token = this.token;
+    this.token = null;
+    await this.sb.rpc('unregister_push_token', { p_token: token });
   }
 }

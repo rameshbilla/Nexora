@@ -27,6 +27,7 @@ import { PayMode } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
+import { FinanceService } from '../finance/finance.service';
 import { MoneyService } from './money.service';
 import { ColumnsComponent, FinSheetComponent, HBarsComponent } from './shared/fin-ui';
 import { csvAmount, financePdf, pdfInr, saveExport } from './shared/finance-export';
@@ -134,7 +135,7 @@ const PERIOD_KEY = 'nx.money.period';
             <div class="nx-list">
               @for (e of g.items; track e.id) {
                 @if (e.source === 'txn') {
-                  <a class="nx-row" [routerLink]="['/money', e.id]">
+                  <a class="nx-row" [routerLink]="['/finance/transactions', e.id]" (click)="openTxn()">
                     <nx-thumb [src]="photos.photoOf('transaction', e.id)"><span [class]="'nx-tile ' + tileColor(e)"><ion-icon [name]="tileIcon(e)"></ion-icon></span></nx-thumb>
                     <span class="body"><span class="title">{{ e.title }}</span><span class="sub">{{ subline(e) }}</span></span>
                     <span class="trail" [class.nx-in]="e.type === 'income'" [class.nx-out]="e.type === 'expense'">{{ e.type === 'income' ? '+' : e.type === 'expense' ? '−' : '' }}{{ e.amount | inr }}</span>
@@ -200,6 +201,7 @@ const PERIOD_KEY = 'nx.money.period';
 export class MoneyPage implements OnInit {
   readonly photos = inject(FinanceFilesService);
   readonly svc = inject(MoneyService);
+  private readonly finance = inject(FinanceService);
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   readonly today = todayIso();
@@ -247,6 +249,11 @@ export class MoneyPage implements OnInit {
     const f = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: r.from.slice(0, 4) !== r.to.slice(0, 4) ? 'numeric' : undefined });
     return r.from === r.to ? f(r.from) : `${f(r.from)} – ${f(r.to)}`;
   });
+  /** Opens the same Transaction screen as Finance; swiping there moves through this list. */
+  openTxn(): void {
+    this.finance.setNav(this.groups().flatMap((g) => g.items.filter((e) => e.source === 'txn').map((e) => e.id)), 'Daily money');
+  }
+
   readonly groups = computed(() => {
     const out: { date: string; label: string; items: MoneyEntry[]; income: number; expense: number }[] = [];
     for (const e of this.list().slice(0, 400)) {
