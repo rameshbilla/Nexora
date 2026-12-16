@@ -72,16 +72,16 @@ interface MonthForm {
 
           <div class="nx-section-head"><h2>Monthly schedule</h2></div>
           <div class="nx-list">
-            @for (r of rows(); track r.month) {
+            @for (r of rowsLatestFirst(); track r.month) {
               <button type="button" class="nx-row month" (click)="open(r)">
                 <nx-thumb [src]="photos.photoOf('chit_installment', r.record?.id)"><span [class]="'nx-tile ' + tone(r)"><b>{{ r.month }}</b></span></nx-thumb>
                 <span class="body">
-                  <span class="title">{{ r.due | shortDate }}@if (c.payout_month === r.month) { <span class="nx-pill info">Payout</span> }</span>
-                  <span class="sub">{{ statusLabel[r.status] }}@if (r.dividend) { · dividend {{ r.dividend | inr }} }@if (r.paidOn) { · paid {{ r.paidOn | shortDate }}@if (svc.paidFrom(r.record)) { from {{ svc.paidFrom(r.record) }} } }</span>
+                  <span class="title">{{ (r.paidOn ?? r.due) | shortDate }}@if (c.payout_month === r.month) { <span class="nx-pill info">Payout</span> }</span>
+                  <span class="sub">{{ statusLabel[r.status] }}@if (r.paidOn) { · due {{ r.due | shortDate }}@if (svc.paidFrom(r.record)) { · from {{ svc.paidFrom(r.record) }} } }@if (r.dividend) { · dividend {{ r.dividend | inr }} }</span>
                 </span>
                 <span class="trail">
-                  {{ r.amountDue | inr }}
-                  @if (r.paid && r.paid !== r.amountDue) { <small>paid {{ r.paid | inr }}</small> }
+                  {{ (r.paid ? r.paid : r.amountDue) | inr }}
+                  @if (r.paid && r.paid !== r.amountDue) { <small>due {{ r.amountDue | inr }}</small> }
                 </span>
               </button>
             }
@@ -190,6 +190,8 @@ export class ChitDetailPage implements OnInit {
     const c = this.chit();
     return c ? this.svc.schedule(c) : [];
   });
+  /** Latest month first for the on-screen list; exports keep chronological order. */
+  readonly rowsLatestFirst = computed(() => [...this.rows()].reverse());
   readonly summary = computed(() => this.svc.summaries().get(this.id()));
 
   readonly editing = signal<ScheduleRow | null>(null);

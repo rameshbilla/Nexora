@@ -8,6 +8,10 @@ export interface AuthSession {
   /** E.164 mobile number, or '' for email accounts. */
   phone: string;
   emailConfirmed: boolean;
+  /** Set when the super admin created or reset the account: choose a new password first. */
+  mustChangePassword?: boolean;
+  /** app_metadata.role is 'super_admin' (set only on the server). */
+  superAdmin?: boolean;
 }
 
 export type SignUpResult = { status: 'signed_in'; session: AuthSession } | { status: 'verify_otp'; to: AuthIdentifier };
@@ -53,6 +57,7 @@ export abstract class AuthBackend {
   abstract sendPasswordReset(email: string): Promise<void>;
   /** Completes sign-in from an email link opened in the app. Returns null when the link has no code. */
   abstract handleAuthRedirect(url: string): Promise<AuthSession | null>;
+  /** Sets a new password and clears the "must change password" flag. */
   abstract updatePassword(newPassword: string): Promise<void>;
   abstract signOut(): Promise<void>;
   abstract loadProfile(userId: string): Promise<Profile | null>;

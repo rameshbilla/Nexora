@@ -36,7 +36,7 @@ interface Item {
           </div>
           <div>
             <h2>{{ auth.profile()?.full_name ?? 'Your profile' }}</h2>
-            <p class="nx-muted">{{ auth.profile()?.email || auth.profile()?.phone || auth.session()?.email || auth.session()?.phone }}</p>
+            <p class="nx-muted">@if (auth.username(); as u) { {{ '@' + u }} } @else { {{ auth.profile()?.email || auth.profile()?.phone || auth.session()?.email || auth.session()?.phone }} }</p>
             @if (auth.profile()?.plan === 'premium') {
               <span class="nx-pill info"><ion-icon name="diamond"></ion-icon> Premium</span>
             } @else {
@@ -58,6 +58,10 @@ interface Item {
         }
 
         <nav class="nx-settings-list" aria-label="Settings">
+          @if (auth.superAdmin()) {
+            <a routerLink="/admin"><ion-icon class="lead-icon" name="people-outline"></ion-icon><span>User management</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
+          }
+          <a routerLink="/account/password"><ion-icon class="lead-icon" name="lock-closed-outline"></ion-icon><span>Change password</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
           @for (i of items; track i.link) {
             <a [routerLink]="i.link"><ion-icon class="lead-icon" [name]="i.icon"></ion-icon><span>{{ i.label }}</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
           }

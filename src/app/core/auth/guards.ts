@@ -48,3 +48,19 @@ export const permissionsOnboardedGuard: CanActivateFn = async () => {
   const done = (await SecureStore.get({ key: PERMISSIONS_DONE_KEY }).catch(() => ({ value: null }))).value === '1';
   return done ? true : router.parseUrl('/onboarding/permissions');
 };
+
+/** Accounts the super admin created or reset must choose their own password before using the app. */
+export const passwordChangedGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  await auth.init();
+  return auth.mustChangePassword() ? router.parseUrl('/account/password') : true;
+};
+
+/** The super admin's user management screens. */
+export const superAdminGuard: CanActivateFn = async () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  await auth.init();
+  return auth.superAdmin() ? true : router.parseUrl('/tabs/home');
+};

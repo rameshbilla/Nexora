@@ -101,7 +101,7 @@ export class SignUpPage implements OnInit {
   }
 
   readonly error = signal<string | null>(null);
-  readonly channel = signal<AuthChannel>('email');
+  readonly channel = signal<Exclude<AuthChannel, 'username'>>('email');
   /** Mobile chosen but SMS codes are switched off on the server. */
   readonly phoneOff = computed(() => this.channel() === 'phone' && this.auth.phoneEnabled() === false);
   readonly showPw = signal(false);
@@ -122,7 +122,7 @@ export class SignUpPage implements OnInit {
   }
 
   /** Only the chosen field is validated and sent. */
-  setChannel(ch: AuthChannel): void {
+  setChannel(ch: Exclude<AuthChannel, 'username'>): void {
     this.channel.set(ch);
     this.error.set(null);
     const { email, phone } = this.form.controls;

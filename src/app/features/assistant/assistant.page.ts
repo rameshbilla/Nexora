@@ -1,5 +1,7 @@
 import { AfterViewChecked, ChangeDetectionStrategy, Component, ElementRef, inject, OnDestroy, signal, viewChild } from '@angular/core';
 import { listen, stopListening, voiceSupported } from '../../core/native/speech';
+import { speak, stopSpeaking, ttsSupported } from '../../core/native/tts';
+import { ChatTurn } from '../../shared/models/assistant';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonFooter, IonIcon } from '@ionic/angular';
 import { SettingsService } from '../../core/settings/settings.service';
@@ -95,6 +97,11 @@ const STARTERS = [
                   }
                   @if (r.total !== null) { <p class="total">{{ r.totalLabel }}: {{ r.total | inr }}</p> }
                 }
+                @if (ttsOk) {
+                  <button type="button" class="speak" (click)="toggleSpeak(t)" [attr.aria-label]="speakingId() === t.id ? 'Stop reading' : 'Read this answer aloud'">
+                    <ion-icon [name]="speakingId() === t.id ? 'stop-circle-outline' : 'volume-high-outline'"></ion-icon>{{ speakingId() === t.id ? 'Stop' : 'Listen' }}
+                  </button>
+                }
               </div>
             </div>
           }
@@ -148,6 +155,8 @@ const STARTERS = [
     .ai li code { font: 500 14px ui-monospace, monospace; color: var(--nx-ink); background: var(--nx-primary-soft); border-radius: 6px; padding: 2px 6px; margin-top: 4px; align-self: flex-start; }
     .pwacts { display: flex !important; flex-direction: row !important; gap: 8px; margin-top: 6px; }
     .pwacts button { background: none; border: 1px solid var(--nx-line); border-radius: 999px; padding: 4px 12px; color: var(--nx-primary); font: 500 12.5px var(--nx-font-body); cursor: pointer; }
+    .speak { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; background: none; border: 1px solid var(--nx-line); border-radius: 999px; padding: 4px 12px; color: var(--nx-primary); font: 500 12.5px var(--nx-font-body); cursor: pointer; }
+    .speak ion-icon { font-size: 16px; }
     .total { margin-top: 12px !important; font-family: var(--nx-font-display); font-weight: 600; }
     .typing { display: flex; gap: 4px; }
     .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--nx-muted); animation: blink 1s infinite; }
@@ -177,6 +186,9 @@ export class AssistantPage implements AfterViewChecked, OnDestroy {
   readonly draft = signal('');
   readonly listening = signal(false);
   readonly voiceOk = voiceSupported();
+  readonly ttsOk = ttsSupported();
+  /** The answer being read aloud, if any. */
+  readonly speakingId = signal<string | null>(null);
   private lastCount = 0;
   private readonly vault = inject(PasswordVaultService);
   private readonly toast = inject(ToastService);
@@ -216,13 +228,43 @@ export class AssistantPage implements AfterViewChecked, OnDestroy {
 
   ask(q: string): void {
     this.draft.set('');
+    void this.stopReading();
     void this.svc.ask(q, !this.aiOff());
+  }
+
+  /** A question asked by voice gets its answer read aloud too. */
+  private async askAndSpeak(q: string): Promise<void> {
+    this.draft.set('');
+    await this.stopReading();
+    await this.svc.ask(q, !this.aiOff());
+    const last = this.svc.turns().at(-1);
+    if (last?.role === 'assistant' && this.ttsOk) await this.read(last);
+  }
+
+  toggleSpeak(t: ChatTurn): void {
+    if (this.speakingId() === t.id) void this.stopReading();
+    else void this.read(t);
+  }
+
+  private async read(t: ChatTurn): Promise<void> {
+    const text = spokenText(t);
+    if (!text) return;
+    this.speakingId.set(t.id);
+    await speak(text);
+    if (this.speakingId() === t.id) this.speakingId.set(null);
+  }
+
+  private async stopReading(): Promise<void> {
+    if (this.speakingId() === null) return;
+    this.speakingId.set(null);
+    await stopSpeaking();
   }
 
   /** Mic tap: listen, show the words live, then send the transcript the assistant understands best. */
   async toggleVoice(): Promise<void> {
     if (this.listening()) return void stopListening();
     if (this.svc.busy()) return;
+    await this.stopReading();
     const before = this.draft();
     this.listening.set(true);
     const res = await listen({ partial: (t) => this.draft.set(t), state: (on) => this.listening.set(on) });
@@ -238,12 +280,13 @@ export class AssistantPage implements AfterViewChecked, OnDestroy {
       return void this.toast.show(msg, res.reason === 'no-speech' ? 'info' : 'error');
     }
     const q = await this.svc.bestVoiceQuery(res.alternatives);
-    if (q) this.ask(q);
+    if (q) await this.askAndSpeak(q);
     else this.draft.set(before);
   }
 
   ngOnDestroy(): void {
     if (this.listening()) void stopListening();
+    void stopSpeaking();
   }
 
   ngAfterViewChecked(): void {
@@ -253,4 +296,24 @@ export class AssistantPage implements AfterViewChecked, OnDestroy {
       void this.content()?.nativeElement.scrollToBottom(250);
     }
   }
+}
+
+const rupees = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
+
+/** "1,850 rupees": read naturally by Indian English voices (the ₹ sign is not always spoken). */
+function spokenAmount(paise: number): string {
+  return `${rupees.format(paise / 100)} rupees`;
+}
+
+/** What is read aloud for an answer: the answer, up to five items and the total. Passwords never. */
+function spokenText(t: ChatTurn): string {
+  if (t.error) return t.error;
+  const r = t.reply;
+  if (!r) return '';
+  const parts = [r.answer];
+  const items = r.items.filter((i) => !i.secretId);
+  for (const i of items.slice(0, 5)) parts.push(i.amount !== null ? `${i.label}, ${spokenAmount(i.amount)}.` : `${i.label}.`);
+  if (items.length > 5) parts.push(`And ${items.length - 5} more.`);
+  if (r.total !== null) parts.push(`${r.totalLabel ?? 'Total'}: ${spokenAmount(r.total)}.`);
+  return parts.join(' ');
 }

@@ -92,4 +92,11 @@
                 android:resource="@xml/file_paths" />
         </provider>
     </application>
+
+    <!-- Android 11+: let the app find the phone's text-to-speech engine (assistant reads answers aloud). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 </manifest>

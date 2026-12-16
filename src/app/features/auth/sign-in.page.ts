@@ -3,7 +3,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
-import { AuthChannel, AuthIdentifier, normalizeEmail, normalizePhone } from '../../core/auth/identifier';
+import { AuthChannel, AuthIdentifier, normalizeEmail, normalizePhone, normalizeUsername, usernameIdentifier } from '../../core/auth/identifier';
 import { environment } from '../../../environments/environment';
 import { LogoComponent } from '../../shared/ui/logo.component';
 import { errorText } from '../../shared/validators/validators';
@@ -30,13 +30,20 @@ import { errorText } from '../../shared/validators/validators';
 
         <form class="nx-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <div class="nx-segment" role="tablist" aria-label="Sign in with">
+            <button type="button" role="tab" [class.active]="channel() === 'username'" [attr.aria-selected]="channel() === 'username'" (click)="setChannel('username')"><ion-icon name="at-outline"></ion-icon> Username</button>
             <button type="button" role="tab" [class.active]="channel() === 'email'" [attr.aria-selected]="channel() === 'email'" (click)="setChannel('email')"><ion-icon name="mail-outline"></ion-icon> Email</button>
             <button type="button" role="tab" [class.active]="channel() === 'phone'" [attr.aria-selected]="channel() === 'phone'" (click)="setChannel('phone')"><ion-icon name="phone-portrait-outline"></ion-icon> Mobile number</button>
           </div>
           @if (channel() === 'phone' && auth.phoneEnabled() === false) {
             <div class="nx-banner info" role="status"><ion-icon name="information-circle-outline"></ion-icon><span>Mobile number sign-in is not switched on yet. Please use your email for now.</span></div>
           }
-          @if (channel() === 'email') {
+          @if (channel() === 'username') {
+            <div class="nx-field">
+              <label for="si-username">Username</label>
+              <input id="si-username" formControlName="username" autocomplete="username" autocapitalize="none" spellcheck="false" />
+              @if (err('username', 'Username'); as e) { <span class="err">{{ e }}</span> }
+            </div>
+          } @else if (channel() === 'email') {
             <div class="nx-field">
               <label for="si-email">Email</label>
               <input id="si-email" type="email" formControlName="email" autocomplete="email" inputmode="email" />
@@ -60,10 +67,13 @@ import { errorText } from '../../shared/validators/validators';
             @if (err('password', 'Password'); as e) { <span class="err">{{ e }}</span> }
           </div>
           @if (channel() === 'email') { <a class="forgot" routerLink="/auth/forgot">Forgot password?</a> }
+          @if (channel() === 'username') { <p class="forgot-hint">Forgot your password? Ask your admin to reset it.</p> }
           <button class="nx-btn" type="submit" [disabled]="busy() || phoneOff()">{{ busy() ? 'Signing in…' : 'Sign In' }}</button>
-          <button class="nx-btn ghost" type="button" (click)="sendCode()" [disabled]="busy() || phoneOff()">
-            <ion-icon name="key-outline"></ion-icon> {{ channel() === 'phone' ? 'Get a code by SMS instead' : 'Get a code by email instead' }}
-          </button>
+          @if (channel() !== 'username') {
+            <button class="nx-btn ghost" type="button" (click)="sendCode()" [disabled]="busy() || phoneOff()">
+              <ion-icon name="key-outline"></ion-icon> {{ channel() === 'phone' ? 'Get a code by SMS instead' : 'Get a code by email instead' }}
+            </button>
+          }
         </form>
 
         <p class="switch">New to Nexora? <a routerLink="/auth/sign-up">Create an account</a></p>
@@ -81,6 +91,7 @@ import { errorText } from '../../shared/validators/validators';
     .cc span { display: grid; place-items: center; padding: 0 12px; border-radius: 12px; background: var(--nx-surface-2); color: var(--nx-ink); font-weight: 600; }
     .cc input { flex: 1; min-width: 0; }
     .forgot { align-self: flex-end; color: var(--nx-primary); font-size: 13px; font-weight: 600; text-decoration: none; margin-top: -6px; }
+    .forgot-hint { align-self: flex-end; color: var(--nx-muted); font-size: 13px; margin: -6px 0 0; }
     .switch { text-align: center; color: var(--nx-muted); }
     .switch a { color: var(--nx-primary); font-weight: 600; text-decoration: none; }
   `,
@@ -97,44 +108,49 @@ export class SignInPage implements OnInit {
 
   readonly error = signal<string | null>(null);
   readonly show = signal(false);
-  readonly channel = signal<AuthChannel>('email');
+  readonly channel = signal<AuthChannel>('username');
   /** Mobile chosen but SMS codes are switched off on the server. */
   readonly phoneOff = computed(() => this.channel() === 'phone' && this.auth.phoneEnabled() === false);
 
   readonly form = inject(NonNullableFormBuilder).group({
-    email: ['', [Validators.required, Validators.email]],
+    username: ['', [Validators.required]],
+    email: [{ value: '', disabled: true }, [Validators.required, Validators.email]],
     phone: [{ value: '', disabled: true }, [Validators.required]],
     password: ['', [Validators.required]],
   });
 
-  err(name: 'email' | 'phone' | 'password', label: string) {
+  err(name: 'username' | 'email' | 'phone' | 'password', label: string) {
     return errorText(this.form.controls[name], label);
   }
 
   setChannel(ch: AuthChannel): void {
     this.channel.set(ch);
     this.error.set(null);
-    const { email, phone } = this.form.controls;
-    if (ch === 'email') {
-      email.enable();
-      phone.disable();
-    } else {
-      phone.enable();
-      email.disable();
+    const { username, email, phone } = this.form.controls;
+    for (const [c, on] of [[username, ch === 'username'], [email, ch === 'email'], [phone, ch === 'phone']] as const) {
+      if (on) c.enable();
+      else c.disable();
     }
   }
 
   /** The email / mobile number typed, or null (with the field marked) when it is not valid. */
   private identifier(): AuthIdentifier | null {
-    const { email, phone } = this.form.getRawValue();
-    const id: AuthIdentifier | null =
-      this.channel() === 'email'
-        ? (v => (v ? { kind: 'email', value: v } : null))(normalizeEmail(email))
-        : (v => (v ? { kind: 'phone', value: v } : null))(normalizePhone(phone));
+    const { username, email, phone } = this.form.getRawValue();
+    const ch = this.channel();
+    let id: AuthIdentifier | null;
+    if (ch === 'username') {
+      const u = normalizeUsername(username);
+      id = u ? usernameIdentifier(u) : null;
+    } else if (ch === 'email') {
+      const v = normalizeEmail(email);
+      id = v ? { kind: 'email', value: v } : null;
+    } else {
+      const v = normalizePhone(phone);
+      id = v ? { kind: 'phone', value: v } : null;
+    }
     if (!id) {
-      const c = this.channel() === 'email' ? this.form.controls.email : this.form.controls.phone;
-      c.markAsTouched();
-      this.error.set(this.channel() === 'email' ? 'Enter a valid email address.' : 'Enter a valid 10-digit mobile number.');
+      this.form.controls[ch].markAsTouched();
+      this.error.set(ch === 'username' ? 'Enter your username.' : ch === 'email' ? 'Enter a valid email address.' : 'Enter a valid 10-digit mobile number.');
     }
     return id;
   }

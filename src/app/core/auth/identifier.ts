@@ -1,7 +1,32 @@
 /** What a person signs up / signs in with: an email address or a mobile number. */
 export type AuthIdentifier = { kind: 'email'; value: string } | { kind: 'phone'; value: string };
 
-export type AuthChannel = AuthIdentifier['kind'];
+/** What the sign-in screen offers: accounts the super admin created sign in with a username. */
+export type AuthChannel = AuthIdentifier['kind'] | 'username';
+
+/**
+ * Username accounts are email accounts on a domain that never receives mail (see the
+ * user-admin Edge Function). Keep in step with USERNAME_DOMAIN there.
+ */
+export const USERNAME_DOMAIN = 'users.nexora.app';
+const USERNAME = /^[a-z0-9][a-z0-9._]{2,29}$/;
+
+/** "Billa.Ramesh " → "billa.ramesh"; null when it is not a valid username. */
+export function normalizeUsername(input: string): string | null {
+  const u = input.trim().toLowerCase();
+  return USERNAME.test(u) ? u : null;
+}
+
+/** The sign-in identifier for a username. */
+export function usernameIdentifier(username: string): AuthIdentifier {
+  return { kind: 'email', value: `${username}@${USERNAME_DOMAIN}` };
+}
+
+/** The username of a username account, or null for a real email address. */
+export function usernameFromEmail(email: string | null | undefined): string | null {
+  const e = (email ?? '').toLowerCase();
+  return e.endsWith(`@${USERNAME_DOMAIN}`) ? e.slice(0, -USERNAME_DOMAIN.length - 1) : null;
+}
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** E.164: "+" then 8–15 digits, no leading zero in the country code. */
@@ -48,7 +73,9 @@ export function formatPhone(e164: string): string {
 
 /** Shown on the code screen: "+91 98765 43210" or the email address. */
 export function displayIdentifier(id: AuthIdentifier): string {
-  return id.kind === 'phone' ? formatPhone(id.value) : id.value;
+  if (id.kind === 'phone') return formatPhone(id.value);
+  const u = usernameFromEmail(id.value);
+  return u ? `@${u}` : id.value;
 }
 
 /** A one-time code as typed: digits only, 6–10 long (Supabase sends 6 by default). */

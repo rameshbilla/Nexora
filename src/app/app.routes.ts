@@ -1,9 +1,9 @@
 import { Routes } from '@angular/router';
-import { authGuard, consentGuard, guestGuard, permissionsOnboardedGuard, unlockedGuard } from './core/auth/guards';
+import { authGuard, consentGuard, guestGuard, passwordChangedGuard, permissionsOnboardedGuard, superAdminGuard, unlockedGuard } from './core/auth/guards';
 import { featureGuard } from './core/config/feature.guard';
 
 // featureGuard: screens of features an admin has switched off open an explanation instead (data is kept).
-const secure = [authGuard, consentGuard, unlockedGuard, featureGuard];
+const secure = [authGuard, passwordChangedGuard, consentGuard, unlockedGuard, featureGuard];
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'tabs/home' },
@@ -13,7 +13,9 @@ export const routes: Routes = [
   { path: 'auth', canActivate: [guestGuard], loadChildren: () => import('./features/auth/auth.routes').then((m) => m.AUTH_ROUTES) },
 
   // Signed-in, before consent / unlock
-  { path: 'onboarding/consent', canActivate: [authGuard], loadComponent: () => import('./features/onboarding/consent.page').then((m) => m.ConsentPage) },
+  // Change password: forced after the super admin creates or resets the account, and open to everyone from Profile.
+  { path: 'account/password', canActivate: [authGuard], loadComponent: () => import('./features/auth/change-password.page').then((m) => m.ChangePasswordPage) },
+  { path: 'onboarding/consent', canActivate: [authGuard, passwordChangedGuard], loadComponent: () => import('./features/onboarding/consent.page').then((m) => m.ConsentPage) },
   { path: 'onboarding/permissions', canActivate: [authGuard, consentGuard], loadComponent: () => import('./features/onboarding/permissions.page').then((m) => m.PermissionsPage) },
   { path: 'lock', canActivate: [authGuard], loadComponent: () => import('./features/onboarding/lock.page').then((m) => m.LockPage) },
 
@@ -35,6 +37,7 @@ export const routes: Routes = [
   { path: 'events', canActivate: secure, loadChildren: () => import('./features/events/events.routes').then((m) => m.EVENTS_ROUTES) },
   { path: 'bank-interest', canActivate: secure, loadChildren: () => import('./features/bank-interest/bank-interest.routes').then((m) => m.BANK_INTEREST_ROUTES) },
   { path: 'documents', canActivate: secure, loadComponent: () => import('./features/documents/documents.page').then((m) => m.DocumentsPage) },
+  { path: 'admin', canActivate: [...secure, superAdminGuard], loadComponent: () => import('./features/admin/user-admin.page').then((m) => m.UserAdminPage) },
   { path: 'settings', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES) },
 
   // A feature an admin has switched off, paused or limited (see AppConfigService).

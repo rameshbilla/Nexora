@@ -4,23 +4,32 @@ import { environment } from '../../../environments/environment';
 import { Profile } from '../../shared/models/domain';
 import { SUPABASE } from '../supabase/supabase.client';
 import { AuthBackend, AuthCapabilities, AuthError, AuthEvent, AuthSession, OtpPurpose, SignUpResult } from './auth-backend';
-import { AuthIdentifier } from './identifier';
+import { AuthIdentifier, usernameFromEmail } from './identifier';
 
 const PROFILE_COLS = 'id, full_name, email, phone, avatar_path, plan, locale, timezone';
 
 function toSession(s: Session | null): AuthSession | null {
   if (!s?.user) return null;
   const phone = s.user.phone ? (s.user.phone.startsWith('+') ? s.user.phone : `+${s.user.phone}`) : '';
-  return { userId: s.user.id, email: s.user.email ?? '', phone, emailConfirmed: !!s.user.email_confirmed_at || !!s.user.phone_confirmed_at };
+  return {
+    userId: s.user.id,
+    email: s.user.email ?? '',
+    phone,
+    emailConfirmed: !!s.user.email_confirmed_at || !!s.user.phone_confirmed_at,
+    mustChangePassword: s.user.user_metadata?.['must_change_password'] === true,
+    superAdmin: s.user.app_metadata?.['role'] === 'super_admin',
+  };
 }
 
 export function mapError(err: SbAuthError | null | unknown, id?: AuthIdentifier): AuthError {
   const e = err as SbAuthError | null;
   const code = e?.code ?? '';
   const phone = id?.kind === 'phone';
-  if (code === 'invalid_credentials') return new AuthError(phone ? 'Mobile number or password is incorrect.' : 'Email or password is incorrect.', 'invalid_credentials');
+  if (code === 'invalid_credentials')
+    return new AuthError(phone ? 'Mobile number or password is incorrect.' : usernameFromEmail(id?.value) ? 'Username or password is incorrect.' : 'Email or password is incorrect.', 'invalid_credentials');
   if (code === 'email_not_confirmed') return new AuthError('Please verify your email first. Enter the code we sent you.', 'email_not_confirmed');
   if (code === 'phone_not_confirmed') return new AuthError('Please verify your mobile number first. Enter the code we sent you.', 'phone_not_confirmed');
+  if (code === 'same_password') return new AuthError('Your new password must be different from the current one.', 'weak_password');
   if (code === 'weak_password') return new AuthError('Choose a stronger password: at least 8 characters with letters and numbers.', 'weak_password');
   if (code === 'user_already_exists' || code === 'email_exists') return new AuthError('An account with this email already exists. Sign in instead.', 'email_taken');
   if (code === 'phone_exists') return new AuthError('An account with this mobile number already exists. Sign in instead.', 'phone_taken');
@@ -137,7 +146,7 @@ export class SupabaseAuthBackend extends AuthBackend {
   }
 
   async updatePassword(newPassword: string): Promise<void> {
-    const { error } = await this.sb.auth.updateUser({ password: newPassword });
+    const { error } = await this.sb.auth.updateUser({ password: newPassword, data: { must_change_password: false } });
     if (error) throw mapError(error);
   }
 

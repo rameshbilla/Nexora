@@ -11,7 +11,7 @@ import { SecureStore } from '../native/secure-storage';
 const VAULT_OWNER_KEY = 'vault.owner';
 import { AppLockService } from '../security/app-lock.service';
 import { AuthBackend, AuthError, AuthEvent, AuthSession, OtpPurpose, SignUpResult } from './auth-backend';
-import { AuthIdentifier } from './identifier';
+import { AuthIdentifier, usernameFromEmail } from './identifier';
 
 export type AuthStatus = 'unknown' | 'signed_out' | 'signed_in';
 
@@ -35,6 +35,11 @@ export class AuthService {
   readonly status = this._status.asReadonly();
   readonly profile = this._profile.asReadonly();
   readonly userId = computed(() => this._session()?.userId ?? null);
+  readonly superAdmin = computed(() => this._session()?.superAdmin === true);
+  /** The super admin created or reset this account: a new password must be chosen first. */
+  readonly mustChangePassword = computed(() => this._session()?.mustChangePassword === true);
+  /** Username of accounts the super admin created, else null. */
+  readonly username = computed(() => usernameFromEmail(this._session()?.email));
   readonly firstName = computed(() => (this._profile()?.full_name ?? '').split(' ')[0] || 'there');
 
   /** Resolves once the stored session has been read. Guards await this. */
@@ -181,6 +186,25 @@ export class AuthService {
 
   updatePassword(newPassword: string): Promise<void> {
     return this.backend.updatePassword(newPassword);
+  }
+
+  /**
+   * Changes the password of the signed-in account after checking the current one, and clears
+   * the "must change password" flag. The new session comes back through onChange.
+   */
+  async changePassword(current: string, next: string): Promise<void> {
+    const s = this._session();
+    if (!s) throw new AuthError('Sign in again to change your password.', 'unknown');
+    const id: AuthIdentifier = s.email ? { kind: 'email', value: s.email } : { kind: 'phone', value: s.phone };
+    try {
+      await this.backend.signIn(id, current);
+    } catch (e) {
+      if (e instanceof AuthError && e.code === 'invalid_credentials') throw new AuthError('Your current password is not correct.', 'invalid_credentials');
+      throw e;
+    }
+    await this.backend.updatePassword(next);
+    const fresh = await this.backend.currentSession();
+    await this.apply(fresh ? { ...fresh, mustChangePassword: false } : fresh);
   }
 
   async updateProfile(patch: Partial<Pick<Profile, 'full_name' | 'avatar_path'>>): Promise<void> {

@@ -31,8 +31,8 @@ jwt_expiry = 3600
 enable_refresh_token_rotation = true
 refresh_token_reuse_interval = 10
 enable_signup = true
-minimum_password_length = 8
-password_requirements = "letters_digits"
+minimum_password_length = 6
+password_requirements = ""  # the app asks for 8+ letters and digits; admin-created accounts start on the default 123456
 
 [auth.email]
 enabled = true
