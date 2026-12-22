@@ -17,6 +17,7 @@ import { LocalDbService } from '../db/local-db.service';
 import { isNative } from '../native/platform';
 import { PushRegistrationService } from '../notifications/push-registration.service';
 import { ShareIntake, SharedPayload } from '../native/share-intake';
+import { sharedUrlOnly, sourceForUrl } from '../../shared/domain/smart-links';
 import { AppLockService } from '../security/app-lock.service';
 import { SettingsService } from '../settings/settings.service';
 import { AppConfigService } from '../config/app-config.service';
@@ -102,7 +103,11 @@ export class SessionBootstrapService {
 
   private openShared(p: SharedPayload): void {
     if (p.kind === 'text' && p.text) {
-      void this.router.navigate(['/share'], { state: { text: p.text } });
+      // A bare link (shared from Chrome, Drive, Gmail…) is saved in Smart Links; message text
+      // goes to the bank-alert reader, which also offers Smart Links.
+      const url = sharedUrlOnly(p.text);
+      if (url) void this.router.navigate(['/links/new'], { queryParams: { source: sourceForUrl(url) }, state: { url } });
+      else void this.router.navigate(['/share'], { state: { text: p.text } });
     } else if (p.kind === 'file') {
       void this.router.navigate(['/documents'], { state: { sharedFile: p } });
     }

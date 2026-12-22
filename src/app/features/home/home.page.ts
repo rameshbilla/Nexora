@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { ProfilePhotoService } from '../profile/profile-photo.service';
@@ -11,6 +11,9 @@ import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from 
 import { BillsService } from '../bills/bills.service';
 import { FinanceService } from '../finance/finance.service';
 import { BankBadgeComponent } from '../finance/bank-badge.component';
+import { SmartLinksService } from '../smart-links/smart-links.service';
+import { LINK_SOURCES, linkIcon } from '../../shared/domain/smart-links';
+import { SmartLink } from '../../shared/models/domain';
 import { InsightsService } from '../finance/insights.service';
 import { DashboardService } from './dashboard.service';
 import { HOME_SHORTCUTS } from './home-shortcuts';
@@ -178,6 +181,18 @@ import { AppConfigService } from '../../core/config/app-config.service';
         </nav>
         <a class="customise" routerLink="/settings/dashboard"><ion-icon name="grid-outline" aria-hidden="true"></ion-icon> Customise shortcuts</a>
 
+        @if (links.quickAccess().length && linksOn()) {
+          <div class="nx-section-head"><h2>My Quick Access</h2><a routerLink="/links/quick-access">Manage</a></div>
+          <div class="qa" role="list">
+            @for (l of links.quickAccess(); track l.id) {
+              <button type="button" class="qa-item nx-card" role="listitem" (click)="openLink(l)" [attr.aria-label]="'Open ' + l.title">
+                <span [class]="'nx-tile ' + linkColor(l)" aria-hidden="true"><ion-icon [name]="linkIcon(l)"></ion-icon></span>
+                <span class="qa-t">{{ l.title }}</span>
+              </button>
+            }
+          </div>
+        }
+
         <div class="nx-section-head">
           <h2>Upcoming Alerts</h2>
           <a routerLink="/tabs/calendar">See All <ion-icon name="arrow-forward" aria-hidden="true"></ion-icon></a>
@@ -214,6 +229,9 @@ import { AppConfigService } from '../../core/config/app-config.service';
     </ion-content>
   `,
   styles: `
+    .qa { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+    .qa-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 0; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+    .qa-t { font-size: 12px; font-weight: 500; text-align: center; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; }
     .banks { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 6px; margin: 0 -2px; scrollbar-width: none; }
     .banks::-webkit-scrollbar { display: none; }
     .bank { flex: 0 0 132px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; text-decoration: none; color: inherit; min-width: 0; }
@@ -292,6 +310,10 @@ export class HomePage implements OnInit {
   readonly insights = inject(InsightsService);
   readonly hidden = signal(false);
   private readonly config = inject(AppConfigService);
+  readonly links = inject(SmartLinksService);
+  private readonly router = inject(Router);
+  /** Hidden when an admin has switched Smart Links off. */
+  readonly linksOn = computed(() => this.config.isAvailable('/links'));
   /** Shortcut icons in a grid, in the user's chosen order, without hidden or switched-off features. */
   readonly quick = computed(() => {
     const p = this.config.prefs();
@@ -327,7 +349,20 @@ export class HomePage implements OnInit {
   }
 
   async load(force = false): Promise<void> {
-    await Promise.all([this.dash.load(force), this.finance.load(force), this.bills.load(force)]);
+    await Promise.all([this.dash.load(force), this.finance.load(force), this.bills.load(force), this.links.load(force).catch(() => undefined)]);
+  }
+
+  linkIcon(l: SmartLink): string {
+    return linkIcon(l);
+  }
+
+  linkColor(l: SmartLink): string {
+    return LINK_SOURCES[l.source_type].color;
+  }
+
+  /** One tap: opens the original (Drive, Gmail, website…), or the saved text when there is no link. */
+  async openLink(l: SmartLink): Promise<void> {
+    if (!(await this.links.open(l))) await this.router.navigate(['/links', l.id]);
   }
 
   async refresh(ev: CustomEvent): Promise<void> {

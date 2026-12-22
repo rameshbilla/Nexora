@@ -1,5 +1,16 @@
 import { addIcons } from 'ionicons';
 import {
+  // Share Nexora / sign-in details
+  paperPlaneOutline,
+  // Smart Links
+  bookmarksOutline,
+  chatboxOutline,
+  documentOutline,
+  easelOutline,
+  globeOutline,
+  libraryOutline,
+  logoWhatsapp,
+  trainOutline,
   add,
   remove,
   addCircleOutline,
@@ -439,5 +450,15 @@ export function registerAppIcons(): void {
     cloudOfflineOutline,
     saveOutline,
     fileTrayOutline,
+    paperPlaneOutline,
+    // Smart Links
+    bookmarksOutline,
+    chatboxOutline,
+    documentOutline,
+    easelOutline,
+    globeOutline,
+    libraryOutline,
+    logoWhatsapp,
+    trainOutline,
   });
 }

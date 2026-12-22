@@ -289,6 +289,8 @@ export function buildDevSeed(today: Date = new Date()): Seed {
     note_folders: [],
     notes: devNotes(today),
     note_attachments: [],
+    smart_link_categories: [],
+    smart_links: [],
     ...devFinance(today),
     ...devEvents(today),
   };

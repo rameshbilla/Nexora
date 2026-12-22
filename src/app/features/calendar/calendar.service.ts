@@ -6,6 +6,7 @@ import { addDays, startOfMonth, toIsoDate } from '../../shared/domain/dates';
 import { buildReminderDrafts } from '../../shared/domain/reminders';
 import { deadlines } from '../../shared/domain/personal-vault';
 import { noteReminderDrafts } from '../../shared/domain/notes';
+import { linkDueEvents, linkReminderDrafts } from '../../shared/domain/smart-links';
 import { eventReminderDrafts } from '../../shared/domain/events';
 import { lendingDueEvents } from '../../shared/domain/lending-calendar';
 import { chitDueEvents } from '../../shared/domain/chit-calendar';
@@ -101,7 +102,7 @@ export class CalendarService {
       new Date(),
     )
       .map((e) => (e.status !== 'paid' && marked[e.id] ? { ...e, status: 'paid' as const, paidOn: marked[e.id], subtitle: 'Marked paid' } : e))
-      .concat(this.lendingEvents(from, to), this.chitEvents(from, to));
+      .concat(this.lendingEvents(from, to), this.chitEvents(from, to), linkDueEvents(this.store.smartLinks.items(), toIsoDate(from), toIsoDate(to), toIsoDate(new Date())));
   }
 
   /** Chit instalments: every month on its due date until the chit is complete. */
@@ -327,7 +328,7 @@ export class CalendarService {
   });
 
   load(force = false) {
-    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.store.lendingRecords.load(force), this.store.lendingPayments.load(force), this.store.lendingRates.load(force), this.store.chitFunds.load(force), this.store.chitInstallments.load(force), this.loadPrefs()]);
+    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.store.lendingRecords.load(force), this.store.lendingPayments.load(force), this.store.lendingRates.load(force), this.store.chitFunds.load(force), this.store.chitInstallments.load(force), this.store.smartLinks.load(force), this.loadPrefs()]);
   }
 
 
@@ -383,7 +384,7 @@ export class CalendarService {
   /** Rebuilds on-device notifications for every open commitment (idempotent). */
   async scheduleNotifications(): Promise<number> {
     // Unlisted reminders are cancelled on sync, so warranties must be loaded first.
-    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load(), this.store.notes.load(), this.store.calendarEvents.load(), this.store.eventExceptions.load()]).catch(() => undefined);
+    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load(), this.store.notes.load(), this.store.calendarEvents.load(), this.store.eventExceptions.load(), this.store.smartLinks.load()]).catch(() => undefined);
     const s = this.settings.settings();
     const drafts = buildReminderDrafts(
       {
@@ -399,6 +400,8 @@ export class CalendarService {
     );
     // Note reminders fire at the exact time the user picked (no lead days).
     drafts.push(...noteReminderDrafts(this.store.notes.items()));
+    // Smart Links expiry dates, at the lead days chosen on each link.
+    drafts.push(...linkReminderDrafts(this.store.smartLinks.items()));
     // Birthdays, anniversaries and other events: the next occurrences only, at the chosen time.
     drafts.push(...eventReminderDrafts(this.store.calendarEvents.items(), this.store.eventExceptions.items()));
     // Chit instalments, lending collections and repayments (each category can be turned off).

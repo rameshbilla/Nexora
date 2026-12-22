@@ -160,6 +160,7 @@ export class ProfilePage {
     { icon: 'grid-outline', label: 'Customise Home', link: '/settings/dashboard' },
     { icon: 'settings-outline', label: 'App Settings', link: '/settings/app' },
     { icon: 'help-circle-outline', label: 'Help & Support', link: '/settings/help' },
+    { icon: 'share-social-outline', label: 'Share Nexora', link: '/settings/share-app' },
     { icon: 'information-circle-outline', label: 'About Nexora', link: '/settings/about' },
   ];
 

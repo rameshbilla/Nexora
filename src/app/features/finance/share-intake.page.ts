@@ -5,6 +5,7 @@ import { ToastService } from '../../core/ui/toast.service';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
 import { FinanceService } from './finance.service';
+import { firstUrlIn, isOtpText, sourceForUrl } from '../../shared/domain/smart-links';
 
 /**
  * "Share to Nexora" and paste flow. The user chooses to share a bank SMS from their
@@ -57,6 +58,18 @@ import { FinanceService } from './finance.service';
           } @else {
             <div class="nx-banner warn"><ion-icon name="help-circle-outline"></ion-icon><span>This doesn't look like a bank transaction or balance message. OTP messages are never saved as transactions.</span></div>
           }
+
+          @if (!isOtp()) {
+            <section class="nx-card keep">
+              <h2><ion-icon name="bookmarks-outline"></ion-icon> Or keep it in Smart Links</h2>
+              <p class="nx-muted small">Save this as an important message to find and open later.</p>
+              <div class="btns">
+                <button class="nx-btn sm outline" type="button" (click)="keep('sms')">As SMS</button>
+                <button class="nx-btn sm outline" type="button" (click)="keep('whatsapp')">As WhatsApp</button>
+                @if (urlInText(); as u) { <button class="nx-btn sm outline" type="button" (click)="keepUrl(u)">Save the link</button> }
+              </div>
+            </section>
+          }
         }
       </main>
     </ion-content>
@@ -67,6 +80,10 @@ import { FinanceService } from './finance.service';
     .found h2 { font-family: var(--nx-font-display); font-size: 16px; margin: 0; display: flex; gap: 6px; align-items: center; }
     .found h2 ion-icon { color: var(--nx-success); }
     .small { font-size: 12.5px; margin: 0; }
+    .keep { display: flex; flex-direction: column; gap: 8px; }
+    .keep h2 { font-family: var(--nx-font-display); font-size: 15px; margin: 0; display: flex; gap: 6px; align-items: center; }
+    .keep h2 ion-icon { color: var(--nx-primary); }
+    .btns { display: flex; gap: 8px; flex-wrap: wrap; }
   `,
 })
 export class ShareIntakePage implements OnInit {
@@ -79,6 +96,19 @@ export class ShareIntakePage implements OnInit {
     const p = this.svc.parseShared(this.text());
     return p ? { ...p, accountLastFour: p.accountLast4 } : null;
   });
+
+  readonly isOtp = computed(() => isOtpText(this.text()));
+  readonly urlInText = computed(() => firstUrlIn(this.text()));
+  private readonly router = inject(Router);
+
+  /** Opens the Smart Links form with this text (the user still reviews and saves it). */
+  keep(source: 'sms' | 'whatsapp'): void {
+    void this.router.navigate(['/links/new'], { queryParams: { source }, state: { text: this.text() } });
+  }
+
+  keepUrl(url: string): void {
+    void this.router.navigate(['/links/new'], { queryParams: { source: sourceForUrl(url) }, state: { url } });
+  }
 
   readonly balance = computed(() => (this.parsed() ? null : this.svc.parseSharedBalance(this.text())));
 

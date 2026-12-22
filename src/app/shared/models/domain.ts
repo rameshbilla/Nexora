@@ -321,7 +321,7 @@ export interface NetWorthItem extends Owned {
   note: string;
 }
 
-export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault' | 'note' | 'chit' | 'lending' | 'interest' | 'event';
+export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault' | 'note' | 'chit' | 'lending' | 'interest' | 'event' | 'link';
 
 export interface Reminder extends Owned {
   entity_type: ReminderEntity;
@@ -560,6 +560,49 @@ export interface Note extends Owned {
 export interface NoteAttachment extends Owned {
   note_id: Uuid;
   document_id: Uuid;
+}
+
+// ---------------------------------------------------------------- Smart Links
+
+export type SmartLinkSource = 'drive' | 'gmail' | 'sms' | 'whatsapp' | 'website' | 'document';
+
+export interface SmartLinkCategory extends Owned {
+  name: string;
+  icon: string;
+  color: TileColor;
+  sort_order: number;
+}
+
+/** A saved reference (URL, ids, pasted text) to a Drive file, email, message, website or document. */
+export interface SmartLink extends Owned {
+  title: string;
+  source_type: SmartLinkSource;
+  original_url: string | null;
+  /** Drive file / folder id, Gmail message id... */
+  external_reference_id: string | null;
+  mime_type: string | null;
+  description: string;
+  category_id: Uuid | null;
+  tags: string[];
+  sender_name: string | null;
+  contact_name: string | null;
+  message_content: string | null;
+  notes: string;
+  icon: string | null;
+  document_date: IsoDate | null;
+  expiry_date: IsoDate | null;
+  /** Days before the expiry date to remind (e.g. 30, 7, 1). */
+  reminder_days: number[];
+  reminders_on: boolean;
+  /** Earlier expiry dates, kept when the document is renewed. */
+  expiry_history: IsoDate[];
+  is_favorite: boolean;
+  is_important: boolean;
+  is_pinned: boolean;
+  /** Position on Home → My Quick Access; null when not shown there. */
+  quick_access_order: number | null;
+  last_accessed_at: IsoDateTime | null;
+  access_count: number;
 }
 
 // ---------------------------------------------------------------- finance manager
@@ -823,6 +866,8 @@ export interface Tables {
   finance_attachments: FinanceAttachment;
   calendar_events: CalendarEventRow;
   calendar_event_exceptions: CalendarEventException;
+  smart_link_categories: SmartLinkCategory;
+  smart_links: SmartLink;
 }
 
 export type TableName = keyof Tables;

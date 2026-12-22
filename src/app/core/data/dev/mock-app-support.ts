@@ -5,7 +5,7 @@
 import { DataError, FilterValue } from '../data-gateway';
 
 const TABLES = ['support_tickets', 'support_ticket_events', 'support_access_grants', 'user_dashboard_prefs'] as const;
-const RPCS = ['get_app_config', 'app_heartbeat', 'save_dashboard_prefs'] as const;
+const RPCS = ['get_app_config', 'app_heartbeat', 'save_dashboard_prefs', 'app_releases_since'] as const;
 
 type Rec = Record<string, unknown>;
 
@@ -110,6 +110,15 @@ export class MockAppSupport {
         } as T;
       case 'app_heartbeat':
         return null as T;
+      case 'app_releases_since':
+        // Development only: two published versions, like the release script keeps.
+        return ['0.3.5', '0.3.4'].map((version, i) => ({
+          version,
+          notes: '- Smart Links',
+          apk_url: `https://example.invalid/app-releases/nexora-${version}.apk`,
+          mandatory: false,
+          released_at: new Date(Date.now() - i * 6 * 86_400_000).toISOString(),
+        })) as T;
       case 'save_dashboard_prefs': {
         const row = { user_id: this.userId, hidden: a['p_hidden'] ?? [], item_order: a['p_order'] ?? [], updated_at: new Date().toISOString() };
         this.db.user_dashboard_prefs = [row];

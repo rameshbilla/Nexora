@@ -65,6 +65,8 @@ export class AppConfigService {
     return !!latest && compareVersions(this.appVersion, latest) < 0;
   });
   readonly updateMessage = computed(() => settingString(this._config(), 'update_message') ?? 'A new version of Nexora is available.');
+  /** Text about Nexora sent with invites; an admin can replace it (public setting `about_nexora_text`). */
+  readonly aboutText = computed(() => settingString(this._config(), 'about_nexora_text'));
   readonly supportEmail = computed(() => settingString(this._config(), 'support_email') ?? environment.supportEmail);
   readonly storeUrl = 'https://play.google.com/store/apps/details?id=app.nexora.android';
 

@@ -33,6 +33,7 @@ export const routes: Routes = [
   { path: 'notifications', canActivate: secure, loadComponent: () => import('./features/home/notifications.page').then((m) => m.NotificationsPage) },
   { path: 'warranties', canActivate: secure, loadChildren: () => import('./features/warranty/warranty.routes').then((m) => m.WARRANTY_ROUTES) },
   { path: 'vault', canActivate: secure, loadChildren: () => import('./features/personal-vault/personal-vault.routes').then((m) => m.VAULT_ROUTES) },
+  { path: 'links', canActivate: secure, loadChildren: () => import('./features/smart-links/smart-links.routes').then((m) => m.SMART_LINKS_ROUTES) },
   { path: 'notes', canActivate: secure, loadChildren: () => import('./features/notes/notes.routes').then((m) => m.NOTES_ROUTES) },
   { path: 'money', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/money/money.routes').then((m) => m.MONEY_ROUTES) },
   { path: 'chits', canActivate: secure, loadChildren: () => import('./features/chits/chits.routes').then((m) => m.CHITS_ROUTES) },

@@ -18,4 +18,5 @@ export const SETTINGS_ROUTES: Routes = [
   { path: 'dashboard', loadComponent: () => import('./dashboard-prefs.page').then((m) => m.DashboardPrefsPage) },
   { path: 'help', loadComponent: () => import('./help.page').then((m) => m.HelpPage) },
   { path: 'about', loadComponent: () => import('./about.page').then((m) => m.AboutPage) },
+  { path: 'share-app', loadComponent: () => import('./share-app.page').then((m) => m.ShareAppPage) },
 ];

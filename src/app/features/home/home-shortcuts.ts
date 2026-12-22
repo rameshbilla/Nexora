@@ -21,4 +21,5 @@ export const HOME_SHORTCUTS: readonly HomeShortcut[] = [
   { id: 'warranties', link: '/warranties', icon: 'shield-half-outline', color: 'green', label: 'Warranties', hint: 'Cover and claims' },
   { id: 'passwords', link: '/settings/passwords', icon: 'key-outline', color: 'amber', label: 'Passwords', hint: 'Saved logins' },
   { id: 'notes', link: '/notes', icon: 'create-outline', color: 'red', label: 'Notes', hint: 'Lists, ideas, reminders' },
+  { id: 'smart_links', link: '/links', icon: 'bookmarks-outline', color: 'violet', label: 'Smart Links', hint: 'Drive files, emails, messages, websites' },
 ];

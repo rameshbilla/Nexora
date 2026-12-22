@@ -4,6 +4,9 @@ import { IonContent, IonIcon } from '@ionic/angular';
 import { normalizeUsername } from '../../core/auth/identifier';
 import { DataGateway } from '../../core/data/data-gateway';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
+import { ToastService } from '../../core/ui/toast.service';
+import { LoginDetails } from '../../shared/domain/app-share';
+import { AppShareService } from '../settings/app-share.service';
 
 interface AdminUser {
   id: string;
@@ -78,6 +81,22 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
         @if (notice()) {
           <div class="nx-banner ok" role="status"><ion-icon name="checkmark-circle"></ion-icon><span>{{ notice() }}</span></div>
         }
+        @if (credentials(); as c) {
+          <section class="nx-card creds" aria-label="Sign-in details to share">
+            <div class="ch"><h2><ion-icon name="paper-plane-outline"></ion-icon> Send sign-in details to {{ c.name }}</h2>
+              <button class="nx-icon-btn" type="button" (click)="credentials.set(null)" aria-label="Close"><ion-icon name="close"></ion-icon></button></div>
+            <dl class="nx-kv">
+              <dt>Username</dt><dd><b>{{ c.username }}</b></dd>
+              <dt>Password</dt><dd><b>{{ c.password }}</b></dd>
+              <dt>Download</dt><dd>{{ share.latest() ? 'Nexora ' + share.latest()!.version + ' link included' : 'No link (offline)' }}</dd>
+            </dl>
+            <p class="nx-muted small">The message also says how to install Nexora and what it does. They must set their own password at first sign-in.</p>
+            <div class="nx-grid-2">
+              <button class="nx-btn sm" type="button" (click)="shareLogin(c)"><ion-icon name="share-social-outline"></ion-icon> Share</button>
+              <button class="nx-btn sm outline" type="button" (click)="copyLogin(c)"><ion-icon name="copy-outline"></ion-icon> Copy</button>
+            </div>
+          </section>
+        }
 
         @if (tab() === 'users') {
           <section class="nx-card create">
@@ -123,6 +142,9 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
                   } @else {
                     <span class="actions">
                       <button class="nx-btn outline sm" type="button" (click)="confirming.set({ id: u.id, kind: 'reset' })"><ion-icon name="key-outline"></ion-icon> Reset password</button>
+                      @if (u.must_change_password && !u.super_admin) {
+                        <button class="nx-btn ghost sm" type="button" (click)="offerLogin(u)"><ion-icon name="paper-plane-outline"></ion-icon> Share login</button>
+                      }
                       <button class="nx-btn ghost sm" type="button" (click)="showActivity(u)"><ion-icon name="pulse-outline"></ion-icon> Activity</button>
                       <button class="nx-btn ghost sm" type="button" (click)="compose(u)"><ion-icon name="megaphone-outline"></ion-icon> Message</button>
                       @if (!u.super_admin) {
@@ -205,6 +227,11 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
     .nx-segment button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
     .nx-banner { margin-bottom: 12px; }
     .create { display: grid; gap: 12px; margin-bottom: 14px; }
+    .creds { display: grid; gap: 10px; margin-bottom: 14px; border-left: 3px solid var(--nx-success); }
+    .creds .ch { display: flex; align-items: center; gap: 8px; }
+    .creds h2 { flex: 1; margin: 0; font-size: 15px; display: flex; gap: 6px; align-items: center; }
+    .creds .small { font-size: 12px; margin: 0; }
+    .creds .nx-btn { display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
     .create h2 { margin: 0; font-size: 16px; }
     .intro { margin: -4px 0 0; font-size: 13px; }
     textarea { resize: vertical; }
@@ -242,6 +269,10 @@ export class UserAdminPage implements OnInit {
   readonly newUsername = signal('');
   readonly confirming = signal<{ id: string; kind: 'reset' | 'delete' } | null>(null);
   readonly activityUser = signal<AdminUser | null>(null);
+  /** Sign-in details of the account just created or reset, ready to share. */
+  readonly credentials = signal<LoginDetails | null>(null);
+  readonly share = inject(AppShareService);
+  private readonly toast = inject(ToastService);
 
   readonly filtered = computed(() => {
     const q = this.query().trim().toLowerCase();
@@ -258,6 +289,7 @@ export class UserAdminPage implements OnInit {
   private readonly byId = computed(() => new Map(this.users().map((u) => [u.id, u])));
 
   ngOnInit(): void {
+    void this.share.load();
     void this.loadUsers();
     void this.loadActiveTickets();
   }
@@ -306,7 +338,8 @@ export class UserAdminPage implements OnInit {
       this.users.update((list) => [r.user, ...list]);
       this.newName.set('');
       this.newUsername.set('');
-      this.notice.set(`Created ${name}. Username: ${username} · Password: ${r.default_password}. They will choose their own password at first sign-in.`);
+      this.notice.set(`Created ${name}. They will choose their own password at first sign-in.`);
+      this.credentials.set({ name, username, password: r.default_password });
     } catch (e) {
       this.fail(e, 'Could not create the user.');
     } finally {
@@ -322,12 +355,33 @@ export class UserAdminPage implements OnInit {
       const r = await this.call<{ user: AdminUser; default_password: string }>({ action: 'reset_password', user_id: u.id });
       this.users.update((list) => list.map((x) => (x.id === u.id ? r.user : x)));
       this.confirming.set(null);
-      this.notice.set(`Password of ${u.full_name || this.login(u)} is now ${r.default_password}. They must choose a new one when they sign in.`);
+      this.notice.set(`Password of ${u.full_name || this.login(u)} is reset. They must choose a new one when they sign in.`);
+      this.credentials.set({ name: u.full_name || this.login(u), username: this.signInId(u), password: r.default_password });
     } catch (e) {
       this.fail(e, 'Could not reset the password.');
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** Shows the share card for a user who still has the default password. */
+  offerLogin(u: AdminUser): void {
+    this.credentials.set({ name: u.full_name || this.login(u), username: this.signInId(u), password: this.defaultPassword() });
+    void (document.querySelector('.ion-page:not(.ion-page-hidden) ion-content') as HTMLIonContentElement | null)?.scrollToTop(250);
+  }
+
+  /** What the user types on the sign-in screen: the username, else their email or mobile. */
+  private signInId(u: AdminUser): string {
+    return u.username ?? u.email ?? u.phone ?? '';
+  }
+
+  async shareLogin(c: LoginDetails): Promise<void> {
+    if ((await this.share.share('Your Nexora sign-in details', this.share.loginText(c))) === 'copied') await this.toast.show('Sign-in details copied. Paste them in a chat.', 'success');
+  }
+
+  async copyLogin(c: LoginDetails): Promise<void> {
+    await navigator.clipboard.writeText(this.share.loginText(c));
+    await this.toast.show('Sign-in details copied', 'success');
   }
 
   async remove(u: AdminUser): Promise<void> {

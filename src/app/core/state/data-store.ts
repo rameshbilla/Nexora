@@ -60,6 +60,9 @@ export class DataStore {
   readonly financeAttachments = new Collection(this.gw, 'finance_attachments', { orderBy: 'created_at' });
   readonly calendarEvents = new Collection(this.gw, 'calendar_events', { orderBy: 'start_date', ascending: true });
   readonly eventExceptions = new Collection(this.gw, 'calendar_event_exceptions', { orderBy: 'occurrence_date', ascending: true });
+  // Smart Links. Categories include removed ones so links that kept them still show the name.
+  readonly smartLinkCategories = new Collection(this.gw, 'smart_link_categories', { orderBy: 'sort_order', ascending: true, includeDeleted: true });
+  readonly smartLinks = new Collection(this.gw, 'smart_links', { orderBy: 'created_at' });
   /** EMIs the user marked paid / not paid by hand (one row per loan instalment). */
   readonly emiPayments = new Collection(this.gw, 'emi_payments', { orderBy: 'due_date', ascending: true });
 
@@ -109,6 +112,8 @@ export class DataStore {
     this.financeAttachments,
     this.calendarEvents,
     this.eventExceptions,
+    this.smartLinkCategories,
+    this.smartLinks,
   ] as const;
 
   /** Loads the tables that the Home dashboard needs. */
