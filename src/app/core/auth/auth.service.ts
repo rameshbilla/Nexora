@@ -5,6 +5,7 @@ import { isNative } from '../native/platform';
 import { Profile } from '../../shared/models/domain';
 import { LocalDbService } from '../db/local-db.service';
 import { CardVaultService } from '../security/card-vault.service';
+import { BankDetailsService } from '../security/bank-details.service';
 import { PasswordVaultService } from '../security/password-vault.service';
 import { SecureStore } from '../native/secure-storage';
 import { PushRegistrationService } from '../notifications/push-registration.service';
@@ -26,6 +27,7 @@ export class AuthService {
   private readonly zone = inject(NgZone);
   private readonly vault = inject(CardVaultService);
   private readonly passwords = inject(PasswordVaultService);
+  private readonly bankDetails = inject(BankDetailsService);
   private readonly push = inject(PushRegistrationService);
 
   private readonly _session = signal<AuthSession | null>(null);
@@ -99,6 +101,7 @@ export class AuthService {
       if (owner && owner !== userId) {
         await this.vault.wipe();
         await this.passwords.wipe();
+        await this.bankDetails.wipe();
       }
       if (owner !== userId) await SecureStore.set({ key: VAULT_OWNER_KEY, value: userId });
     } catch {
@@ -233,6 +236,7 @@ export class AuthService {
     if (!opts.keepVaults) {
       await this.vault.wipe().catch(() => undefined);
       await this.passwords.wipe().catch(() => undefined);
+      await this.bankDetails.wipe().catch(() => undefined);
       await SecureStore.remove({ key: VAULT_OWNER_KEY }).catch(() => undefined);
     }
     await this.apply(null);

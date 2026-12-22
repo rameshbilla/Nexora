@@ -3,7 +3,7 @@ import { DataError } from '../../core/data/data-gateway';
 import { SecureStore } from '../../core/native/secure-storage';
 import { DataStore } from '../../core/state/data-store';
 import { nonTransactionReason } from '../../shared/domain/txn-filter';
-import { counterpartyOf, describeTransaction, detectBank, TxnDescription } from '../../shared/domain/txn-label';
+import { BankBrand, counterpartyOf, describeTransaction, detectBank, TxnDescription } from '../../shared/domain/txn-label';
 import { parseBankAlert, ParsedBankAlert, resolveTxnAt } from '../../shared/domain/bank-alert-parser';
 import { matchAccount } from '../../shared/domain/account-match';
 import { canCheckBalance, parseBalanceReply } from '../../shared/domain/balance-enquiry';
@@ -27,6 +27,30 @@ export interface TxnFilters {
 }
 
 export const NO_FILTERS: TxnFilters = { type: 'all', channel: 'all', categoryId: 'all', accountId: 'all' };
+
+/** One bank on the Banks screen: its accounts and cards, and the money available in it. */
+export interface BankGroup {
+  /** URL-safe id of the bank (brand key, else the name). */
+  key: string;
+  name: string;
+  brand: BankBrand | null;
+  accounts: BankAccount[];
+  /** Savings / current / wallet / debit-card balances added up; null when the bank has only credit cards. */
+  balance: Paise | null;
+  /** True when no account of this bank has a balance quoted by the bank (balance is an estimate). */
+  estimated: boolean;
+  /** Latest time the bank quoted a balance. */
+  at: string | null;
+  /** Estimated amount owed on this bank's credit cards. */
+  dues: Paise;
+}
+
+/** Groups "HDFC Bank", "hdfc" and "HDFC Credit Card" under one bank. */
+export function bankKey(a: Pick<BankAccount, 'bank_name'>): string {
+  const brand = detectBank(a.bank_name);
+  if (brand) return brand.key;
+  return a.bank_name.trim().toLowerCase().replace(/\s+bank$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'bank';
+}
 
 export interface CardSummary {
   card: BankAccount;
@@ -96,6 +120,37 @@ export class FinanceService {
   });
   readonly balance = computed(() => this.sheet().total);
   readonly trend = computed(() => sheetTrend(this.sheet().total, this.accounts(), this.transactions()));
+
+  /** Own accounts and cards grouped by bank, biggest balance first. */
+  readonly banks = computed<BankGroup[]>(() => {
+    const sheetRows = new Map(this.sheet().rows.map((r) => [r.account.id, r]));
+    const groups = new Map<string, BankGroup>();
+    for (const a of this.accounts()) {
+      if (a.deleted_at || !a.is_own) continue;
+      const key = bankKey(a);
+      let g = groups.get(key);
+      if (!g) {
+        const brand = detectBank(a.bank_name);
+        g = { key, name: brand?.name ?? a.bank_name.trim(), brand, accounts: [], balance: null, estimated: true, at: null, dues: 0 };
+        groups.set(key, g);
+      }
+      g.accounts.push(a);
+      const row = sheetRows.get(a.id);
+      if (row) {
+        g.balance = (g.balance ?? 0) + row.balance;
+        if (row.source === 'alert') {
+          g.estimated = false;
+          if (row.at && (!g.at || row.at > g.at)) g.at = row.at;
+        }
+      }
+      if (a.account_type === 'credit_card') g.dues += this.cardSummary(a).outstanding;
+    }
+    return [...groups.values()].sort((x, y) => (y.balance ?? -Infinity) - (x.balance ?? -Infinity) || x.name.localeCompare(y.name));
+  });
+
+  bank(key: string): BankGroup | undefined {
+    return this.banks().find((b) => b.key === key);
+  }
 
   readonly filters = signal<TxnFilters>(NO_FILTERS);
   readonly filtersActive = computed(() => {

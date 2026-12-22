@@ -10,6 +10,7 @@ import { SparklineComponent } from '../../shared/ui/sparkline.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { BillsService } from '../bills/bills.service';
 import { FinanceService } from '../finance/finance.service';
+import { BankBadgeComponent } from '../finance/bank-badge.component';
 import { InsightsService } from '../finance/insights.service';
 import { DashboardService } from './dashboard.service';
 import { HOME_SHORTCUTS } from './home-shortcuts';
@@ -18,7 +19,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
 
 @Component({
   selector: 'nx-home',
-  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent],
+  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -112,6 +113,23 @@ import { AppConfigService } from '../../core/config/app-config.service';
           }
         </section>
 
+        @if (finance.banks().length) {
+          <div class="nx-section-head"><h2>Banks</h2><a routerLink="/finance/accounts">See all</a></div>
+          <div class="banks" role="list">
+            @for (b of finance.banks(); track b.key) {
+              <a class="bank nx-card" role="listitem" [routerLink]="['/finance/accounts', b.key]" [attr.aria-label]="b.name">
+                <nx-bank-badge [brand]="b.brand" [name]="b.name" [size]="40" />
+                <span class="bn">{{ b.name }}</span>
+                @if (b.balance !== null) {
+                  <b class="nx-amount" [class.nx-out]="b.balance < 0">{{ hidden() ? '•••' : (b.balance | inr) }}</b>
+                } @else {
+                  <b class="nx-amount"><small>Due</small> {{ hidden() ? '•••' : (b.dues | inr) }}</b>
+                }
+              </a>
+            }
+          </div>
+        }
+
         <div class="nx-grid-2">
           <a class="nx-card stat" routerLink="/tabs/finance">
             <span class="nx-muted">Income</span>
@@ -196,6 +214,13 @@ import { AppConfigService } from '../../core/config/app-config.service';
     </ion-content>
   `,
   styles: `
+    .banks { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 6px; margin: 0 -2px; scrollbar-width: none; }
+    .banks::-webkit-scrollbar { display: none; }
+    .bank { flex: 0 0 132px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; text-decoration: none; color: inherit; min-width: 0; }
+    .bank nx-bank-badge { margin-bottom: 4px; }
+    .bank .bn { font-weight: 600; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bank b { font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .bank b small { font-size: 11px; font-weight: 500; color: var(--nx-muted); }
     .greet { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
     .ai { background: var(--nx-hero-gradient); color: #fff; box-shadow: 0 6px 14px rgba(91, 63, 228, 0.3); }
     .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
