@@ -47,6 +47,28 @@ export interface BankGroup {
   cardAvailable: Paise | null;
 }
 
+/**
+ * One tile on Home / Banks: a bank's accounts (balance), or its credit cards (payable), so a
+ * bank where the user has both shows two tiles and the credit card one is clearly labelled.
+ */
+export interface BankTile {
+  key: string;
+  kind: 'bank' | 'credit';
+  name: string;
+  brand: BankBrand | null;
+  /** "Credit card ••1234", "2 credit cards"; null for a bank tile. */
+  label: string | null;
+  /** Bank tile: account balances added up (null when not known). */
+  balance: Paise | null;
+  estimated: boolean;
+  at: string | null;
+  /** Credit tile: what is owed now. */
+  payable: Paise;
+  /** Credit tile: limit still free (null when no limit entered). */
+  available: Paise | null;
+  link: string[];
+}
+
 /** Groups "HDFC Bank", "hdfc" and "HDFC Credit Card" under one bank. */
 export function bankKey(a: Pick<BankAccount, 'bank_name'>): string {
   const brand = detectBank(a.bank_name);
@@ -62,8 +84,14 @@ export interface CardSummary {
   monthCredits: Paise;
   /** Number of card transactions in the month (spends + credits), as listed in the history. */
   monthCount: number;
-  /** Estimated amount owed: balance entered when added, plus spends minus payments since then. */
+  /**
+   * Payable: what is owed on the card now. Every card spend counts until it is paid: card spends
+   * minus refunds / payments credited to the card and bill payments made from a bank. When an
+   * amount due was entered while adding the card, it is the start and only later transactions count.
+   */
   outstanding: Paise;
+  /** How the payable adds up (shown on the card page). */
+  breakdown: { opening: Paise; spends: Paise; credits: Paise; billPayments: Paise; from: string | null };
   available: Paise | null;
   usedPct: number | null;
   count: number;
@@ -152,6 +180,33 @@ export class FinanceService {
       }
     }
     return [...groups.values()].sort((x, y) => (y.balance ?? -Infinity) - (x.balance ?? -Infinity) || x.name.localeCompare(y.name));
+  });
+
+  /** Home / Banks tiles: per bank, an accounts tile and a credit cards tile (when it has them). */
+  readonly bankTiles = computed<BankTile[]>(() => {
+    const out: BankTile[] = [];
+    for (const g of this.banks()) {
+      const credit = g.accounts.filter((a) => a.account_type === 'credit_card');
+      const base = { name: g.name, brand: g.brand };
+      if (credit.length < g.accounts.length) {
+        out.push({ ...base, key: g.key, kind: 'bank', label: null, balance: g.balance, estimated: g.estimated, at: g.at, payable: 0, available: null, link: ['/finance/accounts', g.key] });
+      }
+      if (credit.length) {
+        out.push({
+          ...base,
+          key: `${g.key}~cc`,
+          kind: 'credit',
+          label: credit.length === 1 ? `Credit card${credit[0].last4 ? ' ••' + credit[0].last4 : ''}` : `${credit.length} credit cards`,
+          balance: null,
+          estimated: true,
+          at: null,
+          payable: g.dues,
+          available: g.cardAvailable,
+          link: credit.length === 1 ? ['/finance/cards', credit[0].id] : ['/finance/accounts', g.key],
+        });
+      }
+    }
+    return out;
   });
 
   bank(key: string): BankGroup | undefined {
@@ -348,12 +403,18 @@ export class FinanceService {
   cardSummary(card: BankAccount, month: Date = new Date()): CardSummary {
     const txns = this.cardTransactions(card.id);
     const inMonth = this.cardMonthTransactions(card.id, month);
-    const since = new Date(card.created_at).getTime();
-    let outstanding = card.opening_balance;
+    // An amount due entered when the card was added already includes earlier spends, so counting
+    // starts then. Without one, every transaction on record counts (spends read from older SMS too).
+    const fromAdded = card.opening_balance > 0;
+    const since = fromAdded ? new Date(card.created_at).getTime() : -Infinity;
+    let spends = 0;
+    let credits = 0;
     for (const t of txns) {
-      // The amount due entered when the card was added already includes earlier spends.
-      if (new Date(t.txn_at).getTime() >= since) outstanding += (t.direction === 'debit' ? 1 : -1) * t.amount;
+      if (new Date(t.txn_at).getTime() < since) continue;
+      if (t.direction === 'debit') spends += t.amount;
+      else credits += t.amount;
     }
+    let billPayments = 0;
     // Bill payments read from "payment received on your card" SMS, or matched to the bank debit that
     // paid the bill, reduce what is owed. Skipped when the same payment is already a credit on this card.
     if (card.account_type === 'credit_card' && card.last4) {
@@ -368,10 +429,10 @@ export class FinanceService {
       for (const p of this.store.billPayments.items()) {
         if (p.deleted_at || !billIds.has(p.bill_id) || new Date(p.paid_at).getTime() < since) continue;
         if ((p.transaction_id && onCard.has(p.transaction_id)) || (p.reference && cardMsgs.has(p.reference))) continue;
-        outstanding -= p.paid_amount;
+        billPayments += p.paid_amount;
       }
     }
-    outstanding = Math.max(0, outstanding);
+    const outstanding = Math.max(0, card.opening_balance + spends - credits - billPayments);
     const limit = card.credit_limit;
     return {
       card,
@@ -379,6 +440,7 @@ export class FinanceService {
       monthCredits: inMonth.filter((t) => t.direction === 'credit').reduce((s, t) => s + t.amount, 0),
       monthCount: inMonth.length,
       outstanding,
+      breakdown: { opening: card.opening_balance, spends, credits, billPayments, from: fromAdded ? card.created_at : null },
       available: limit ? Math.max(0, limit - outstanding) : null,
       usedPct: limit ? Math.min(100, Math.round((outstanding / limit) * 100)) : null,
       count: txns.length,

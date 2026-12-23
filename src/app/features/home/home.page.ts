@@ -9,7 +9,7 @@ import { AvatarComponent } from '../../shared/ui/avatar.component';
 import { SparklineComponent } from '../../shared/ui/sparkline.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { BillsService } from '../bills/bills.service';
-import { BankGroup, FinanceService } from '../finance/finance.service';
+import { BankTile, FinanceService } from '../finance/finance.service';
 import { TasksService } from '../tasks/tasks.service';
 import { TaskRowComponent } from '../tasks/task-row.component';
 import { QuickAddComponent } from './quick-add.component';
@@ -148,19 +148,20 @@ import { AppConfigService } from '../../core/config/app-config.service';
         @if (finance.banks().length) {
           <div class="nx-section-head"><h2>Banks</h2><a routerLink="/finance/accounts">See all</a></div>
           <div class="banks" role="list" aria-label="Your banks">
-            @for (b of finance.banks(); track b.key) {
-              <a class="bank nx-card" role="listitem" [routerLink]="['/finance/accounts', b.key]" [attr.aria-label]="bankLabel(b)">
-                <nx-bank-badge [brand]="b.brand" [name]="b.name" [size]="40" />
+            @for (b of finance.bankTiles(); track b.key) {
+              <a class="bank nx-card" role="listitem" [class.cc]="b.kind === 'credit'" [routerLink]="b.link" [attr.aria-label]="bankLabel(b)">
+                <span class="bh">
+                  <nx-bank-badge [brand]="b.brand" [name]="b.name" [size]="40" />
+                  @if (b.kind === 'credit') { <ion-icon name="card-outline" class="ccic" aria-hidden="true"></ion-icon> }
+                </span>
                 <span class="bn">{{ b.name }}</span>
-                @if (b.balance !== null) {
-                  <b class="nx-amount" [class.nx-out]="b.balance < 0">{{ hidden() ? '•••' : (b.balance | inr) }}</b>
-                } @else if (b.cardAvailable !== null) {
-                  <b class="nx-amount"><small>Avl limit</small> {{ hidden() ? '•••' : (b.cardAvailable | inr) }}</b>
+                @if (b.kind === 'credit') {
+                  <span class="cclabel">{{ b.label }}</span>
+                  <b class="nx-amount" [class.nx-due]="b.payable > 0"><small>Payable</small> {{ hidden() ? '•••' : (b.payable | inr) }}</b>
+                  @if (b.available !== null) { <small class="avl">Avl limit {{ hidden() ? '•••' : (b.available | inr) }}</small> }
                 } @else {
-                  <b class="nx-amount nx-due"><small>Due</small> {{ hidden() ? '•••' : (b.dues | inr) }}</b>
-                }
-                @if (b.dues > 0 && (b.balance !== null || b.cardAvailable !== null)) {
-                  <small class="nx-due bdue">Due {{ hidden() ? '•••' : (b.dues | inr) }}</small>
+                  <span class="cclabel acc">Bank account</span>
+                  <b class="nx-amount" [class.nx-out]="(b.balance ?? 0) < 0">{{ b.balance === null ? '—' : hidden() ? '•••' : (b.balance | inr) }}</b>
                 }
               </a>
             }
@@ -280,7 +281,11 @@ import { AppConfigService } from '../../core/config/app-config.service';
     .bank .bn { font-weight: 600; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .bank b { font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .bank b small { font-size: 11px; font-weight: 500; color: var(--nx-muted); }
-    .bank .bdue { font-size: 11px; font-variant-numeric: tabular-nums; margin-top: -2px; }
+    .bank .bh { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+    .bank .ccic { font-size: 18px; color: var(--nx-danger); }
+    .bank .cclabel { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--nx-danger); background: var(--nx-danger-soft); padding: 1px 6px; border-radius: 6px; margin-top: -2px; }
+    .bank .cclabel.acc { color: var(--nx-muted); background: var(--nx-surface-2); }
+    .bank .avl { font-size: 11px; color: var(--nx-muted); font-variant-numeric: tabular-nums; }
     .greet { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
     .ai { background: var(--nx-hero-gradient); color: #fff; box-shadow: 0 6px 14px rgba(91, 63, 228, 0.3); }
     .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -353,13 +358,11 @@ export class HomePage implements OnInit {
   readonly hidden = signal(false);
 
   /** Screen-reader text for a bank tile; amounts are left out while they are hidden. */
-  bankLabel(b: BankGroup): string {
-    if (this.hidden()) return b.name;
-    const parts = [b.name];
-    if (b.balance !== null) parts.push(`balance ${formatInr(b.balance)}`);
-    else if (b.cardAvailable !== null) parts.push(`available credit limit ${formatInr(b.cardAvailable)}`);
-    if (b.dues > 0) parts.push(`card dues ${formatInr(b.dues)}`);
-    return parts.join(', ');
+  bankLabel(b: BankTile): string {
+    const name = b.kind === 'credit' ? `${b.name} ${b.label}` : `${b.name} bank account`;
+    if (this.hidden()) return name;
+    if (b.kind === 'bank') return b.balance === null ? name : `${name}, balance ${formatInr(b.balance)}`;
+    return `${name}, payable ${formatInr(b.payable)}${b.available !== null ? `, available limit ${formatInr(b.available)}` : ''}`;
   }
   private readonly config = inject(AppConfigService);
   readonly links = inject(SmartLinksService);

@@ -122,6 +122,16 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    key: 'reports',
+    match: (p) => p === '/reports',
+    steps: [
+      { title: 'Reports 📊', text: 'Every summary and report in one place: today, this week, monthly, budgets, upcoming payments, lending, chits, interest and tasks.' },
+      { target: '[aria-label="Money reports"]', title: 'Money', text: 'Budgets month by month, payments due in the next 7, 30 or 90 days, and your lending, chit and interest records. Most can be downloaded as CSV for Excel.' },
+      { target: '[aria-label="Tasks reports"]', title: 'Tasks', text: 'How many tasks you finished, on time or late, by day and category.' },
+      { title: 'Weekly summary', text: 'Turn on a Sunday summary of your week in Settings → Notifications.' },
+    ],
+  },
+  {
     key: 'smart-links',
     match: (p) => p === '/links',
     steps: [

@@ -39,7 +39,7 @@ const LEAD_OPTIONS = [7, 3, 1, 0];
         </section>
         <section class="nx-card" aria-label="Daily summary">
           <h2>Daily summary</h2>
-          <p class="nx-muted small">A short note with your tasks, payments and events for the day, and in the evening what you finished and spent. Off by default.</p>
+          <p class="nx-muted small">A short note with your tasks, payments and events for the day; in the evening what you finished and spent; on Sundays your week's money and tasks. Off by default.</p>
           <div class="opts">
             <div class="row">
               <label class="check"><input type="checkbox" [checked]="fin().morning_summary" (change)="setFin({ morning_summary: $any($event.target).checked })" /> Morning summary</label>
@@ -48,6 +48,10 @@ const LEAD_OPTIONS = [7, 3, 1, 0];
             <div class="row">
               <label class="check"><input type="checkbox" [checked]="fin().evening_summary" (change)="setFin({ evening_summary: $any($event.target).checked })" /> Evening summary</label>
               @if (fin().evening_summary) { <input class="time" type="time" aria-label="Evening summary time" [value]="fin().evening_time" (change)="setTime('evening_time', $any($event.target).value)" /> }
+            </div>
+            <div class="row">
+              <label class="check"><input type="checkbox" [checked]="fin().weekly_summary" (change)="setFin({ weekly_summary: $any($event.target).checked })" /> Weekly summary (Sundays)</label>
+              @if (fin().weekly_summary) { <input class="time" type="time" aria-label="Weekly summary time" [value]="fin().weekly_time" (change)="setTime('weekly_time', $any($event.target).value)" /> }
             </div>
           </div>
         </section>
@@ -119,7 +123,7 @@ export class NotificationSettingsPage implements OnInit {
     }
   }
 
-  setTime(key: 'daily_expense_time' | 'bank_interest_time' | 'morning_time' | 'evening_time', value: string): Promise<void> | void {
+  setTime(key: 'daily_expense_time' | 'bank_interest_time' | 'morning_time' | 'evening_time' | 'weekly_time', value: string): Promise<void> | void {
     if (/^\d{2}:\d{2}$/.test(value)) return this.setFin({ [key]: value });
   }
 

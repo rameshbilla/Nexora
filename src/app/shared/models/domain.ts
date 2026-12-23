@@ -65,6 +65,9 @@ export interface FinanceAlertPrefs {
   morning_time: string;
   evening_summary: boolean;
   evening_time: string;
+  /** Sunday evening summary of the week's money and tasks. */
+  weekly_summary: boolean;
+  weekly_time: string;
 }
 
 export type ConsentType = 'terms' | 'privacy' | 'ai_processing' | 'email_access' | 'sms_access';

@@ -40,14 +40,12 @@ type TxnTab = 'all' | 'in' | 'out';
                 <small class="nx-muted">Available balance</small>
                 <b class="nx-amount" [class.nx-out]="b.balance < 0">{{ b.balance | inr }}</b>
                 <small class="nx-muted">{{ b.estimated ? 'Estimated from your opening balance and alerts' : 'Per bank SMS of ' + date(b.at!) + ', plus alerts since' }}</small>
-              } @else if (b.cardAvailable !== null) {
-                <small class="nx-muted">Available credit limit</small>
-                <b class="nx-amount">{{ b.cardAvailable | inr }}</b>
               } @else {
-                <small class="nx-muted">Card dues (estimated)</small>
-                <b class="nx-amount nx-due">{{ b.dues | inr }}</b>
+                <small class="nx-muted">Credit card payable</small>
+                <b class="nx-amount" [class.nx-due]="b.dues > 0">{{ b.dues | inr }}</b>
+                @if (b.cardAvailable !== null) { <small class="nx-muted">Available limit {{ b.cardAvailable | inr }}</small> }
               }
-              @if ((b.balance !== null || b.cardAvailable !== null) && b.dues) { <small class="nx-due">Card dues (est.) {{ b.dues | inr }}</small> }
+              @if (b.balance !== null && b.dues) { <small class="nx-due">Credit card payable {{ b.dues | inr }}</small> }
             </div>
           </section>
 

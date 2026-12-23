@@ -130,6 +130,8 @@ export class ColumnsComponent {
   readonly colorB = input('var(--nx-danger)');
   readonly legendA = input('');
   readonly legendB = input('');
+  /** Values are money (paise); false shows plain counts. */
+  readonly currency = input(true);
 
   readonly scaled = computed(() => {
     const d = this.data();
@@ -150,11 +152,11 @@ export class ColumnsComponent {
     const d = this.data();
     const a = d.reduce((s, c) => s + c.a, 0);
     const b = d.reduce((s, c) => s + (c.b ?? 0), 0);
-    return `${this.legendA() || 'Total'} ${formatInr(a)}${this.legendB() ? `, ${this.legendB()} ${formatInr(b)}` : ''}`;
+    return `${this.legendA() || 'Total'} ${this.money(a)}${this.legendB() ? `, ${this.legendB()} ${this.money(b)}` : ''}`;
   });
 
   money(p: number): string {
-    return formatInr(p);
+    return this.currency() ? formatInr(p) : String(p);
   }
 }
 

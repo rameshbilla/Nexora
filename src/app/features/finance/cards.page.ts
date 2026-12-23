@@ -38,7 +38,7 @@ export const CARD_NETWORKS = ['Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners'] a
               <span><small>Spent this month</small><b class="nx-amount">{{ s.monthSpend | inr }}</b></span>
               <span><small>Transactions</small><b>{{ s.monthCount }}</b></span>
               @if (tab() === 'credit') {
-                <span><small>{{ s.available !== null ? 'Available' : 'Due (est.)' }}</small><b class="nx-amount">{{ (s.available ?? s.outstanding) | inr }}</b></span>
+                <span><small>Payable</small><b class="nx-amount" [class.nx-due]="s.outstanding > 0">{{ s.outstanding | inr }}</b>@if (s.available !== null) { <small>Avl {{ s.available | inr }}</small> }</span>
               } @else {
                 @if (s.balance; as b) {
                   <span><small>Avl balance · {{ when(b.at) }}</small><b class="nx-amount" [class.nx-out]="b.balance < 0">{{ b.balance | inr }}</b></span>

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { todayIso } from '../../shared/domain/day-math';
@@ -126,6 +126,8 @@ export class FinanceOverviewPage implements OnInit {
   readonly today = todayIso();
   readonly periods = PERIODS;
   readonly period = signal<PeriodKey>(this.stored());
+  /** ?period=today|week|month|last_month|year (from Reports); not remembered. */
+  readonly periodParam = input<string | undefined>(undefined, { alias: 'period' });
   readonly custom = signal<DateRange>({ from: `${this.today.slice(0, 7)}-01`, to: this.today });
   readonly range = computed(() => periodRange(this.period(), this.today, this.custom()));
   private readonly inside = (d: string | null | undefined) => !!d && d >= this.range().from && d <= this.range().to;
@@ -207,6 +209,8 @@ export class FinanceOverviewPage implements OnInit {
   });
 
   ngOnInit(): void {
+    const p = this.periodParam();
+    if (p && p !== 'custom' && PERIODS.some((x) => x.key === p)) this.period.set(p as PeriodKey);
     void this.load();
   }
 

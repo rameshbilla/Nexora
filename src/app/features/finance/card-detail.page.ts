@@ -15,7 +15,8 @@ import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
-import { FinanceService } from './finance.service';
+import { CardSummary, FinanceService } from './finance.service';
+import { formatInr } from '../../shared/domain/money';
 import { FlipCardComponent } from './flip-card.component';
 
 type CardTab = 'spends' | 'payments' | 'all';
@@ -49,10 +50,12 @@ type CardTab = 'spends' | 'payments' | 'all';
             <section class="nx-card limit">
               <div class="lh"><span>Limit used</span><b>{{ s.usedPct }}% of {{ s.card.credit_limit! | inr }}</b></div>
               <div class="bar" role="progressbar" [attr.aria-valuenow]="s.usedPct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="s.usedPct + '% of limit used'"><i [style.width.%]="s.usedPct" [class.hi]="s.usedPct >= 80"></i></div>
-              <div class="lh"><span class="nx-muted">Due (estimated) {{ s.outstanding | inr }}</span><span class="nx-in">Available {{ s.available! | inr }}</span></div>
+              <div class="lh"><span class="nx-due">Payable {{ s.outstanding | inr }}</span><span class="nx-in">Available {{ s.available! | inr }}</span></div>
+              <p class="nx-muted small how">{{ howText(s) }}</p>
             </section>
           } @else {
-            <section class="nx-card limit"><div class="lh"><span>Due (estimated)</span><b>{{ s.outstanding | inr }}</b></div>
+            <section class="nx-card limit"><div class="lh"><span>Payable</span><b [class.nx-due]="s.outstanding > 0">{{ s.outstanding | inr }}</b></div>
+              <p class="nx-muted small how">{{ howText(s) }}</p>
               <a class="nx-muted small" [routerLink]="['/finance/cards', id(), 'edit']">Add the credit limit to see what's available</a></section>
           }
 
@@ -62,13 +65,16 @@ type CardTab = 'spends' | 'payments' | 'all';
                 @if (cardBill(); as v) { <span class="nx-pill" [class]="'nx-pill ' + pill(v.status)">{{ statusText(v) }}</span> }</div>
               @if (cardBill(); as v) {
                 <div class="bgrid">
-                  <div><span class="nx-muted">Total due</span><b class="nx-amount">{{ v.bill.expected_amount | inr }}</b></div>
+                  <div><span class="nx-muted">Statement total</span><b class="nx-amount">{{ v.bill.expected_amount | inr }}</b></div>
                   <div><span class="nx-muted">Minimum due</span><b class="nx-amount">{{ v.bill.min_due ? (v.bill.min_due | inr) : '—' }}</b></div>
                   <div><span class="nx-muted">Due date</span><b>{{ date(v.bill.due_date) }}</b></div>
                 </div>
                 @if (v.status !== 'paid') {
                   <div class="lh"><span [class.nx-due]="v.daysToDue < 0">{{ dueText(v.daysToDue) }}</span>
                     <span>@if (v.paidAmount) { Paid {{ v.paidAmount | inr }} · } <b>{{ v.bill.expected_amount - v.paidAmount | inr }} left</b></span></div>
+                  @if (s.outstanding > v.bill.expected_amount - v.paidAmount) {
+                    <p class="nx-muted small">This statement covers spends up to its bill date. Payable above ({{ s.outstanding | inr }}) also includes spends after it, which come in the next statement.</p>
+                  }
                   @if (v.bill.min_due && v.paidAmount < v.bill.min_due) {
                     <p class="nx-muted small">Pay at least {{ v.bill.min_due - v.paidAmount | inr }} by {{ date(v.bill.due_date) }} to avoid a late fee. Paying only the minimum adds interest on the rest.</p>
                   }
@@ -187,6 +193,15 @@ type CardTab = 'spends' | 'payments' | 'all';
   `,
 })
 export class CardDetailPage implements OnInit {
+  /** "Spends ₹12,000 − payments & refunds ₹2,000 − bill payments ₹5,000" (and the amount entered when added). */
+  howText(s: CardSummary): string {
+    const b = s.breakdown;
+    const parts = b.opening ? [`Due when added ${formatInr(b.opening)}`, `+ spends since then ${formatInr(b.spends)}`] : [`All card spends ${formatInr(b.spends)}`];
+    if (b.credits) parts.push(`− payments & refunds on the card ${formatInr(b.credits)}`);
+    if (b.billPayments) parts.push(`− bill payments ${formatInr(b.billPayments)}`);
+    return `${parts.join(' ')}. It stays payable until the bill is paid.`;
+  }
+
   readonly photos = inject(FinanceFilesService);
   readonly svc = inject(FinanceService);
   private readonly vault = inject(CardVaultService);

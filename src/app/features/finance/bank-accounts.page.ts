@@ -42,22 +42,26 @@ import { FinanceService } from './finance.service';
 
         <div class="nx-section-head"><h2>Your banks</h2>@if (svc.banks().length) { <span class="nx-muted total">{{ svc.balance() | inr }}</span> }</div>
         <div class="grid" aria-label="Your banks">
-          @for (b of svc.banks(); track b.key) {
-            <a class="bank nx-card" [routerLink]="['/finance/accounts', b.key]" [attr.aria-label]="b.name + (b.balance !== null ? ', balance ' + (b.balance | inr) : b.cardAvailable !== null ? ', available credit limit ' + (b.cardAvailable | inr) : '') + (b.dues > 0 ? ', card dues ' + (b.dues | inr) : '')">
-              <nx-bank-badge [brand]="b.brand" [name]="b.name" [size]="48" />
+          @for (b of svc.bankTiles(); track b.key) {
+            <a class="bank nx-card" [class.cc]="b.kind === 'credit'" [routerLink]="b.link"
+              [attr.aria-label]="b.kind === 'credit' ? b.name + ' ' + b.label + ', payable ' + (b.payable | inr) + (b.available !== null ? ', available limit ' + (b.available | inr) : '') : b.name + ' bank account' + (b.balance !== null ? ', balance ' + (b.balance | inr) : '')">
+              <span class="bh">
+                <nx-bank-badge [brand]="b.brand" [name]="b.name" [size]="48" />
+                @if (b.kind === 'credit') { <ion-icon name="card-outline" class="ccic" aria-hidden="true"></ion-icon> }
+              </span>
               <span class="name">{{ b.name }}</span>
-              @if (b.balance !== null) {
-                <b class="nx-amount" [class.nx-out]="b.balance < 0">{{ b.balance | inr }}</b>
-                <small class="nx-muted">{{ b.estimated ? 'Estimated' : 'As of ' + (b.at! | shortDate) }}</small>
-              } @else if (b.cardAvailable !== null) {
-                <b class="nx-amount">{{ b.cardAvailable | inr }}</b>
-                <small class="nx-muted">Available limit</small>
+              @if (b.kind === 'credit') {
+                <span class="cclabel">{{ b.label }}</span>
+                <b class="nx-amount" [class.nx-due]="b.payable > 0">{{ b.payable | inr }}</b>
+                <small class="nx-muted">Payable@if (b.available !== null) { · Avl limit {{ b.available | inr }} }</small>
               } @else {
-                <b class="nx-amount nx-due">{{ b.dues | inr }}</b>
-                <small class="nx-muted">Card dues (est.)</small>
-              }
-              @if (b.dues > 0 && (b.balance !== null || b.cardAvailable !== null)) {
-                <small class="nx-due">Due {{ b.dues | inr }}</small>
+                <span class="cclabel acc">Bank account</span>
+                @if (b.balance !== null) {
+                  <b class="nx-amount" [class.nx-out]="b.balance < 0">{{ b.balance | inr }}</b>
+                  <small class="nx-muted">{{ b.estimated ? 'Estimated' : 'As of ' + (b.at! | shortDate) }}</small>
+                } @else {
+                  <b class="nx-amount">—</b>
+                }
               }
             </a>
           } @empty {
@@ -77,6 +81,11 @@ import { FinanceService } from './finance.service';
     .bank .name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
     .bank b { font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .bank small { font-size: 11px; }
+    .bank .bh { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 6px; }
+    .bank .bh nx-bank-badge { margin: 0; }
+    .bank .ccic { font-size: 20px; color: var(--nx-danger); }
+    .cclabel { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--nx-danger); background: var(--nx-danger-soft); padding: 1px 6px; border-radius: 6px; }
+    .cclabel.acc { color: var(--nx-muted); background: var(--nx-surface-2); }
   `,
 })
 export class BankAccountsPage implements OnInit {
