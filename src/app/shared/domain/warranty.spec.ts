@@ -11,6 +11,7 @@ import {
   leftLabel,
   monthsBetween,
   normalizeReminderDays,
+  normalizeVehicleNumber,
   statusOf,
   summarize,
   upcomingExpiries,
@@ -28,6 +29,7 @@ const product = (p: Partial<WarrantyProduct> = {}): WarrantyProduct => ({
   brand: 'Samsung',
   model_number: 'UA55CU8000',
   serial_number: 'SN12345',
+  vehicle_number: '',
   category: 'tv_audio',
   purchase_date: '2026-01-10',
   purchase_price: 54_990_00,
@@ -139,6 +141,20 @@ describe('warranty dashboard', () => {
     expect(filterViews(views, { ...f, status: 'expired' }).map((v) => v.product.id)).toEqual(['c']);
     expect(filterViews(views, { ...f, category: 'kitchen' }).map((v) => v.product.id)).toEqual(['c']);
     expect(filterViews(views, { ...f, query: 'nothing-like-this' })).toEqual([]);
+  });
+
+  it('finds a vehicle by its number, with or without spaces', () => {
+    const f = { query: '', status: 'all' as const, category: 'all' as const };
+    const bike = viewOf(product({ id: 'e', name: 'Activa', category: 'vehicle', vehicle_number: 'TS 09 AB 1234' }), [], [], today);
+    expect(filterViews([...views, bike], { ...f, query: 'ts09ab1234' }).map((v) => v.product.id)).toEqual(['e']);
+    expect(filterViews([...views, bike], { ...f, query: 'ab 1234' }).map((v) => v.product.id)).toEqual(['e']);
+  });
+});
+
+describe('normalizeVehicleNumber', () => {
+  it('upper-cases and tidies spaces', () => {
+    expect(normalizeVehicleNumber('  ts 09   ab-1234 ')).toBe('TS 09 AB-1234');
+    expect(normalizeVehicleNumber('')).toBe('');
   });
 });
 

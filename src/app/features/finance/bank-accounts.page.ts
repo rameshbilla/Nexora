@@ -41,17 +41,23 @@ import { FinanceService } from './finance.service';
         }
 
         <div class="nx-section-head"><h2>Your banks</h2>@if (svc.banks().length) { <span class="nx-muted total">{{ svc.balance() | inr }}</span> }</div>
-        <div class="grid">
+        <div class="grid" aria-label="Your banks">
           @for (b of svc.banks(); track b.key) {
-            <a class="bank nx-card" [routerLink]="['/finance/accounts', b.key]" [attr.aria-label]="b.name + (b.balance !== null ? ', balance ' + (b.balance | inr) : '')">
+            <a class="bank nx-card" [routerLink]="['/finance/accounts', b.key]" [attr.aria-label]="b.name + (b.balance !== null ? ', balance ' + (b.balance | inr) : b.cardAvailable !== null ? ', available credit limit ' + (b.cardAvailable | inr) : '') + (b.dues > 0 ? ', card dues ' + (b.dues | inr) : '')">
               <nx-bank-badge [brand]="b.brand" [name]="b.name" [size]="48" />
               <span class="name">{{ b.name }}</span>
               @if (b.balance !== null) {
                 <b class="nx-amount" [class.nx-out]="b.balance < 0">{{ b.balance | inr }}</b>
                 <small class="nx-muted">{{ b.estimated ? 'Estimated' : 'As of ' + (b.at! | shortDate) }}</small>
+              } @else if (b.cardAvailable !== null) {
+                <b class="nx-amount">{{ b.cardAvailable | inr }}</b>
+                <small class="nx-muted">Available limit</small>
               } @else {
-                <b class="nx-amount">{{ b.dues | inr }}</b>
+                <b class="nx-amount nx-due">{{ b.dues | inr }}</b>
                 <small class="nx-muted">Card dues (est.)</small>
+              }
+              @if (b.dues > 0 && (b.balance !== null || b.cardAvailable !== null)) {
+                <small class="nx-due">Due {{ b.dues | inr }}</small>
               }
             </a>
           } @empty {

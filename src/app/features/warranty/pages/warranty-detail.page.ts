@@ -57,7 +57,8 @@ const COVER_TYPES: Record<WarrantyCoverage['cover_type'], string> = { extended: 
               <section class="nx-card">
                 <dl class="nx-kv">
                   <dt>Category</dt><dd>{{ cat().label }}</dd>
-                  @if (v.product.serial_number) { <dt>Serial / IMEI</dt><dd class="mono">{{ v.product.serial_number }}</dd> }
+                  @if (v.product.vehicle_number) { <dt>Vehicle number</dt><dd class="mono">{{ v.product.vehicle_number }}</dd> }
+                  @if (v.product.serial_number) { <dt>{{ v.product.category === 'vehicle' ? 'Chassis / engine no.' : 'Serial / IMEI' }}</dt><dd class="mono">{{ v.product.serial_number }}</dd> }
                   @if (v.product.purchase_date) { <dt>Bought on</dt><dd>{{ v.product.purchase_date | longDate }}</dd> }
                   @if (v.product.purchase_price !== null) { <dt>Price</dt><dd>{{ v.product.purchase_price | inr }}</dd> }
                   @if (v.product.seller_name) { <dt>Seller</dt><dd>{{ v.product.seller_name }}</dd> }

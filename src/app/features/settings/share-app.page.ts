@@ -48,7 +48,7 @@ import { AppShareService } from './app-share.service';
           @if (edited()) { <button class="link" type="button" (click)="resetText()">Use the standard message</button> }
         </div>
 
-        <button class="nx-btn" type="button" (click)="share()"><ion-icon name="share-social-outline"></ion-icon> Share Nexora</button>
+        <button class="nx-btn share-main" type="button" (click)="share()"><ion-icon name="share-social-outline"></ion-icon> Share Nexora</button>
         <div class="nx-grid-2">
           <button class="nx-btn outline" type="button" (click)="copy(text(), 'Message copied')"><ion-icon name="copy-outline"></ion-icon> Copy message</button>
           <button class="nx-btn outline" type="button" [disabled]="!picked()" (click)="copy(picked()!.apk_url, 'Download link copied')"><ion-icon name="link-outline"></ion-icon> Copy link</button>

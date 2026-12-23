@@ -143,7 +143,7 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
                     <span class="actions">
                       <button class="nx-btn outline sm" type="button" (click)="confirming.set({ id: u.id, kind: 'reset' })"><ion-icon name="key-outline"></ion-icon> Reset password</button>
                       @if (u.must_change_password && !u.super_admin) {
-                        <button class="nx-btn ghost sm" type="button" (click)="offerLogin(u)"><ion-icon name="paper-plane-outline"></ion-icon> Share login</button>
+                        <button class="nx-btn ghost sm share-login" type="button" (click)="offerLogin(u)"><ion-icon name="paper-plane-outline"></ion-icon> Share login</button>
                       }
                       <button class="nx-btn ghost sm" type="button" (click)="showActivity(u)"><ion-icon name="pulse-outline"></ion-icon> Activity</button>
                       <button class="nx-btn ghost sm" type="button" (click)="compose(u)"><ion-icon name="megaphone-outline"></ion-icon> Message</button>

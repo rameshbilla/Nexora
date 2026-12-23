@@ -160,7 +160,17 @@ export interface WarrantyFilters {
   category: 'all' | WarrantyCategory;
 }
 
-/** Search across name, brand, model, serial, seller, invoice number and provider; then status and category. */
+/** "ts 09-ab 1234 " → "TS 09 AB 1234": upper case, single spaces, hyphens kept as typed. */
+export function normalizeVehicleNumber(v: string): string {
+  return v.toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 20);
+}
+
+/** Vehicle number without spaces or hyphens, so "TS09AB1234" finds "TS 09 AB 1234". */
+export function compactVehicleNumber(v: string): string {
+  return v.toUpperCase().replace(/[\s-]+/g, '');
+}
+
+/** Search across name, brand, model, serial, vehicle number, seller, invoice number and provider; then status and category. */
 export function filterViews(views: readonly WarrantyView[], f: WarrantyFilters): WarrantyView[] {
   const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
   return views.filter((v) => {
@@ -168,7 +178,7 @@ export function filterViews(views: readonly WarrantyView[], f: WarrantyFilters):
     if (f.category !== 'all' && v.product.category !== f.category) return false;
     if (!words.length) return true;
     const p = v.product;
-    const hay = [p.name, p.brand, p.model_number, p.serial_number, p.seller_name, p.invoice_number, p.warranty_provider, WARRANTY_CATEGORIES[p.category]?.label ?? ''].join(' ').toLowerCase();
+    const hay = [p.name, p.brand, p.model_number, p.serial_number, p.vehicle_number ?? '', compactVehicleNumber(p.vehicle_number ?? ''), p.seller_name, p.invoice_number, p.warranty_provider, WARRANTY_CATEGORIES[p.category]?.label ?? ''].join(' ').toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }

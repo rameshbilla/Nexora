@@ -365,6 +365,8 @@ export interface WarrantyProduct extends Owned {
   brand: string;
   model_number: string;
   serial_number: string;
+  /** Registration number, for the Vehicle category ('' otherwise). */
+  vehicle_number: string;
   category: WarrantyCategory;
   purchase_date: IsoDate | null;
   purchase_price: Paise | null;

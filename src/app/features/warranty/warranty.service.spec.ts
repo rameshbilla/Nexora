@@ -15,6 +15,7 @@ const input = (p: Partial<ProductInput> = {}): ProductInput => ({
   brand: 'Dell',
   model_number: '9340',
   serial_number: '',
+  vehicle_number: '',
   category: 'computer',
   purchase_date: '2026-11-01',
   purchase_price: 1_20_000_00,

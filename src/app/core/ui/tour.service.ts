@@ -1,5 +1,5 @@
 import { computed, Injectable, signal } from '@angular/core';
-import { Tour, TourStep, tourFor, TOURS } from '../../shared/domain/tours';
+import { Tour, TourStep, toursFor, TOURS } from '../../shared/domain/tours';
 
 const SEEN_KEY = 'nx.tours.seen';
 const OFF_KEY = 'nx.tours.off';
@@ -54,18 +54,22 @@ export class TourService {
   }
 
   /**
-   * Starts the tour for this screen if the user has not seen it. `exists` decides which
-   * targeted steps are on screen; steps without a target always show.
+   * Starts the first tour of this screen the user has not seen (its own tour, else a
+   * "what's new" tour). `exists` decides which targeted steps are on screen; steps without a
+   * target always show. A tour with nothing on screen waits for a later visit.
    */
   maybeStart(path: string, exists: (selector: string) => boolean): boolean {
     if (this._active() || !this.tipsOn()) return false;
-    const tour = tourFor(path);
-    if (!tour || this.seen().has(tour.key)) return false;
-    const steps = tour.steps.filter((s) => !s.target || exists(s.target));
-    if (!steps.length) return false;
-    this._index.set(0);
-    this._active.set({ tour, steps });
-    return true;
+    const seen = this.seen();
+    for (const tour of toursFor(path)) {
+      if (seen.has(tour.key)) continue;
+      const steps = tour.steps.filter((s) => !s.target || exists(s.target));
+      if (!steps.length || (tour.needsTarget && !steps.some((s) => s.target))) continue;
+      this._index.set(0);
+      this._active.set({ tour, steps });
+      return true;
+    }
+    return false;
   }
 
   next(): void {
@@ -80,7 +84,10 @@ export class TourService {
   /** Ends this screen's tour (finished or skipped): it is not shown again. */
   finish(): void {
     const a = this._active();
-    if (a) this.markSeen(a.tour.key);
+    if (a) {
+      this.markSeen(a.tour.key);
+      for (const k of a.tour.covers ?? []) this.markSeen(k);
+    }
     this._active.set(null);
   }
 

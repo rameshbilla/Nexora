@@ -1,5 +1,5 @@
 import { TourService } from './tour.service';
-import { tourFor } from '../../shared/domain/tours';
+import { tourFor, toursFor } from '../../shared/domain/tours';
 
 describe('TourService', () => {
   beforeEach(() => {
@@ -16,7 +16,7 @@ describe('TourService', () => {
     const t = new TourService();
     expect(t.maybeStart('/tabs/home', (sel) => sel !== 'ion-tab-bar')).toBe(true);
     expect(t.step()!.title).toContain('Welcome');
-    expect(t.total()).toBe(4);
+    expect(t.total()).toBe(7);
     t.finish();
     expect(t.maybeStart('/tabs/home', all)).toBe(false);
     expect(t.maybeStart('/tabs/messages?x=1', all)).toBe(true);
@@ -50,6 +50,36 @@ describe('TourService', () => {
     expect(tourFor('/notes/abc-123/edit')?.key).toBe('note-editor');
     expect(tourFor('/notes/abc-123')).toBeNull();
     expect(tourFor('/notes/trash')).toBeNull();
+  });
+
+  it('shows "what\'s new" on Home to people who already took the Home tour', () => {
+    localStorage.setItem('nx.tours.seen', JSON.stringify(['home']));
+    const t = new TourService();
+    // Nothing new on screen yet (no banks or quick links): wait for a later visit.
+    expect(t.maybeStart('/tabs/home', (sel) => sel === 'ion-tab-bar')).toBe(false);
+    expect(t.maybeStart('/tabs/home', all)).toBe(true);
+    expect(t.active()!.tour.key).toBe('home-new-0.3.6');
+    t.finish();
+    expect(t.maybeStart('/tabs/home', all)).toBe(false);
+  });
+
+  it('new users who finish the full Home tour do not get "what\'s new" too', () => {
+    const t = new TourService();
+    t.maybeStart('/tabs/home', all);
+    t.finish();
+    expect(t.maybeStart('/tabs/home', all)).toBe(false);
+  });
+
+  it('matches the Smart Links and bank screens', () => {
+    expect(tourFor('/links')?.key).toBe('smart-links');
+    expect(tourFor('/links/new?source=sms')?.key).toBe('link-form');
+    expect(tourFor('/links/abc-1')?.key).toBe('link-detail');
+    expect(tourFor('/links/quick-access')?.key).toBe('links-quick-access');
+    expect(tourFor('/links/categories')).toBeNull();
+    expect(tourFor('/finance/accounts')?.key).toBe('banks');
+    expect(tourFor('/finance/accounts/hdfc')?.key).toBe('bank-detail');
+    expect(tourFor('/settings/share-app')?.key).toBe('share-app');
+    expect(toursFor('/tabs/home').map((x) => x.key)).toEqual(['home', 'home-new-0.3.6']);
   });
 
   it('has no tour for screens without one', () => {

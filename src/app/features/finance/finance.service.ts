@@ -43,6 +43,8 @@ export interface BankGroup {
   at: string | null;
   /** Estimated amount owed on this bank's credit cards. */
   dues: Paise;
+  /** Credit limit still available on this bank's cards; null when no card has a limit entered. */
+  cardAvailable: Paise | null;
 }
 
 /** Groups "HDFC Bank", "hdfc" and "HDFC Credit Card" under one bank. */
@@ -131,7 +133,7 @@ export class FinanceService {
       let g = groups.get(key);
       if (!g) {
         const brand = detectBank(a.bank_name);
-        g = { key, name: brand?.name ?? a.bank_name.trim(), brand, accounts: [], balance: null, estimated: true, at: null, dues: 0 };
+        g = { key, name: brand?.name ?? a.bank_name.trim(), brand, accounts: [], balance: null, estimated: true, at: null, dues: 0, cardAvailable: null };
         groups.set(key, g);
       }
       g.accounts.push(a);
@@ -143,7 +145,11 @@ export class FinanceService {
           if (row.at && (!g.at || row.at > g.at)) g.at = row.at;
         }
       }
-      if (a.account_type === 'credit_card') g.dues += this.cardSummary(a).outstanding;
+      if (a.account_type === 'credit_card') {
+        const c = this.cardSummary(a);
+        g.dues += c.outstanding;
+        if (c.available !== null) g.cardAvailable = (g.cardAvailable ?? 0) + c.available;
+      }
     }
     return [...groups.values()].sort((x, y) => (y.balance ?? -Infinity) - (x.balance ?? -Infinity) || x.name.localeCompare(y.name));
   });

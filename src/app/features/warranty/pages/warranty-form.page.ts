@@ -4,7 +4,7 @@ import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { ToastService } from '../../../core/ui/toast.service';
 import { longDate, toIsoDate } from '../../../shared/domain/dates';
 import { parseRupees } from '../../../shared/domain/money';
-import { DEFAULT_REMINDER_DAYS, DOC_ROLES, durationLabel, expiryFrom, guessRole, monthsBetween, normalizeReminderDays, uploadError, WARRANTY_CATEGORIES, WARRANTY_TYPES } from '../../../shared/domain/warranty';
+import { DEFAULT_REMINDER_DAYS, DOC_ROLES, durationLabel, expiryFrom, guessRole, monthsBetween, normalizeReminderDays, normalizeVehicleNumber, uploadError, WARRANTY_CATEGORIES, WARRANTY_TYPES } from '../../../shared/domain/warranty';
 import { StoredDocument, WarrantyCategory, WarrantyDocRole, WarrantyType } from '../../../shared/models/domain';
 import { BackHeaderComponent } from '../../../shared/ui/back-header.component';
 import { errorText, rupeeAmount } from '../../../shared/validators/validators';
@@ -86,8 +86,13 @@ const SCANNED: Array<[keyof WarrantyDraft, string]> = [
             </div>
             <div class="nx-grid-2">
               <div class="nx-field"><label for="w-model">Model number @if (ai('model_number')) { <i class="ai">AI</i> }</label><input id="w-model" formControlName="model_number" maxlength="60" autocapitalize="characters" /></div>
-              <div class="nx-field"><label for="w-serial">Serial / IMEI @if (ai('serial_number')) { <i class="ai">AI</i> }</label><input id="w-serial" formControlName="serial_number" maxlength="80" autocapitalize="characters" /></div>
+              <div class="nx-field"><label for="w-serial">{{ isVehicle() ? 'Chassis / engine no.' : 'Serial / IMEI' }} @if (ai('serial_number')) { <i class="ai">AI</i> }</label><input id="w-serial" formControlName="serial_number" maxlength="80" autocapitalize="characters" /></div>
             </div>
+            @if (isVehicle() || form.controls.vehicle_number.value) {
+              <div class="nx-field"><label for="w-vehicle">Vehicle number</label>
+                <input id="w-vehicle" formControlName="vehicle_number" placeholder="e.g. TS 09 AB 1234" maxlength="20" autocapitalize="characters" autocomplete="off" />
+                @if (err('vehicle_number', 'Vehicle number'); as m) { <span class="err">{{ m }}</span> }</div>
+            }
           </fieldset>
 
           <fieldset class="group">
@@ -239,6 +244,7 @@ export class WarrantyFormPage implements OnInit {
       brand: [''],
       model_number: [''],
       serial_number: [''],
+      vehicle_number: ['', [Validators.maxLength(20), Validators.pattern(/^[A-Za-z0-9 -]*$/)]],
       category: ['other' as WarrantyCategory],
       purchase_date: [''],
       purchase_price: ['', rupeeAmount],
@@ -275,6 +281,7 @@ export class WarrantyFormPage implements OnInit {
       brand: p.brand,
       model_number: p.model_number,
       serial_number: p.serial_number,
+      vehicle_number: p.vehicle_number ?? '',
       category: p.category,
       purchase_date: p.purchase_date ?? '',
       purchase_price: p.purchase_price === null ? '' : String(p.purchase_price / 100),
@@ -298,6 +305,11 @@ export class WarrantyFormPage implements OnInit {
 
   err(name: keyof typeof this.form.controls, label: string) {
     return errorText(this.form.controls[name], label);
+  }
+
+  /** Vehicles get a registration number field. */
+  isVehicle(): boolean {
+    return this.form.controls.category.value === 'vehicle';
   }
 
   ai(name: string): boolean {
@@ -457,6 +469,7 @@ export class WarrantyFormPage implements OnInit {
       brand: v.brand.trim(),
       model_number: v.model_number.trim(),
       serial_number: v.serial_number.trim(),
+      vehicle_number: normalizeVehicleNumber(v.vehicle_number),
       category: v.category,
       purchase_date: v.purchase_date || null,
       purchase_price: v.purchase_price.trim() ? parseRupees(v.purchase_price) : null,

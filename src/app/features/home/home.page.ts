@@ -9,7 +9,8 @@ import { AvatarComponent } from '../../shared/ui/avatar.component';
 import { SparklineComponent } from '../../shared/ui/sparkline.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { BillsService } from '../bills/bills.service';
-import { FinanceService } from '../finance/finance.service';
+import { BankGroup, FinanceService } from '../finance/finance.service';
+import { formatInr } from '../../shared/domain/money';
 import { BankBadgeComponent } from '../finance/bank-badge.component';
 import { SmartLinksService } from '../smart-links/smart-links.service';
 import { LINK_SOURCES, linkIcon } from '../../shared/domain/smart-links';
@@ -118,15 +119,20 @@ import { AppConfigService } from '../../core/config/app-config.service';
 
         @if (finance.banks().length) {
           <div class="nx-section-head"><h2>Banks</h2><a routerLink="/finance/accounts">See all</a></div>
-          <div class="banks" role="list">
+          <div class="banks" role="list" aria-label="Your banks">
             @for (b of finance.banks(); track b.key) {
-              <a class="bank nx-card" role="listitem" [routerLink]="['/finance/accounts', b.key]" [attr.aria-label]="b.name">
+              <a class="bank nx-card" role="listitem" [routerLink]="['/finance/accounts', b.key]" [attr.aria-label]="bankLabel(b)">
                 <nx-bank-badge [brand]="b.brand" [name]="b.name" [size]="40" />
                 <span class="bn">{{ b.name }}</span>
                 @if (b.balance !== null) {
                   <b class="nx-amount" [class.nx-out]="b.balance < 0">{{ hidden() ? '•••' : (b.balance | inr) }}</b>
+                } @else if (b.cardAvailable !== null) {
+                  <b class="nx-amount"><small>Avl limit</small> {{ hidden() ? '•••' : (b.cardAvailable | inr) }}</b>
                 } @else {
-                  <b class="nx-amount"><small>Due</small> {{ hidden() ? '•••' : (b.dues | inr) }}</b>
+                  <b class="nx-amount nx-due"><small>Due</small> {{ hidden() ? '•••' : (b.dues | inr) }}</b>
+                }
+                @if (b.dues > 0 && (b.balance !== null || b.cardAvailable !== null)) {
+                  <small class="nx-due bdue">Due {{ hidden() ? '•••' : (b.dues | inr) }}</small>
                 }
               </a>
             }
@@ -183,7 +189,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
 
         @if (links.quickAccess().length && linksOn()) {
           <div class="nx-section-head"><h2>My Quick Access</h2><a routerLink="/links/quick-access">Manage</a></div>
-          <div class="qa" role="list">
+          <div class="qa" role="list" aria-label="My Quick Access">
             @for (l of links.quickAccess(); track l.id) {
               <button type="button" class="qa-item nx-card" role="listitem" (click)="openLink(l)" [attr.aria-label]="'Open ' + l.title">
                 <span [class]="'nx-tile ' + linkColor(l)" aria-hidden="true"><ion-icon [name]="linkIcon(l)"></ion-icon></span>
@@ -239,6 +245,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
     .bank .bn { font-weight: 600; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .bank b { font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .bank b small { font-size: 11px; font-weight: 500; color: var(--nx-muted); }
+    .bank .bdue { font-size: 11px; font-variant-numeric: tabular-nums; margin-top: -2px; }
     .greet { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
     .ai { background: var(--nx-hero-gradient); color: #fff; box-shadow: 0 6px 14px rgba(91, 63, 228, 0.3); }
     .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -309,6 +316,16 @@ export class HomePage implements OnInit {
   private readonly bills = inject(BillsService);
   readonly insights = inject(InsightsService);
   readonly hidden = signal(false);
+
+  /** Screen-reader text for a bank tile; amounts are left out while they are hidden. */
+  bankLabel(b: BankGroup): string {
+    if (this.hidden()) return b.name;
+    const parts = [b.name];
+    if (b.balance !== null) parts.push(`balance ${formatInr(b.balance)}`);
+    else if (b.cardAvailable !== null) parts.push(`available credit limit ${formatInr(b.cardAvailable)}`);
+    if (b.dues > 0) parts.push(`card dues ${formatInr(b.dues)}`);
+    return parts.join(', ');
+  }
   private readonly config = inject(AppConfigService);
   readonly links = inject(SmartLinksService);
   private readonly router = inject(Router);

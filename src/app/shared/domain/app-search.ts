@@ -379,7 +379,7 @@ function warrantyDocs(d: AppSearchData, today: IsoDate): Doc[] {
       detail: end ? `Warranty ${end >= today ? 'till' : 'ended'} ${longDate(end)} · ${away(end, today)}` : 'Warranty · no expiry date',
       amount: p.purchase_price,
       link: `/warranties/${p.id}`,
-      words: wordsOf(p.name, p.brand, p.model_number, p.serial_number, p.seller_name, p.warranty_provider, p.category),
+      words: wordsOf(p.name, p.brand, p.model_number, p.serial_number, p.vehicle_number ?? '', p.seller_name, p.warranty_provider, p.category),
       when: end ? `The warranty on ${p.name} ${end >= today ? 'ends' : 'ended'} on ${longDate(end)} (${away(end, today)}).` : undefined,
     };
   });

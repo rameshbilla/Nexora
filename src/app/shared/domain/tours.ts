@@ -16,7 +16,25 @@ export interface Tour {
   /** Screen the tour belongs to (URL path without query string). */
   match: (path: string) => boolean;
   steps: TourStep[];
+  /** Other tours this one already explains: finishing it marks them seen too. */
+  covers?: string[];
+  /** Wait for a visit where at least one targeted step is on screen (not just the intro). */
+  needsTarget?: boolean;
 }
+
+/** Smart Links item screen: /links/<id>, not the fixed sub-pages. */
+const LINK_PAGES = new Set(['new', 'categories', 'quick-access']);
+const isLinkDetail = (p: string) => {
+  const m = /^\/links\/([^/]+)$/.exec(p);
+  return !!m && !LINK_PAGES.has(m[1]);
+};
+
+/** Steps for what is new on Home in 0.3.6 (banks row, Smart Links, Quick Access). */
+const HOME_NEW_STEPS: TourStep[] = [
+  { target: '[aria-label="Your banks"]', title: 'Your banks', text: 'Each bank with its balance. Tap a bank to see its accounts, cards and transactions.' },
+  { target: 'a.qk[aria-label^="Smart Links"]', title: 'Smart Links', text: 'Keep Drive files, important emails, SMS, WhatsApp messages and websites in one place.' },
+  { target: '[aria-label="My Quick Access"]', title: 'My Quick Access', text: 'Saved items you open most. One tap opens them.' },
+];
 
 export const TOURS: Tour[] = [
   {
@@ -27,8 +45,17 @@ export const TOURS: Tour[] = [
       { target: 'section.nx-hero.balance', title: 'Total balance', text: 'Money in your bank accounts after all expenses. Credit cards are not included. Tap "Total Balance" to see each account.' },
       { target: 'main .nx-grid-2', title: "This month's income & expenses", text: 'Updated automatically from your bank SMS and e-mails. Tap to open Finance.' },
       { target: '[aria-label="Ask the AI assistant"]', title: 'Ask anything', text: 'Ask "How much did I spend on Swiggy this year?" or "Gmail password". Answers come from your own data.' },
+      ...HOME_NEW_STEPS,
       { target: 'ion-tab-bar', title: 'Main sections', text: 'Home, Messages, Finance, Calendar and Profile. Each shows its own short tour the first time.' },
     ],
+    covers: ['home-new-0.3.6'],
+  },
+  {
+    // People who already took the Home tour see only what is new.
+    key: 'home-new-0.3.6',
+    match: (p) => p === '/tabs/home',
+    needsTarget: true,
+    steps: [{ title: "What's new ✨", text: 'Banks on Home, Smart Links and My Quick Access. A quick look:' }, ...HOME_NEW_STEPS],
   },
   {
     key: 'messages',
@@ -68,6 +95,84 @@ export const TOURS: Tour[] = [
     steps: [
       { target: 'main nav', title: 'Settings & tools', text: 'Passwords, categories, accounts, notifications, privacy, data export and app settings (text size, theme).' },
       { title: 'Tips', text: 'You can replay these tours anytime from App Settings → "Show tips again".' },
+    ],
+  },
+  {
+    key: 'smart-links',
+    match: (p) => p === '/links',
+    steps: [
+      { title: 'Smart Links 🔖', text: 'Save Google Drive files, important emails, SMS and WhatsApp messages, websites and documents, and open them in one tap. Only the link or text you save is kept; nothing is copied.' },
+      { target: '[aria-label="Quick add"]', title: 'Quick add', text: 'Tap + and choose what to save: Drive, Gmail, SMS, WhatsApp, website or another document.' },
+      { target: '[aria-label="Search saved items"]', title: 'Search', text: 'Find anything by title, tag, sender, contact or website. Type #tag to see one tag.' },
+      { target: '[aria-label="Filters"]', title: 'Filters & sort', text: 'Narrow by category, source, date added, favorites, important or pinned, and change the order.' },
+      { target: '[aria-label="Sections"]', title: 'Sections', text: 'Drive, Emails, SMS, WhatsApp, Websites and Documents, plus Favorites, Important, Pinned, Recently opened and Expiring.' },
+      { target: 'nx-link-card [aria-label^="More actions"]', title: 'Item actions', text: 'Tap ⋮ to favorite, mark important, pin, put on Home, share, copy, edit or delete.' },
+      { target: '[aria-label="My Quick Access on Home"]', title: 'My Quick Access', text: 'Choose which items show on Home and in what order.' },
+      { target: '[aria-label="Categories"]', title: 'Categories', text: 'Add, rename or remove categories. Removing one never deletes your items.' },
+    ],
+  },
+  {
+    key: 'link-form',
+    match: (p) => p === '/links/new',
+    steps: [
+      { target: '[aria-label="What are you saving?"]', title: 'What are you saving?', text: 'The form changes to fit: a link for Drive and websites, the text for SMS and WhatsApp.' },
+      { target: 'button.pick', title: 'Pick, don’t type', text: 'Choose an email from your connected Gmail or an SMS Nexora already imported, and the details fill in.' },
+      { target: 'section.exp', title: 'Expiry reminders', text: 'For policies, licences and subscriptions: set the expiry date and when to be reminded. It also shows on the Calendar.' },
+      { target: '.flags', title: 'Favorite, important, pin', text: 'Mark it now, or later from the item. "Show on Home" adds it to My Quick Access.' },
+      { title: 'Your privacy 🔒', text: 'OTPs and verification codes are never saved. Tip: share a link from Chrome, Drive or Gmail to Nexora to save it straight away.' },
+    ],
+  },
+  {
+    key: 'link-detail',
+    match: isLinkDetail,
+    steps: [
+      { target: '[aria-label="Status"]', title: 'Quick switches', text: 'Favorite, Important, Pinned and On Home, one tap each.' },
+      { target: 'nx-back-header [aria-label="Share"]', title: 'Share', text: 'Send the title and link (or the saved message) to WhatsApp or any app. Your personal notes stay private.' },
+      { target: 'section.exp', title: 'Renew', text: 'When you renew a policy or licence, tap "Mark as renewed" and pick the new date. The old date stays in the history.' },
+    ],
+  },
+  {
+    key: 'links-quick-access',
+    match: (p) => p === '/links/quick-access',
+    steps: [
+      { title: 'My Quick Access 🏠', text: 'These items show on Home. Use the arrows to reorder, ✕ to remove, and the list below to add more.' },
+      { target: '[aria-label="Share all quick links"]', title: 'Share them all', text: 'Send every quick link in one message.' },
+    ],
+  },
+  {
+    key: 'banks',
+    match: (p) => p === '/finance/accounts',
+    steps: [
+      { target: '[aria-label="Your banks"]', title: 'Your banks', text: 'Each bank with the balance available, from your bank SMS. Tap a bank to see everything in it.' },
+      { target: '[aria-label="Add account"]', title: 'Add an account', text: 'Add a bank account with its last 4 digits so alerts are matched to it.' },
+    ],
+  },
+  {
+    key: 'bank-detail',
+    match: (p) => /^\/finance\/accounts\/[^/]+$/.test(p),
+    steps: [
+      { target: 'main .hero', title: 'Balance', text: 'Money available in this bank, and card dues if it has credit cards.' },
+      { target: 'nx-bank-share', title: 'Share account details', text: 'Add the account number, IFSC and branch once (kept on this phone only), then share them to receive money.' },
+      { target: '[aria-label="Share account number and IFSC"]', title: 'Share in one tap', text: 'Sends the account details of this bank to WhatsApp or any app.' },
+      { target: 'nx-flip-card', title: 'Cards', text: 'This bank’s debit and credit cards. Tap a card to flip it; CVV and PINs need your fingerprint.' },
+      { target: '[aria-label="Month summary"]', title: 'Transactions', text: 'Money in and out on this bank’s accounts and cards, month by month.' },
+    ],
+  },
+  {
+    key: 'share-app',
+    match: (p) => p === '/settings/share-app',
+    steps: [
+      { target: '[aria-label="Version to share"]', title: 'Pick a version', text: 'The newest version is chosen. Only the latest versions can still be downloaded.' },
+      { target: '#sa-text', title: 'Your message', text: 'What Nexora does, the download link and how to install. Change the words if you like.' },
+      { target: 'button.share-main', title: 'Share', text: 'Send it on WhatsApp, SMS or email.' },
+    ],
+  },
+  {
+    key: 'admin-share-login',
+    match: (p) => p === '/admin',
+    steps: [
+      { target: 'section.create', title: 'New users', text: 'After you create a user (or reset a password), a card lets you share the username, password, download link and about Nexora in one message.' },
+      { target: 'button.share-login', title: 'Share login', text: 'Users still on the default password have this button, to send their sign-in details again.' },
     ],
   },
   {
@@ -117,6 +222,11 @@ export const TOURS: Tour[] = [
 ];
 
 export function tourFor(path: string): Tour | null {
+  return toursFor(path)[0] ?? null;
+}
+
+/** Every tour of a screen, in order (a screen can have its own tour plus a "what's new" one). */
+export function toursFor(path: string): Tour[] {
   const p = path.split('?')[0].split('#')[0];
-  return TOURS.find((t) => t.match(p)) ?? null;
+  return TOURS.filter((t) => t.match(p));
 }
