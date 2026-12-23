@@ -60,6 +60,11 @@ export interface FinanceAlertPrefs {
   bank_interest: boolean;
   bank_interest_time: string;
   monthly_summary: boolean;
+  /** Morning / evening summary notifications (Phase 1: daily summary). */
+  morning_summary: boolean;
+  morning_time: string;
+  evening_summary: boolean;
+  evening_time: string;
 }
 
 export type ConsentType = 'terms' | 'privacy' | 'ai_processing' | 'email_access' | 'sms_access';
@@ -321,7 +326,7 @@ export interface NetWorthItem extends Owned {
   note: string;
 }
 
-export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault' | 'note' | 'chit' | 'lending' | 'interest' | 'event' | 'link';
+export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault' | 'note' | 'chit' | 'lending' | 'interest' | 'event' | 'link' | 'task';
 
 export interface Reminder extends Owned {
   entity_type: ReminderEntity;
@@ -573,6 +578,39 @@ export interface SmartLinkCategory extends Owned {
   icon: string;
   color: TileColor;
   sort_order: number;
+}
+
+export type TaskPriority = 'low' | 'medium' | 'high';
+export type TaskCategory = 'personal' | 'work' | 'home' | 'shopping' | 'health' | 'finance' | 'study' | 'family' | 'other';
+
+/** A to-do. A repeating task is one row whose due_date moves on when it is ticked off. */
+export interface Task extends Owned {
+  title: string;
+  notes: string;
+  priority: TaskPriority;
+  category: TaskCategory;
+  /** Null: no date ("Someday"). */
+  due_date: IsoDate | null;
+  /** "HH:MM", only with a due date. */
+  due_time: string | null;
+  recurrence: EventRecurrence;
+  repeat_interval: number;
+  repeat_weekdays: number[];
+  /** First date of the repeat rule. */
+  repeat_start: IsoDate | null;
+  repeat_until: IsoDate | null;
+  reminders_on: boolean;
+  remind_before_min: number;
+  /** Set when a one-time task is done, or a repeating task has no dates left. */
+  completed_at: IsoDateTime | null;
+}
+
+/** One time a task (or one occurrence of a repeating task) was ticked off: the history. */
+export interface TaskCompletion extends Owned {
+  task_id: Uuid;
+  occurrence_date: IsoDate | null;
+  title: string;
+  completed_at: IsoDateTime;
 }
 
 /** A saved reference (URL, ids, pasted text) to a Drive file, email, message, website or document. */
@@ -870,6 +908,8 @@ export interface Tables {
   calendar_event_exceptions: CalendarEventException;
   smart_link_categories: SmartLinkCategory;
   smart_links: SmartLink;
+  tasks: Task;
+  task_completions: TaskCompletion;
 }
 
 export type TableName = keyof Tables;

@@ -9,6 +9,7 @@ export interface HomeShortcut {
 }
 
 export const HOME_SHORTCUTS: readonly HomeShortcut[] = [
+  { id: 'tasks', link: '/tasks', icon: 'checkbox-outline', color: 'green', label: 'Tasks', hint: 'Today’s to-dos, repeats and reminders' },
   { id: 'money', link: '/money', icon: 'wallet-outline', color: 'blue', label: 'Daily Money', hint: 'Income, expenses and transfers' },
   { id: 'chits', link: '/chits', icon: 'people-outline', color: 'violet', label: 'Chits', hint: 'Chit funds and instalments' },
   { id: 'lending', link: '/lending', icon: 'cash-outline', color: 'green', label: 'Lending', hint: 'Money lent and borrowed, with interest' },

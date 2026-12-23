@@ -7,6 +7,7 @@ import { buildReminderDrafts } from '../../shared/domain/reminders';
 import { deadlines } from '../../shared/domain/personal-vault';
 import { noteReminderDrafts } from '../../shared/domain/notes';
 import { linkDueEvents, linkReminderDrafts } from '../../shared/domain/smart-links';
+import { taskReminderDrafts } from '../../shared/domain/tasks';
 import { eventReminderDrafts } from '../../shared/domain/events';
 import { lendingDueEvents } from '../../shared/domain/lending-calendar';
 import { chitDueEvents } from '../../shared/domain/chit-calendar';
@@ -16,6 +17,7 @@ import { IsoDate, Paise } from '../../shared/models/domain';
 import { SecureStore } from '../../core/native/secure-storage';
 import { BillsService } from '../bills/bills.service';
 import { FinanceAlertsService } from '../money/shared/finance-alerts.service';
+import { DailySummaryService } from '../tasks/daily-summary.service';
 
 const HIDDEN_KEY = 'calendar.hidden';
 const HIDE_PAID_KEY = 'calendar.hidePaid';
@@ -54,6 +56,7 @@ export class CalendarService {
   private readonly settings = inject(SettingsService);
   private readonly scheduler = inject(ReminderSchedulerService);
   private readonly financeAlerts = inject(FinanceAlertsService);
+  private readonly summaries = inject(DailySummaryService);
 
   readonly month = signal(startOfMonth(new Date()));
   readonly selected = signal<IsoDate>(toIsoDate(new Date()));
@@ -384,7 +387,7 @@ export class CalendarService {
   /** Rebuilds on-device notifications for every open commitment (idempotent). */
   async scheduleNotifications(): Promise<number> {
     // Unlisted reminders are cancelled on sync, so warranties must be loaded first.
-    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load(), this.store.notes.load(), this.store.calendarEvents.load(), this.store.eventExceptions.load(), this.store.smartLinks.load()]).catch(() => undefined);
+    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load(), this.store.notes.load(), this.store.calendarEvents.load(), this.store.eventExceptions.load(), this.store.smartLinks.load(), this.store.tasks.load()]).catch(() => undefined);
     const s = this.settings.settings();
     const drafts = buildReminderDrafts(
       {
@@ -402,11 +405,14 @@ export class CalendarService {
     drafts.push(...noteReminderDrafts(this.store.notes.items()));
     // Smart Links expiry dates, at the lead days chosen on each link.
     drafts.push(...linkReminderDrafts(this.store.smartLinks.items()));
+    // Open tasks: the current date of each, at its time (or 09:00) minus the chosen minutes.
+    drafts.push(...taskReminderDrafts(this.store.tasks.items()));
     // Birthdays, anniversaries and other events: the next occurrences only, at the chosen time.
     drafts.push(...eventReminderDrafts(this.store.calendarEvents.items(), this.store.eventExceptions.items()));
     // Chit instalments, lending collections and repayments (each category can be turned off).
     drafts.push(...(await this.financeAlerts.drafts().catch(() => [])));
     void this.financeAlerts.syncDaily().catch(() => undefined);
+    void this.summaries.sync((from, to) => this.dueEventsBetween(from, to)).catch(() => undefined);
     return this.scheduler.sync(drafts, { start: s?.quiet_hours_start ?? null, end: s?.quiet_hours_end ?? null });
   }
 }

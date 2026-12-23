@@ -76,6 +76,8 @@ function linkFor(d: ReminderDraft): string {
       return `/lending/${d.entity_id}`;
     case 'interest':
       return `/bank-interest/${d.entity_id}`;
+    case 'task':
+      return `/tasks/${d.entity_id}`;
     case 'link':
       return `/links/${d.entity_id}`;
     case 'event':

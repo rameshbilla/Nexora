@@ -29,8 +29,10 @@ const isLinkDetail = (p: string) => {
   return !!m && !LINK_PAGES.has(m[1]);
 };
 
-/** Steps for what is new on Home in 0.3.6 (banks row, Smart Links, Quick Access). */
+/** Steps for what is new on Home in 0.3.7 (Quick add, Today, banks row, Smart Links, Quick Access). */
 const HOME_NEW_STEPS: TourStep[] = [
+  { target: 'nx-home [aria-label="Quick add"]', title: 'Quick add ➕', text: 'Add an expense, income, task, note, event, reminder, document, Smart Link or loan payment from one place.' },
+  { target: '[aria-label="Today\'s tasks"]', title: 'Today', text: 'Tasks due today and overdue. Tap the circle to tick one off.' },
   { target: '[aria-label="Your banks"]', title: 'Your banks', text: 'Each bank with its balance. Tap a bank to see its accounts, cards and transactions.' },
   { target: 'a.qk[aria-label^="Smart Links"]', title: 'Smart Links', text: 'Keep Drive files, important emails, SMS, WhatsApp messages and websites in one place.' },
   { target: '[aria-label="My Quick Access"]', title: 'My Quick Access', text: 'Saved items you open most. One tap opens them.' },
@@ -48,14 +50,14 @@ export const TOURS: Tour[] = [
       ...HOME_NEW_STEPS,
       { target: 'ion-tab-bar', title: 'Main sections', text: 'Home, Messages, Finance, Calendar and Profile. Each shows its own short tour the first time.' },
     ],
-    covers: ['home-new-0.3.6'],
+    covers: ['home-new-0.3.7'],
   },
   {
     // People who already took the Home tour see only what is new.
-    key: 'home-new-0.3.6',
+    key: 'home-new-0.3.7',
     match: (p) => p === '/tabs/home',
     needsTarget: true,
-    steps: [{ title: "What's new ✨", text: 'Banks on Home, Smart Links and My Quick Access. A quick look:' }, ...HOME_NEW_STEPS],
+    steps: [{ title: "What's new ✨", text: 'Quick add, Tasks, banks on Home, Smart Links and My Quick Access. A quick look:' }, ...HOME_NEW_STEPS],
   },
   {
     key: 'messages',
@@ -95,6 +97,28 @@ export const TOURS: Tour[] = [
     steps: [
       { target: 'main nav', title: 'Settings & tools', text: 'Passwords, categories, accounts, notifications, privacy, data export and app settings (text size, theme).' },
       { title: 'Tips', text: 'You can replay these tours anytime from App Settings → "Show tips again".' },
+    ],
+  },
+  {
+    key: 'tasks',
+    match: (p) => p === '/tasks',
+    steps: [
+      { title: 'Tasks ✅', text: 'Your to-dos for today and later, with priorities, repeats and reminders.' },
+      { target: '[aria-label="Add a task for today"]', title: 'Add in one line', text: 'Type and press Add: it is due today. Use + for a date, time, repeat or reminder.' },
+      { target: 'nx-task-row .tick', title: 'Tick it off', text: 'Tap the circle when it is done. A repeating task moves to its next date; Undo is on the message.' },
+      { target: '[aria-label="Task lists"]', title: 'Lists', text: 'Today (with overdue), Upcoming, No date, All open, and Completed: the history of everything you finished.' },
+      { target: '[aria-label="Task filters"]', title: 'Search & filter', text: 'Find tasks by word, category or priority.' },
+      { target: '[aria-label="New task"]', title: 'New task', text: 'Add a task with date, time, priority, category, repeat and reminder.' },
+    ],
+  },
+  {
+    key: 'task-form',
+    match: (p) => p === '/tasks/new',
+    steps: [
+      { target: '[aria-label="Due date"]', title: 'When', text: 'Today, tomorrow, any date, or no date. Add a time if it matters.' },
+      { target: '[aria-label="Priority"]', title: 'Priority', text: 'High-priority tasks show a red flag and come first.' },
+      { target: '#tf-rep', title: 'Repeat', text: 'Daily, weekly (pick the days), monthly or yearly, every 1 or more. Past times you did it stay in the history.' },
+      { title: 'Reminder 🔔', text: 'The phone reminds you at the time (or 9:00 AM), or earlier if you choose. Morning and evening summaries are in Settings → Notifications.' },
     ],
   },
   {

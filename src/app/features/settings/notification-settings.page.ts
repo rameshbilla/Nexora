@@ -37,6 +37,20 @@ const LEAD_OPTIONS = [7, 3, 1, 0];
             <div class="nx-field"><label for="qh-e">Until</label><input id="qh-e" type="time" [value]="settings.settings()?.quiet_hours_end ?? ''" (change)="setQuiet('quiet_hours_end', $any($event.target).value)" /></div>
           </div>
         </section>
+        <section class="nx-card" aria-label="Daily summary">
+          <h2>Daily summary</h2>
+          <p class="nx-muted small">A short note with your tasks, payments and events for the day, and in the evening what you finished and spent. Off by default.</p>
+          <div class="opts">
+            <div class="row">
+              <label class="check"><input type="checkbox" [checked]="fin().morning_summary" (change)="setFin({ morning_summary: $any($event.target).checked })" /> Morning summary</label>
+              @if (fin().morning_summary) { <input class="time" type="time" aria-label="Morning summary time" [value]="fin().morning_time" (change)="setTime('morning_time', $any($event.target).value)" /> }
+            </div>
+            <div class="row">
+              <label class="check"><input type="checkbox" [checked]="fin().evening_summary" (change)="setFin({ evening_summary: $any($event.target).checked })" /> Evening summary</label>
+              @if (fin().evening_summary) { <input class="time" type="time" aria-label="Evening summary time" [value]="fin().evening_time" (change)="setTime('evening_time', $any($event.target).value)" /> }
+            </div>
+          </div>
+        </section>
         <section class="nx-card">
           <h2>Finance reminders</h2>
           <p class="nx-muted small">Chit, lending and bank interest reminders use the days set for each chit or record. Each is sent once.</p>
@@ -105,7 +119,7 @@ export class NotificationSettingsPage implements OnInit {
     }
   }
 
-  setTime(key: 'daily_expense_time' | 'bank_interest_time', value: string): Promise<void> | void {
+  setTime(key: 'daily_expense_time' | 'bank_interest_time' | 'morning_time' | 'evening_time', value: string): Promise<void> | void {
     if (/^\d{2}:\d{2}$/.test(value)) return this.setFin({ [key]: value });
   }
 

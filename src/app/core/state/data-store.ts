@@ -63,6 +63,8 @@ export class DataStore {
   // Smart Links. Categories include removed ones so links that kept them still show the name.
   readonly smartLinkCategories = new Collection(this.gw, 'smart_link_categories', { orderBy: 'sort_order', ascending: true, includeDeleted: true });
   readonly smartLinks = new Collection(this.gw, 'smart_links', { orderBy: 'created_at' });
+  readonly tasks = new Collection(this.gw, 'tasks', { orderBy: 'created_at' });
+  readonly taskCompletions = new Collection(this.gw, 'task_completions', { orderBy: 'completed_at' });
   /** EMIs the user marked paid / not paid by hand (one row per loan instalment). */
   readonly emiPayments = new Collection(this.gw, 'emi_payments', { orderBy: 'due_date', ascending: true });
 
@@ -114,6 +116,8 @@ export class DataStore {
     this.eventExceptions,
     this.smartLinkCategories,
     this.smartLinks,
+    this.tasks,
+    this.taskCompletions,
   ] as const;
 
   /** Loads the tables that the Home dashboard needs. */

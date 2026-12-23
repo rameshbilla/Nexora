@@ -10,6 +10,13 @@ import { SparklineComponent } from '../../shared/ui/sparkline.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { BillsService } from '../bills/bills.service';
 import { BankGroup, FinanceService } from '../finance/finance.service';
+import { TasksService } from '../tasks/tasks.service';
+import { TaskRowComponent } from '../tasks/task-row.component';
+import { QuickAddComponent } from './quick-add.component';
+import { ToastService } from '../../core/ui/toast.service';
+import { dueLabel } from '../../shared/domain/tasks';
+import { todayIso } from '../../shared/domain/day-math';
+import { Task } from '../../shared/models/domain';
 import { formatInr } from '../../shared/domain/money';
 import { BankBadgeComponent } from '../finance/bank-badge.component';
 import { SmartLinksService } from '../smart-links/smart-links.service';
@@ -23,7 +30,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
 
 @Component({
   selector: 'nx-home',
-  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankBadgeComponent],
+  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankBadgeComponent, TaskRowComponent, QuickAddComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -38,6 +45,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
           </div>
         </div>
         <div class="actions">
+          <button class="nx-icon-btn" type="button" (click)="adding.set(true)" aria-label="Quick add"><ion-icon name="add"></ion-icon></button>
           <a class="nx-icon-btn ai" routerLink="/assistant" aria-label="Ask the AI assistant"><ion-icon name="sparkles"></ion-icon></a>
           <a class="nx-icon-btn" routerLink="/notifications" [attr.aria-label]="'Notifications, ' + dash.unreadNotifications() + ' unread'">
             <ion-icon name="notifications-outline"></ion-icon>
@@ -116,6 +124,26 @@ import { AppConfigService } from '../../core/config/app-config.service';
             @if (dash.sheet().rows.length) { <a class="sheet-link" routerLink="/finance/accounts"><ion-icon name="call-outline" aria-hidden="true"></ion-icon> Check latest balance by missed call (free)</a> }
           }
         </section>
+
+        @if (tasksOn() && (tasks.tasks().length || tasks.history().length)) {
+          <section class="today" aria-label="Today's tasks">
+            <div class="nx-section-head">
+              <h2>Today</h2>
+              <a routerLink="/tasks">{{ tasks.todayList().length ? 'All tasks' : 'Open Tasks' }}</a>
+            </div>
+            @if (tasks.todayList().length) {
+              <div class="tlist">
+                @for (t of tasks.todayList().slice(0, 4); track t.id) { <nx-task-row [task]="t" [busy]="ticking() === t.id" (toggle)="tick($event)" /> }
+              </div>
+              @if (tasks.todayList().length > 4) { <a class="more" routerLink="/tasks">+ {{ tasks.todayList().length - 4 }} more</a> }
+            } @else {
+              <a class="nx-card tdone" routerLink="/tasks/new" [queryParams]="{ date: today }">
+                <ion-icon name="checkmark-done-outline" aria-hidden="true"></ion-icon>
+                <span>{{ tasks.doneToday().length ? 'All done for today · ' + tasks.doneToday().length + ' completed' : 'Nothing due today' }}<small>Tap to add a task</small></span>
+              </a>
+            }
+          </section>
+        }
 
         @if (finance.banks().length) {
           <div class="nx-section-head"><h2>Banks</h2><a routerLink="/finance/accounts">See all</a></div>
@@ -232,12 +260,19 @@ import { AppConfigService } from '../../core/config/app-config.service';
           <ion-icon name="chevron-forward" class="nx-muted"></ion-icon>
         </a>
       </main>
+      @if (adding()) { <nx-quick-add slot="fixed" (closed)="adding.set(false)" /> }
     </ion-content>
   `,
   styles: `
     .qa { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
     .qa-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 0; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
     .qa-t { font-size: 12px; font-weight: 500; text-align: center; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; }
+    .tlist { display: flex; flex-direction: column; gap: 8px; }
+    .more { display: block; text-align: center; font-size: 13px; color: var(--nx-primary); text-decoration: none; padding: 4px; }
+    .tdone { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+    .tdone ion-icon { font-size: 26px; color: var(--nx-success); flex: none; }
+    .tdone span { display: flex; flex-direction: column; font-size: 14px; font-weight: 500; }
+    .tdone small { font-size: 12px; color: var(--nx-muted); font-weight: 400; }
     .banks { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 6px; margin: 0 -2px; scrollbar-width: none; }
     .banks::-webkit-scrollbar { display: none; }
     .bank { flex: 0 0 132px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; text-decoration: none; color: inherit; min-width: 0; }
@@ -331,6 +366,28 @@ export class HomePage implements OnInit {
   private readonly router = inject(Router);
   /** Hidden when an admin has switched Smart Links off. */
   readonly linksOn = computed(() => this.config.isAvailable('/links'));
+  readonly tasksOn = computed(() => this.config.isAvailable('/tasks'));
+  readonly tasks = inject(TasksService);
+  private readonly toast = inject(ToastService);
+  readonly today = todayIso();
+  readonly adding = signal(false);
+  readonly ticking = signal<string | null>(null);
+
+  /** Ticks a task off from Home, with Undo. */
+  async tick(t: Task): Promise<void> {
+    if (this.ticking()) return;
+    this.ticking.set(t.id);
+    try {
+      const { next } = await this.tasks.complete(t);
+      const c = this.tasks.lastCompletion(t.id);
+      const msg = next ? `Done. Next: ${dueLabel(next, todayIso())}` : 'Done';
+      if (c) await this.toast.withAction(msg, 'Undo', () => this.tasks.undo(c));
+    } catch (e) {
+      await this.toast.error(e);
+    } finally {
+      this.ticking.set(null);
+    }
+  }
   /** Shortcut icons in a grid, in the user's chosen order, without hidden or switched-off features. */
   readonly quick = computed(() => {
     const p = this.config.prefs();
@@ -366,7 +423,7 @@ export class HomePage implements OnInit {
   }
 
   async load(force = false): Promise<void> {
-    await Promise.all([this.dash.load(force), this.finance.load(force), this.bills.load(force), this.links.load(force).catch(() => undefined)]);
+    await Promise.all([this.dash.load(force), this.finance.load(force), this.bills.load(force), this.links.load(force).catch(() => undefined), this.tasks.load(force).catch(() => undefined)]);
   }
 
   linkIcon(l: SmartLink): string {

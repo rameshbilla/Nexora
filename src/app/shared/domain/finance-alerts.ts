@@ -19,6 +19,10 @@ export const DEFAULT_FINANCE_ALERTS: FinanceAlertPrefs = {
   bank_interest: false,
   bank_interest_time: '10:00',
   monthly_summary: true,
+  morning_summary: false,
+  morning_time: '07:30',
+  evening_summary: false,
+  evening_time: '20:30',
 };
 
 export function alertPrefs(stored: Partial<FinanceAlertPrefs> | null | undefined): FinanceAlertPrefs {
@@ -26,6 +30,8 @@ export function alertPrefs(stored: Partial<FinanceAlertPrefs> | null | undefined
   const time = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (!time.test(p.daily_expense_time)) p.daily_expense_time = DEFAULT_FINANCE_ALERTS.daily_expense_time;
   if (!time.test(p.bank_interest_time)) p.bank_interest_time = DEFAULT_FINANCE_ALERTS.bank_interest_time;
+  if (!time.test(p.morning_time)) p.morning_time = DEFAULT_FINANCE_ALERTS.morning_time;
+  if (!time.test(p.evening_time)) p.evening_time = DEFAULT_FINANCE_ALERTS.evening_time;
   return p;
 }
 
