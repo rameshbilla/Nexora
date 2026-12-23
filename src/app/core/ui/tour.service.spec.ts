@@ -81,6 +81,8 @@ describe('TourService', () => {
     expect(tourFor('/settings/share-app')?.key).toBe('share-app');
     expect(tourFor('/tasks')?.key).toBe('tasks');
     expect(tourFor('/reports')?.key).toBe('reports');
+    expect(tourFor('/finance/cards/abc')?.key).toBe('card-emis');
+    expect(tourFor('/finance/cards/new')).toBeNull();
     expect(tourFor('/tasks/new?reminder=1')?.key).toBe('task-form');
     expect(tourFor('/tasks/abc')).toBeNull();
     expect(toursFor('/tabs/home').map((x) => x.key)).toEqual(['home', 'home-new-0.3.7']);

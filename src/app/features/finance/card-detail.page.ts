@@ -4,7 +4,8 @@ import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { CardVaultService } from '../../core/security/card-vault.service';
 import { ToastService } from '../../core/ui/toast.service';
-import { monthLabel, shortDate } from '../../shared/domain/dates';
+import { monthLabel, shortDate, toIsoDate } from '../../shared/domain/dates';
+import { emiStatus } from '../../shared/domain/card-emi';
 import { BILL_STATUS_LABEL, BillView } from '../../shared/domain/bill-status';
 import { BillStatus, Transaction } from '../../shared/models/domain';
 import { BillsService } from '../bills/bills.service';
@@ -114,6 +115,22 @@ type CardTab = 'spends' | 'payments' | 'all';
             </section>
           }
 
+          @if (s.card.account_type === 'credit_card') {
+            <section class="nx-card emis" aria-label="Card EMIs">
+              <div class="bh"><h3><ion-icon name="calendar-number-outline"></ion-icon> EMIs</h3>
+                <a class="nx-btn sm outline" routerLink="/finance/emis/new" [queryParams]="{ card: id() }">+ Add EMI</a></div>
+              @for (v of emis(); track v.emi.id) {
+                <a class="nx-row slim" [routerLink]="['/finance/emis', v.emi.id]">
+                  <span class="body"><span class="title">{{ v.emi.title }}</span>
+                    <span class="sub">{{ v.st.done ? 'Completed' : v.st.billedCount + ' of ' + v.st.schedule.length + ' billed' }}@if (v.st.next; as n) { · next {{ date(n.date) }} }@if (!v.st.done) { · {{ v.st.remaining | inr }} left }</span></span>
+                  <span class="trail">{{ v.emi.emi_amount | inr }}/mo</span>
+                </a>
+              } @empty {
+                <p class="nx-muted small">Bought something on EMI with this card? Add it here, or open the purchase and tap "Convert to EMI". Only the monthly EMI then counts in the payable, and the amount left still blocks your limit.</p>
+              }
+            </section>
+          }
+
           <div class="nx-section-head">
             <h2>{{ month() }}</h2>
             <div class="month">
@@ -190,16 +207,22 @@ type CardTab = 'spends' | 'payments' | 'all';
     .bform .btns { grid-column: 1 / -1; }
     .past { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--nx-line, rgba(0,0,0,.08)); padding-top: 8px; }
     .slim { padding: 6px 0; background: none; box-shadow: none; }
+    .emis { display: flex; flex-direction: column; gap: 6px; }
   `,
 })
 export class CardDetailPage implements OnInit {
-  /** "Spends ₹12,000 − payments & refunds ₹2,000 − bill payments ₹5,000" (and the amount entered when added). */
+  /** How the payable adds up: spends, bill payments, EMIs; refunds are listed but not deducted. */
   howText(s: CardSummary): string {
     const b = s.breakdown;
     const parts = b.opening ? [`Due when added ${formatInr(b.opening)}`, `+ spends since then ${formatInr(b.spends)}`] : [`All card spends ${formatInr(b.spends)}`];
-    if (b.credits) parts.push(`− payments & refunds on the card ${formatInr(b.credits)}`);
+    if (b.credits) parts.push(`− bill payments on the card ${formatInr(b.credits)}`);
     if (b.billPayments) parts.push(`− bill payments ${formatInr(b.billPayments)}`);
-    return `${parts.join(' ')}. It stays payable until the bill is paid.`;
+    if (b.emiRemoved) parts.push(`− purchases on EMI ${formatInr(b.emiRemoved)}`);
+    if (b.emiBilled) parts.push(`+ EMIs billed so far ${formatInr(b.emiBilled)}`);
+    let text = `${parts.join(' ')}. It stays payable until the bill is paid.`;
+    if (b.refunds) text += ` Refunds ${formatInr(b.refunds)} are not deducted: banks adjust them in a later statement.`;
+    if (b.emiBlocked) text += ` EMI principal still to come (${formatInr(b.emiBlocked)}) blocks the limit.`;
+    return text;
   }
 
   readonly photos = inject(FinanceFilesService);
@@ -300,8 +323,18 @@ export class CardDetailPage implements OnInit {
   });
   readonly list = computed(() => this.inMonth().filter((t) => this.tab() === 'all' || (this.tab() === 'spends' ? t.direction === 'debit' : t.direction === 'credit')));
 
+  /** This card's EMIs with their progress, running ones first. */
+  readonly emis = computed(() => {
+    const today = toIsoDate(new Date());
+    return this.svc
+      .cardEmis(this.id())
+      .map((emi) => ({ emi, st: emiStatus(emi, today) }))
+      .sort((a, b) => Number(a.st.done) - Number(b.st.done) || a.emi.first_emi_date.localeCompare(b.emi.first_emi_date));
+  });
+
   ngOnInit(): void {
     void this.svc.load();
+    void this.svc.loadEmis().catch(() => undefined);
     void this.bills.load();
   }
 

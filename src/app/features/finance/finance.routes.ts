@@ -7,6 +7,8 @@ export const FINANCE_ROUTES: Routes = [
   { path: 'cards/new', loadComponent: () => import('./card-form.page').then((m) => m.CardFormPage) },
   { path: 'cards/:id', loadComponent: () => import('./card-detail.page').then((m) => m.CardDetailPage) },
   { path: 'cards/:id/edit', loadComponent: () => import('./card-form.page').then((m) => m.CardFormPage) },
+  { path: 'emis/new', loadComponent: () => import('./card-emi-form.page').then((m) => m.CardEmiFormPage) },
+  { path: 'emis/:id', loadComponent: () => import('./card-emi-form.page').then((m) => m.CardEmiFormPage) },
   { path: 'categories', loadComponent: () => import('./categories.page').then((m) => m.CategoriesPage) },
   { path: 'accounts', loadComponent: () => import('./bank-accounts.page').then((m) => m.BankAccountsPage) },
   { path: 'accounts/:key', loadComponent: () => import('./bank-detail.page').then((m) => m.BankDetailPage) },

@@ -11,6 +11,7 @@ import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
 import { PoliciesService } from '../policies/policies.service';
 import { FinanceService } from './finance.service';
+import { isCardPaymentCredit } from '../../shared/domain/card-emi';
 
 interface Party {
   name: string;
@@ -117,6 +118,25 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
             <p class="nx-muted small">The original message is no longer stored (messages are kept for the period set in Privacy settings).</p>
           }
 
+          @if (onCreditCard()) {
+            <section class="nx-card cc" aria-label="Credit card">
+              @if (t.direction === 'debit') {
+                @if (emi(); as e) {
+                  <span><ion-icon name="calendar-number-outline"></ion-icon> On EMI: {{ e.emi_amount | inr }} a month for {{ e.tenure_months }} months. Only the EMIs count in the card's payable.</span>
+                  <a class="nx-btn sm outline" [routerLink]="['/finance/emis', e.id]">View EMI</a>
+                } @else {
+                  <span class="nx-muted">Bought on EMI? Convert it so only the monthly EMI counts in the card's payable.</span>
+                  <a class="nx-btn sm outline" routerLink="/finance/emis/new" [queryParams]="{ txn: t.id }"><ion-icon name="calendar-number-outline"></ion-icon> Convert to EMI</a>
+                }
+              } @else if (paymentCredit()) {
+                <span>Counted as a card bill payment: it reduces the card's payable.</span>
+              } @else {
+                <span>Counted as a refund: it does not reduce the card's payable (banks adjust refunds in a later statement).</span>
+                <span class="nx-muted">Was this a bill payment? Tick "Transfer between my own accounts" below.</span>
+              }
+            </section>
+          }
+
           <section class="nx-card">
             @if (t.source === 'manual') {
               <div class="nx-field when"><label for="td-date">Date</label><input id="td-date" type="date" [value]="dateOf(t.txn_at)" [max]="today" (change)="setDate($any($event.target).value, timeOf(t.txn_at))" [disabled]="busy()" /></div>
@@ -211,6 +231,9 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
     .note textarea { width: 100%; box-sizing: border-box; border: 1.5px solid var(--nx-line); border-radius: 12px; padding: 9px 11px; font: 14px var(--nx-font-body); background: var(--nx-surface); color: var(--nx-ink); resize: vertical; }
     .note textarea:focus { outline: none; border-color: var(--nx-primary); }
     .noteacts { display: flex; gap: 8px; margin-top: 8px; }
+    .cc { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; font-size: 13.5px; }
+    .cc span { display: flex; gap: 6px; align-items: flex-start; }
+    .cc ion-icon { flex: none; margin-top: 2px; }
   `,
 })
 export class TransactionDetailPage implements OnInit {
@@ -226,6 +249,18 @@ export class TransactionDetailPage implements OnInit {
   });
   readonly busy = signal(false);
   readonly confirmDelete = signal(false);
+
+  // ---- credit card: EMI for a spend, payment vs refund for a credit
+  readonly onCreditCard = computed(() => {
+    const t = this.txn();
+    return !!t?.bank_account_id && this.svc.accounts().find((a) => a.id === t.bank_account_id)?.account_type === 'credit_card';
+  });
+  readonly emi = computed(() => (this.txn() ? this.svc.emiForTransaction(this.txn()!.id) : undefined));
+  readonly paymentCredit = computed(() => {
+    const t = this.txn();
+    const m = this.message();
+    return !!t && isCardPaymentCredit(t, m ? `${m.subject ?? ''}\n${m.snippet}` : '');
+  });
 
   // ---- comment
   readonly noteDraft = signal('');

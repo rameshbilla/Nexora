@@ -277,6 +277,25 @@ export interface EmiPayment extends Owned {
   paid: boolean;
 }
 
+/** A credit card purchase (or amount) paid back in monthly instalments on the card bill. */
+export interface CardEmi extends Owned {
+  card_id: Uuid;
+  /** The card spend that was converted, if it is in Nexora (it then stops counting in full). */
+  transaction_id: Uuid | null;
+  title: string;
+  principal: Paise;
+  /** Annual rate in basis points: 15% = 1500 (0 = no-cost EMI). */
+  interest_rate_bps: number;
+  tenure_months: number;
+  emi_amount: Paise;
+  /** Fee + GST, billed with the first instalment. */
+  processing_fee: Paise;
+  first_emi_date: IsoDate;
+  /** Closed early: the balance is billed on this date. */
+  closed_on: IsoDate | null;
+  notes: string;
+}
+
 export type SubscriptionCycle = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 
 export interface Subscription extends Owned {
@@ -913,6 +932,7 @@ export interface Tables {
   smart_links: SmartLink;
   tasks: Task;
   task_completions: TaskCompletion;
+  card_emis: CardEmi;
 }
 
 export type TableName = keyof Tables;

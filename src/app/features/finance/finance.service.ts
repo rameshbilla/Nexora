@@ -10,9 +10,10 @@ import { canCheckBalance, parseBalanceReply } from '../../shared/domain/balance-
 import { isCardBillPaymentDebit, parseCardStatement } from '../../shared/domain/card-statement';
 import { isCategoryRule, learnedCategory, payeeKey, samePayee } from '../../shared/domain/category-rules';
 import { duplicateCopies, transactionDedupeKey } from '../../shared/domain/dedupe';
-import { atNowOn, newestFirst, startOfMonth } from '../../shared/domain/dates';
+import { atNowOn, newestFirst, startOfMonth, toIsoDate } from '../../shared/domain/dates';
+import { emiEffect, isCardPaymentCredit } from '../../shared/domain/card-emi';
 import { balanceSheet, bankWise, bucketBars, categoryWise, dailyBars, monthSummary, sheetTrend } from '../../shared/domain/summary';
-import { BankAccount, NewRow, Paise, Transaction, TxnChannel, TxnDirection } from '../../shared/models/domain';
+import { BankAccount, CardEmi, NewRow, Paise, Transaction, TxnChannel, TxnDirection } from '../../shared/models/domain';
 
 /** Transaction comments kept on this phone until the server has the `note` column. */
 const NOTES_KEY = 'txn.notes';
@@ -86,12 +87,26 @@ export interface CardSummary {
   monthCount: number;
   /**
    * Payable: what is owed on the card now. Every card spend counts until it is paid: card spends
-   * minus refunds / payments credited to the card and bill payments made from a bank. When an
+   * minus bill payments (credited to the card or made from a bank). Refunds do not reduce it.
+   * EMI purchases count by instalment. When an
    * amount due was entered while adding the card, it is the start and only later transactions count.
    */
   outstanding: Paise;
   /** How the payable adds up (shown on the card page). */
-  breakdown: { opening: Paise; spends: Paise; credits: Paise; billPayments: Paise; from: string | null };
+  breakdown: {
+    opening: Paise;
+    spends: Paise;
+    /** Bill payments credited to the card (refunds are not counted here). */
+    credits: Paise;
+    /** Refunds / cashback on the card: shown, but they do not reduce the payable. */
+    refunds: Paise;
+    billPayments: Paise;
+    /** EMI purchases taken out of the payable, instalments added back, principal still blocking the limit. */
+    emiRemoved: Paise;
+    emiBilled: Paise;
+    emiBlocked: Paise;
+    from: string | null;
+  };
   available: Paise | null;
   usedPct: number | null;
   count: number;
@@ -264,6 +279,8 @@ export class FinanceService {
       this.store.categories.load(force),
       this.store.expenses.load(force),
       this.store.rules.load(force).catch(() => undefined),
+      // Missing until migration 0036 is applied: cards then work without EMIs.
+      this.store.cardEmis.load(force).catch(() => undefined),
     ]);
     await this.setAsideDuplicates().catch(() => 0);
     return r;
@@ -400,6 +417,33 @@ export class FinanceService {
     });
   }
 
+  /** EMIs on a card (not deleted), oldest first. */
+  cardEmis(cardId: string): CardEmi[] {
+    return this.store.cardEmis.items().filter((e) => e.card_id === cardId && !e.deleted_at);
+  }
+
+  emi(id: string): CardEmi | undefined {
+    return this.store.cardEmis.items().find((e) => e.id === id && !e.deleted_at);
+  }
+
+  /** The EMI a card spend was converted into, if any. */
+  emiForTransaction(txnId: string): CardEmi | undefined {
+    return this.store.cardEmis.items().find((e) => e.transaction_id === txnId && !e.deleted_at);
+  }
+
+  loadEmis(force = false) {
+    return this.store.cardEmis.load(force);
+  }
+
+  saveEmi(id: string | null, row: NewRow<'card_emis'>): Promise<CardEmi> {
+    return id ? this.store.cardEmis.patch(id, row) : this.store.cardEmis.add(row);
+  }
+
+  /** Soft delete: the purchase counts in full on the card again. */
+  removeEmi(id: string): Promise<void> {
+    return this.store.cardEmis.remove(id);
+  }
+
   cardSummary(card: BankAccount, month: Date = new Date()): CardSummary {
     const txns = this.cardTransactions(card.id);
     const inMonth = this.cardMonthTransactions(card.id, month);
@@ -407,17 +451,28 @@ export class FinanceService {
     // starts then. Without one, every transaction on record counts (spends read from older SMS too).
     const fromAdded = card.opening_balance > 0;
     const since = fromAdded ? new Date(card.created_at).getTime() : -Infinity;
+    const messages = new Map(this.store.messages.items().map((m) => [m.id, m]));
+    const msgText = (t: Transaction) => {
+      const m = t.source_message_id ? messages.get(t.source_message_id) : undefined;
+      return m ? `${m.subject ?? ''}\n${m.snippet}` : '';
+    };
+    const isCredit = card.account_type === 'credit_card';
     let spends = 0;
     let credits = 0;
+    let refunds = 0;
+    const counted = new Set<string>();
     for (const t of txns) {
       if (new Date(t.txn_at).getTime() < since) continue;
+      counted.add(t.id);
       if (t.direction === 'debit') spends += t.amount;
-      else credits += t.amount;
+      // Credit cards: refunds / cashback do not reduce what is payable, only bill payments do.
+      else if (!isCredit || isCardPaymentCredit(t, msgText(t))) credits += t.amount;
+      else refunds += t.amount;
     }
     let billPayments = 0;
     // Bill payments read from "payment received on your card" SMS, or matched to the bank debit that
     // paid the bill, reduce what is owed. Skipped when the same payment is already a credit on this card.
-    if (card.account_type === 'credit_card' && card.last4) {
+    if (isCredit && card.last4) {
       const onCard = new Set(txns.map((t) => t.id));
       const cardMsgs = new Set(txns.map((t) => t.source_message_id).filter(Boolean).map((id) => `msg:${id}`));
       const billIds = new Set(
@@ -432,7 +487,21 @@ export class FinanceService {
         billPayments += p.paid_amount;
       }
     }
-    const outstanding = Math.max(0, card.opening_balance + spends - credits - billPayments);
+    // EMIs: a converted spend stops counting in full; instalments count from their dates.
+    const today = toIsoDate(new Date());
+    let emiRemoved = 0;
+    let emiBilled = 0;
+    let emiBlocked = 0;
+    if (isCredit) {
+      for (const e of this.cardEmis(card.id)) {
+        const spend = e.transaction_id ? txns.find((t) => t.id === e.transaction_id) : undefined;
+        const fx = emiEffect(e, !!spend && spend.direction === 'debit' && counted.has(spend.id), today);
+        emiRemoved += fx.removed;
+        emiBilled += fx.billed;
+        emiBlocked += fx.blocked;
+      }
+    }
+    const outstanding = Math.max(0, card.opening_balance + spends - credits - billPayments - emiRemoved + emiBilled);
     const limit = card.credit_limit;
     return {
       card,
@@ -440,9 +509,9 @@ export class FinanceService {
       monthCredits: inMonth.filter((t) => t.direction === 'credit').reduce((s, t) => s + t.amount, 0),
       monthCount: inMonth.length,
       outstanding,
-      breakdown: { opening: card.opening_balance, spends, credits, billPayments, from: fromAdded ? card.created_at : null },
-      available: limit ? Math.max(0, limit - outstanding) : null,
-      usedPct: limit ? Math.min(100, Math.round((outstanding / limit) * 100)) : null,
+      breakdown: { opening: card.opening_balance, spends, credits, refunds, billPayments, emiRemoved, emiBilled, emiBlocked, from: fromAdded ? card.created_at : null },
+      available: limit ? Math.max(0, limit - outstanding - emiBlocked) : null,
+      usedPct: limit ? Math.min(100, Math.round(((outstanding + emiBlocked) / limit) * 100)) : null,
       count: txns.length,
       balance: card.account_type === 'credit_card' ? null : this.reportedBalance(card.id),
     };

@@ -292,6 +292,7 @@ export function buildDevSeed(today: Date = new Date()): Seed {
     smart_link_categories: [],
     smart_links: [],
     tasks: [],
+    card_emis: [],
     task_completions: [],
     ...devFinance(today),
     ...devEvents(today),

@@ -132,6 +132,15 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    key: 'card-emis',
+    match: (p) => /^\/finance\/cards\/[^/]+$/.test(p) && p !== '/finance/cards/new',
+    needsTarget: true,
+    steps: [
+      { target: '[aria-label="Card EMIs"]', title: 'Card EMIs', text: 'Bought something on EMI? Add it here, or open the purchase and tap "Convert to EMI". Only the monthly EMI then counts in the payable.' },
+      { title: 'Refunds', text: 'Refunds on a credit card do not reduce the payable: only bill payments do, until the bank adjusts the refund in a statement.' },
+    ],
+  },
+  {
     key: 'smart-links',
     match: (p) => p === '/links',
     steps: [
