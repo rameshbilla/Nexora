@@ -1,5 +1,4 @@
 import { CountUpComponent } from '../../shared/ui/count-up.component';
-import { MountainSceneComponent } from '../../shared/ui/mountain-scene.component';
 import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -21,7 +20,11 @@ import { dueLabel } from '../../shared/domain/tasks';
 import { todayIso } from '../../shared/domain/day-math';
 import { Task } from '../../shared/models/domain';
 import { formatInr } from '../../shared/domain/money';
-import { BankBadgeComponent } from '../finance/bank-badge.component';
+import { BankLogoComponent } from '../../shared/ui/bank-logo.component';
+import { MiniTrendComponent } from '../../shared/ui/mini-trend.component';
+import { MoneyArtComponent } from '../../shared/ui/money-art.component';
+import { monthSeries } from '../../shared/domain/analytics';
+import { monthGrowth } from '../../shared/domain/summary';
 import { SmartLinksService } from '../smart-links/smart-links.service';
 import { LINK_SOURCES, linkIcon } from '../../shared/domain/smart-links';
 import { SmartLink } from '../../shared/models/domain';
@@ -31,33 +34,57 @@ import { HOME_SHORTCUTS } from './home-shortcuts';
 import { MessagesService } from '../messages/messages.service';
 import { arrangeItems } from '../../core/config/app-config';
 import { AppConfigService } from '../../core/config/app-config.service';
+import { DataStore } from '../../core/state/data-store';
+
+const TODAY = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const TYPE: Partial<Record<string, string>> = { savings: 'Savings account', current: 'Current account', debit_card: 'Debit card', wallet: 'Wallet', cash: 'Cash' };
+
+/** Greeting for the time of day. */
+export function greetingFor(d: Date): string {
+  const h = d.getHours();
+  return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+/** Whole days from today to an ISO date (negative when past). */
+function daysUntil(iso: string): number {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const t = new Date();
+  return Math.round((new Date(y, m - 1, d).getTime() - new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime()) / 86_400_000);
+}
 
 @Component({
   selector: 'nx-home',
-  imports: [CountUpComponent, MountainSceneComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankBadgeComponent, TaskRowComponent, QuickAddComponent],
+  imports: [CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)"><ion-refresher-content /></ion-refresher>
 
-      <header class="nx-header greet">
-        <div class="who">
-          <a class="me-link" routerLink="/tabs/profile" aria-label="Open your profile"><nx-avatar [name]="auth.profile()?.full_name ?? ''" [size]="50" [src]="photo.url()" /></a>
-          <div>
-            <h1>Hello, {{ auth.firstName() }}! <span aria-hidden="true">👋</span></h1>
-            <p>Here's your financial overview</p>
+      <header class="top">
+        <div class="brandrow">
+          <span class="brand">
+            <img src="brand/nexora-mark.png" alt="" aria-hidden="true" />
+            <span class="bt"><b>Nexora</b><small>Your Everyday Life Manager</small></span>
+          </span>
+          <div class="actions">
+            <a class="nx-icon-btn hb" routerLink="/tabs/messages" [attr.aria-label]="'Messages' + (unreadMessages() ? ', ' + unreadMessages() + ' unread' : '')">
+              <ion-icon name="chatbox-ellipses-outline"></ion-icon>
+              @if (unreadMessages() > 0) { <span class="badge">{{ unreadMessages() > 99 ? '99+' : unreadMessages() }}</span> }
+            </a>
+            <a class="nx-icon-btn hb" routerLink="/notifications" [attr.aria-label]="'Notifications, ' + dash.unreadNotifications() + ' unread'">
+              <ion-icon name="notifications-outline"></ion-icon>
+              @if (dash.unreadNotifications() > 0) { <span class="badge">{{ dash.unreadNotifications() > 99 ? '99+' : dash.unreadNotifications() }}</span> }
+            </a>
+            <a class="nx-icon-btn hb" routerLink="/settings/app" aria-label="Settings"><ion-icon name="settings-outline"></ion-icon></a>
           </div>
         </div>
-        <div class="actions">
-          <button class="nx-icon-btn" type="button" (click)="adding.set(true)" aria-label="Quick add"><ion-icon name="add"></ion-icon></button>
-          <a class="nx-icon-btn msg" routerLink="/tabs/messages" [attr.aria-label]="'Messages' + (unreadMessages() ? ', ' + unreadMessages() + ' unread' : '')">
-            <ion-icon name="chatbox-ellipses-outline"></ion-icon>
-            @if (unreadMessages() > 0) { <span class="badge">{{ unreadMessages() > 99 ? '99+' : unreadMessages() }}</span> }
-          </a>
-          <a class="nx-icon-btn" routerLink="/notifications" [attr.aria-label]="'Notifications, ' + dash.unreadNotifications() + ' unread'">
-            <ion-icon name="notifications-outline"></ion-icon>
-            @if (dash.unreadNotifications() > 0) { <span class="dot"></span> }
-          </a>
+        <div class="hello">
+          <a class="me-link" routerLink="/tabs/profile" aria-label="Open your profile"><nx-avatar [name]="auth.profile()?.full_name ?? ''" [size]="46" [src]="photo.url()" /></a>
+          <div class="hi">
+            <h1>{{ greeting() }}, {{ auth.firstName() }} <span class="wave" aria-hidden="true">👋</span></h1>
+            <p><ion-icon name="calendar-outline" aria-hidden="true"></ion-icon> {{ todayLabel() }}</p>
+          </div>
+          <button class="add" type="button" (click)="adding.set(true)" aria-label="Quick add"><ion-icon name="add"></ion-icon></button>
         </div>
       </header>
 
@@ -67,20 +94,23 @@ import { AppConfigService } from '../../core/config/app-config.service';
         }
 
         <section class="nx-hero balance" aria-label="Available balance">
-          <nx-mountain-scene class="scene" tone="hero" />
-          <div class="row">
-            <button class="lbl" type="button" (click)="showSheet.set(!showSheet())" [attr.aria-expanded]="showSheet()">
-              <ion-icon name="wallet-outline" aria-hidden="true"></ion-icon> Available Balance <ion-icon [name]="showSheet() ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></ion-icon>
-            </button>
-            <button class="eye" type="button" (click)="hidden.set(!hidden())" [attr.aria-label]="hidden() ? 'Show balance' : 'Hide balance'">
-              <ion-icon [name]="hidden() ? 'eye-off' : 'eye'"></ion-icon>
-            </button>
-          </div>
-          <div class="row amt">
+          <nx-money-art class="art" />
+          <div class="headline">
+            <div class="row">
+              <button class="lbl" type="button" (click)="showSheet.set(!showSheet())" [attr.aria-expanded]="showSheet()">
+                Available Balance <ion-icon [name]="showSheet() ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></ion-icon>
+              </button>
+              <button class="eye" type="button" (click)="hidden.set(!hidden())" [attr.aria-label]="hidden() ? 'Show balance' : 'Hide balance'" [attr.aria-pressed]="hidden()">
+                <ion-icon [name]="hidden() ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
+              </button>
+            </div>
             <span class="big nx-amount" [class.minus]="available() < 0">@if (hidden()) { ₹ • • • • • } @else { <nx-count-up [value]="available()" /> }</span>
-            @if (change() !== null) {
-              <span class="chg" [class.neg]="change()! < 0"><ion-icon [name]="change()! < 0 ? 'arrow-down' : 'arrow-up'"></ion-icon>{{ change()! > 0 ? '+' : '' }}{{ change() }}%</span>
-            }
+            <div class="meta">
+              @if (growth() !== null) {
+                <span class="chg" [class.neg]="growth()! < 0" [attr.aria-label]="'Bank balance ' + (growth()! < 0 ? 'down ' : 'up ') + abs(growth()!) + '% this month'"><ion-icon [name]="growth()! < 0 ? 'trending-down' : 'trending-up'" aria-hidden="true"></ion-icon>{{ growth()! > 0 ? '+' : '' }}{{ growth() }}% <small>this month</small></span>
+              }
+              <span class="linked"><ion-icon name="link-outline" aria-hidden="true"></ion-icon> {{ linkedCount() }} linked account{{ linkedCount() === 1 ? '' : 's' }}</span>
+            </div>
           </div>
           <p class="formula">Bank balance − credit card bills = what you can spend</p>
 
@@ -96,9 +126,9 @@ import { AppConfigService } from '../../core/config/app-config.service';
             <a class="tile" routerLink="/finance/cards">
               <span class="ti card"><ion-icon name="card-outline" aria-hidden="true"></ion-icon></span>
               <span class="tb">
-                <small>Card bills</small>
+                <small>Card outstanding</small>
                 <b>{{ hidden() ? '•••' : (cardDues() > 0 ? '−' : '') + (cardDues() | inr) }}</b>
-                <small>@if (nextCardDue(); as d) { Next due {{ d | shortDate }} } @else { {{ finance.creditCards().length }} card{{ finance.creditCards().length === 1 ? '' : 's' }} }</small>
+                <small>@if (nextCardDue(); as d) { Due {{ d | shortDate }} } @else { {{ finance.creditCards().length }} card{{ finance.creditCards().length === 1 ? '' : 's' }} }</small>
               </span>
             </a>
           </div>
@@ -133,14 +163,76 @@ import { AppConfigService } from '../../core/config/app-config.service';
           }
         </section>
 
-        <nav class="spot" aria-label="Money tools">
-          @for (t of spots; track t.label) {
-            <a class="sp" [routerLink]="t.link" [queryParams]="t.query ?? null" [attr.aria-label]="t.label">
-              <span class="sq" [style.--a]="t.a" [style.--b]="t.b"><ion-icon [name]="t.icon" aria-hidden="true"></ion-icon></span>
-              <span class="sl">{{ t.label }}</span>
+        <section aria-label="Quick access">
+          <div class="nx-section-head"><h2>Quick Access</h2></div>
+          <nav class="spot" aria-label="Money tools">
+            @for (t of spots; track t.label) {
+              <a class="sp" [routerLink]="t.link" [queryParams]="t.query ?? null" [attr.aria-label]="t.label">
+                <span class="sq" [style.--a]="t.a" [style.--b]="t.b"><ion-icon [name]="t.icon" aria-hidden="true"></ion-icon></span>
+                <span class="sl">{{ t.label }}</span>
+              </a>
+            }
+          </nav>
+        </section>
+
+        <section aria-label="Bank accounts">
+          <div class="nx-section-head"><h2>Bank Accounts</h2>@if (bankCards().length) { <a routerLink="/finance/accounts">View All <ion-icon name="arrow-forward" aria-hidden="true"></ion-icon></a> }</div>
+          @if (bankCards().length) {
+            <div class="banks" role="list" aria-label="Your banks and cards">
+              @for (b of bankCards(); track b.tile.key) {
+                <a class="bank" role="listitem" [class.cc]="b.tile.kind === 'credit'" [routerLink]="b.tile.link" [attr.aria-label]="bankLabel(b.tile)">
+                  <span class="bh">
+                    <nx-bank-logo [brand]="b.tile.brand" [name]="b.tile.name" [size]="34" variant="wide" />
+                    <span class="kind" [class.cc]="b.tile.kind === 'credit'"><ion-icon [name]="b.tile.kind === 'credit' ? 'card' : 'business'" aria-hidden="true"></ion-icon></span>
+                  </span>
+                  <span class="bn">{{ b.tile.name }}</span>
+                  <span class="bty">{{ b.type }}</span>
+                  @if (b.tile.kind === 'credit') {
+                    <small class="bl">Outstanding</small>
+                    <b class="nx-amount" [class.nx-due]="b.tile.payable > 0">{{ hidden() ? '•••' : (b.tile.payable | inr) }}</b>
+                  } @else {
+                    <small class="bl">Balance</small>
+                    <b class="nx-amount" [class.nx-out]="(b.tile.balance ?? 0) < 0">{{ b.tile.balance === null ? '—' : hidden() ? '•••' : (b.tile.balance | inr) }}</b>
+                  }
+                  <span class="st" [class]="'st ' + b.tone"><i aria-hidden="true"></i>{{ b.status }}</span>
+                </a>
+              }
+              <a class="bank add-bank" routerLink="/finance/accounts" aria-label="Add or manage accounts">
+                <span class="plus"><ion-icon name="add" aria-hidden="true"></ion-icon></span>
+                <span>Add account</span>
+              </a>
+            </div>
+          } @else {
+            <a class="nx-card nobank" routerLink="/finance/accounts">
+              <span class="nx-tile blue"><ion-icon name="business-outline" aria-hidden="true"></ion-icon></span>
+              <span class="body"><b>Add your bank accounts</b><small class="nx-muted">See every balance and card bill in one place. Balances update from your bank SMS.</small></span>
+              <ion-icon name="chevron-forward" class="nx-muted" aria-hidden="true"></ion-icon>
             </a>
           }
-        </nav>
+        </section>
+
+        <section class="ie" aria-label="Income and expenses this month">
+          <a class="nx-card iec in" routerLink="/analytics" [queryParams]="{ tab: 'income' }">
+            <span class="ieh"><span class="iic"><ion-icon name="arrow-down" aria-hidden="true"></ion-icon></span>Income</span>
+            <b class="iev">{{ dash.summary().income | inr }}</b>
+            @if (dash.summary().incomeChangePct; as c) {
+              <small class="iechg" [class.good]="c > 0" [class.bad]="c < 0"><ion-icon [name]="c > 0 ? 'arrow-up' : 'arrow-down'" aria-hidden="true"></ion-icon>{{ abs(c) }}% <span>vs last month</span></small>
+            } @else {
+              <small class="iechg">This month</small>
+            }
+            <nx-mini-trend class="mt" [points]="incomeTrend()" color="#12a150" label="Income, last 6 months" />
+          </a>
+          <a class="nx-card iec out" routerLink="/analytics" [queryParams]="{ tab: 'expenses' }">
+            <span class="ieh"><span class="iic"><ion-icon name="arrow-up" aria-hidden="true"></ion-icon></span>Expenses</span>
+            <b class="iev">{{ dash.summary().expenses | inr }}</b>
+            @if (dash.summary().expenseChangePct; as c) {
+              <small class="iechg" [class.good]="c < 0" [class.bad]="c > 0"><ion-icon [name]="c > 0 ? 'arrow-up' : 'arrow-down'" aria-hidden="true"></ion-icon>{{ abs(c) }}% <span>vs last month</span></small>
+            } @else {
+              <small class="iechg">This month</small>
+            }
+            <nx-mini-trend class="mt" [points]="expenseTrend()" color="#e5383b" label="Expenses, last 6 months" />
+          </a>
+        </section>
 
         @if (tasksOn() && (tasks.tasks().length || tasks.history().length)) {
           <section class="today" aria-label="Today's tasks">
@@ -161,40 +253,6 @@ import { AppConfigService } from '../../core/config/app-config.service';
             }
           </section>
         }
-
-        @if (finance.banks().length) {
-          <div class="nx-section-head"><h2>Banks</h2><a routerLink="/finance/accounts">See all</a></div>
-          <div class="banks" role="list" aria-label="Your banks">
-            @for (b of finance.bankTiles(); track b.key) {
-              <a class="bank nx-card" role="listitem" [class.cc]="b.kind === 'credit'" [routerLink]="b.link" [attr.aria-label]="bankLabel(b)">
-                <span class="bh">
-                  <nx-bank-badge [brand]="b.brand" [name]="b.name" [size]="40" />
-                  @if (b.kind === 'credit') { <ion-icon name="card-outline" class="ccic" aria-hidden="true"></ion-icon> }
-                </span>
-                <span class="bn">{{ b.name }}</span>
-                @if (b.kind === 'credit') {
-                  <span class="cclabel">{{ b.label }}</span>
-                  <b class="nx-amount" [class.nx-due]="b.payable > 0"><small>Payable</small> {{ hidden() ? '•••' : (b.payable | inr) }}</b>
-                  @if (b.available !== null) { <small class="avl">Avl limit {{ hidden() ? '•••' : (b.available | inr) }}</small> }
-                } @else {
-                  <span class="cclabel acc">Bank account</span>
-                  <b class="nx-amount" [class.nx-out]="(b.balance ?? 0) < 0">{{ b.balance === null ? '—' : hidden() ? '•••' : (b.balance | inr) }}</b>
-                }
-              </a>
-            }
-          </div>
-        }
-
-        <div class="nx-grid-2">
-          <a class="nx-card stat" routerLink="/tabs/finance">
-            <span class="nx-muted">Income</span>
-            <span class="nx-amount nx-in">{{ dash.summary().income | inr }} <ion-icon name="arrow-down"></ion-icon></span>
-          </a>
-          <a class="nx-card stat" routerLink="/tabs/finance">
-            <span class="nx-muted">Expenses</span>
-            <span class="nx-amount nx-out">{{ dash.summary().expenses | inr }} <ion-icon name="arrow-up"></ion-icon></span>
-          </a>
-        </div>
 
         @if (recent().length) {
           <section aria-label="Recent transactions">
@@ -297,10 +355,28 @@ import { AppConfigService } from '../../core/config/app-config.service';
     </ion-content>
   `,
   styles: `
-    .msg { position: relative; }
-    .msg .badge { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--nx-danger); color: #fff; font: 700 10.5px/18px var(--nx-font-body); text-align: center; box-shadow: 0 0 0 2px var(--nx-bg); animation: nx-pop .4s cubic-bezier(.34,1.56,.64,1); }
-    .spot { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-    .sp { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 4px 10px; border-radius: 18px; background: var(--nx-surface); box-shadow: var(--nx-shadow-card); text-decoration: none; color: var(--nx-ink); transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
+    /* header */
+    .top { padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 4px; display: flex; flex-direction: column; gap: 14px; max-width: 720px; margin: 0 auto; }
+    .brandrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .brand img { width: 38px; height: 38px; flex: none; filter: drop-shadow(0 4px 8px rgba(var(--nx-primary-rgb), .3)); }
+    .brand .bt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+    .brand b { font: 800 19px var(--nx-font-display); letter-spacing: -.01em; background: var(--nx-hero-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .brand small { font-size: 11px; color: var(--nx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .actions { display: flex; gap: 6px; flex: none; }
+    .hb { position: relative; }
+    .hb .badge { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--nx-danger); color: #fff; font: 700 10.5px/18px var(--nx-font-body); text-align: center; box-shadow: 0 0 0 2px var(--nx-bg); animation: nx-pop .4s cubic-bezier(.34,1.56,.64,1); }
+    .hello { display: flex; align-items: center; gap: 12px; }
+    .hi { flex: 1; min-width: 0; }
+    .hi h1 { font: 600 19px var(--nx-font-display); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hi p { margin: 2px 0 0; color: var(--nx-muted); font-size: 12.5px; display: flex; align-items: center; gap: 5px; }
+    .wave { display: inline-block; transform-origin: 70% 70%; animation: wave 2.4s 1s ease-in-out 2; }
+    @keyframes wave { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(14deg); } 20%, 40% { transform: rotate(-8deg); } }
+    .add { flex: none; width: 42px; height: 42px; border-radius: 14px; border: 0; display: grid; place-items: center; font-size: 22px; color: #fff; background: var(--nx-hero-gradient); box-shadow: 0 8px 18px rgba(var(--nx-primary-rgb), .35); cursor: pointer; transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
+    .add:active { transform: scale(.92); }
+
+    .spot { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .sp { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 2px 10px; border-radius: 18px; background: var(--nx-surface); box-shadow: var(--nx-shadow-card); text-decoration: none; color: var(--nx-ink); transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
     .sp:active { transform: scale(.94); }
     .sq { position: relative; width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; color: #fff; font-size: 22px; background: linear-gradient(145deg, var(--a), var(--b)); box-shadow: 0 8px 16px color-mix(in srgb, var(--b) 40%, transparent), inset 0 -3px 0 rgba(0,0,0,.12), inset 0 2px 0 rgba(255,255,255,.35); }
     .sq::after { content: ''; position: absolute; inset: 4px 8px auto 8px; height: 12px; border-radius: 10px; background: linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,0)); }
@@ -308,7 +384,10 @@ import { AppConfigService } from '../../core/config/app-config.service';
     .sp:nth-child(2) .sq { animation: nx-pop .5s .22s cubic-bezier(.34,1.56,.64,1) both; }
     .sp:nth-child(3) .sq { animation: nx-pop .5s .29s cubic-bezier(.34,1.56,.64,1) both; }
     .sp:nth-child(4) .sq { animation: nx-pop .5s .36s cubic-bezier(.34,1.56,.64,1) both; }
-    .sl { font: 600 12px var(--nx-font-body); }
+    .sp:nth-child(5) .sq { animation: nx-pop .5s .43s cubic-bezier(.34,1.56,.64,1) both; }
+    .sq { width: 44px; height: 44px; font-size: 21px; }
+    .sl { font: 600 11.5px var(--nx-font-body); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 359px) { .spot { gap: 5px; } .sq { width: 38px; height: 38px; font-size: 18px; border-radius: 13px; } .sl { font-size: 10.5px; } }
     .recent { display: flex; flex-direction: column; padding: 6px 14px; }
     .rt { display: flex; align-items: center; gap: 12px; padding: 10px 0; text-decoration: none; color: inherit; }
     .rt + .rt { border-top: 1px solid var(--nx-line); }
@@ -325,29 +404,51 @@ import { AppConfigService } from '../../core/config/app-config.service';
     .tdone ion-icon { font-size: 26px; color: var(--nx-success); flex: none; }
     .tdone span { display: flex; flex-direction: column; font-size: 14px; font-weight: 500; }
     .tdone small { font-size: 12px; color: var(--nx-muted); font-weight: 400; }
-    .banks { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 2px 2px 6px; margin: 0 -2px; scrollbar-width: none; }
+    .banks { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 16px 10px; margin: 0 -16px; scrollbar-width: none; scroll-padding: 0 16px; -webkit-overflow-scrolling: touch; }
     .banks::-webkit-scrollbar { display: none; }
-    .bank { flex: 0 0 132px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; text-decoration: none; color: inherit; min-width: 0; }
-    .bank nx-bank-badge { margin-bottom: 4px; }
-    .bank .bn { font-weight: 600; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .bank b { font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    .bank b small { font-size: 11px; font-weight: 500; color: var(--nx-muted); }
-    .bank .bh { display: flex; align-items: center; justify-content: space-between; width: 100%; }
-    .bank .ccic { font-size: 18px; color: var(--nx-danger); }
-    .bank .cclabel { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--nx-danger); background: var(--nx-danger-soft); padding: 1px 6px; border-radius: 6px; margin-top: -2px; }
-    .bank .cclabel.acc { color: var(--nx-muted); background: var(--nx-surface-2); }
-    .bank .avl { font-size: 11px; color: var(--nx-muted); font-variant-numeric: tabular-nums; }
-    .greet { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
-    .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
-    .who h1 { font-family: var(--nx-font-display); font-size: 20px; font-weight: 600; margin: 0; }
-    .who p { margin: 2px 0 0; color: var(--nx-muted); font-size: 13px; }
+    .bank { flex: 0 0 172px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 14px; border-radius: 20px; background: var(--nx-surface); box-shadow: var(--nx-shadow-card); text-decoration: none; color: inherit; min-width: 0; position: relative; overflow: hidden; transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
+    .bank::after { content: ''; position: absolute; right: -30px; top: -30px; width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(circle, rgba(var(--nx-primary-rgb), .1), transparent 70%); pointer-events: none; }
+    .bank.cc::after { background: radial-gradient(circle, rgba(229, 56, 59, .1), transparent 70%); }
+    .bank:active { transform: scale(.97); }
+    .bank .bh { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 6px; margin-bottom: 8px; min-height: 34px; }
+    .bank .kind { width: 26px; height: 26px; flex: none; border-radius: 9px; display: grid; place-items: center; font-size: 14px; color: var(--nx-primary); background: var(--nx-primary-soft); }
+    .bank .kind.cc { color: var(--nx-danger); background: var(--nx-danger-soft); }
+    .bank .bn { font-weight: 700; font-size: 13.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bank .bty { font-size: 11.5px; color: var(--nx-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bank .bl { font-size: 10.5px; color: var(--nx-muted); margin-top: 6px; text-transform: uppercase; letter-spacing: .04em; }
+    .bank b { font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .st { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .st i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+    .st.ok { color: var(--nx-success); background: var(--nx-success-soft); }
+    .st.warn { color: #b45309; background: var(--nx-warning-soft); }
+    .st.bad { color: var(--nx-danger); background: var(--nx-danger-soft); }
+    .add-bank { flex-basis: 110px; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--nx-primary); border: 2px dashed var(--nx-line); background: transparent; box-shadow: none; }
+    .add-bank .plus { width: 38px; height: 38px; border-radius: 13px; display: grid; place-items: center; font-size: 22px; background: var(--nx-primary-soft); }
+    .nobank { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+    .nobank .body { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+    .nobank small { font-size: 12px; }
+
+    .ie { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .iec { display: flex; flex-direction: column; gap: 4px; padding: 14px 14px 10px; text-decoration: none; color: inherit; min-width: 0; overflow: hidden; }
+    .ieh { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--nx-muted); }
+    .iic { width: 28px; height: 28px; border-radius: 10px; display: grid; place-items: center; font-size: 15px; }
+    .in .iic { color: var(--nx-success); background: var(--nx-success-soft); }
+    .out .iic { color: var(--nx-danger); background: var(--nx-danger-soft); }
+    .iev { font: 700 19px var(--nx-font-display); font-variant-numeric: tabular-nums; margin-top: 4px; overflow-wrap: anywhere; }
+    .iechg { display: inline-flex; align-items: center; gap: 2px; font-size: 11.5px; font-weight: 600; color: var(--nx-muted); white-space: nowrap; }
+    .iechg span { font-weight: 500; color: var(--nx-muted); margin-left: 2px; }
+    .iechg.good { color: var(--nx-success); } .iechg.bad { color: var(--nx-danger); }
+    .mt { height: 40px; margin: 6px -2px 0; }
     .me-link { display: inline-flex; border-radius: 50%; flex: none; }
     .me-link:active { transform: scale(0.96); }
     .balance { padding-bottom: 0; overflow: hidden; }
-    .balance > :not(.scene) { position: relative; z-index: 1; }
-    .scene { position: absolute; right: -4px; bottom: 0; width: 72%; height: 128px; z-index: 0; }
+    .balance > :not(.art) { position: relative; z-index: 1; }
     .balance::before { content: ''; position: absolute; width: 220px; height: 220px; right: -70px; top: -90px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 70%); pointer-events: none; }
-    .balance .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; }
+    .art { position: absolute; top: 12px; right: 8px; width: 118px; height: 96px; z-index: 0; }
+    .headline { display: flex; flex-direction: column; gap: 4px; max-width: calc(100% - 104px); }
+    .balance .row { display: flex; align-items: center; justify-content: flex-start; gap: 6px; position: relative; }
+    .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+    .linked { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; opacity: .9; white-space: nowrap; }
     .lbl { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; opacity: 0.95; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
     .sheet { list-style: none; margin: 0 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.14); position: relative; display: flex; flex-direction: column; gap: 8px; }
     .sheet li { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
@@ -356,13 +457,14 @@ import { AppConfigService } from '../../core/config/app-config.service';
     .sheet li.owe b { color: #ffd1da; }
     .sheet li.tot { border-top: 1px dashed rgba(255,255,255,.4); padding-top: 8px; font-weight: 600; font-size: 14px; }
     .sheet small { font-size: 10.5px; opacity: .75; }
-    .eye { background: none; border: 0; color: #fff; font-size: 22px; padding: 4px; cursor: pointer; }
-    .amt { justify-content: flex-start; margin-top: 6px; }
-    .big { font-size: 34px; letter-spacing: -0.01em; font-weight: 700; }
+    .eye { background: rgba(255,255,255,.16); border: 0; color: #fff; font-size: 17px; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; }
+    .big { font-size: clamp(26px, 8.4vw, 34px); letter-spacing: -0.01em; font-weight: 700; white-space: nowrap; }
     .big.minus { color: #ffd1da; }
-    .chg { display: inline-flex; align-items: center; gap: 2px; color: #3cf0a0; font-weight: 600; font-size: 14px; margin-left: 10px; }
-    .chg.neg { color: #ffb3c0; }
-    .formula { margin: 2px 0 12px; font-size: 11.5px; opacity: .8; position: relative; }
+    .chg { display: inline-flex; align-items: center; gap: 3px; color: #3cf0a0; font-weight: 700; font-size: 12.5px; padding: 3px 8px; border-radius: 999px; background: rgba(60, 240, 160, .16); white-space: nowrap; }
+    .chg small { font-weight: 500; opacity: .85; font-size: 11px; color: #fff; }
+    .chg.neg { color: #ffb3c0; background: rgba(255, 120, 150, .18); }
+    .formula { margin: 10px 0 12px; font-size: 11px; opacity: .75; position: relative; }
+    @media (max-width: 359px) { .art { width: 92px; height: 76px; } .headline { max-width: calc(100% - 80px); } }
     .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: relative; }
     .tile { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); color: #fff; text-decoration: none; backdrop-filter: blur(6px); min-width: 0; }
     .tile:active { background: rgba(255,255,255,.22); }
@@ -376,9 +478,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
     .meter span { display: block; height: 100%; max-width: 100%; border-radius: 3px; background: linear-gradient(90deg, #ff9db2, #ff6b8b); }
     .meter-l { margin: 0; font-size: 11px; opacity: .85; position: relative; display: flex; align-items: center; gap: 4px; }
     .meter-l.warn { margin-top: 10px; color: #ffd1da; opacity: 1; font-weight: 600; }
-    .spark { height: 64px; margin: 46px -18px 0; }
-    .stat { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; padding: 14px; }
-    .stat .nx-amount { font-size: 19px; display: inline-flex; align-items: center; gap: 4px; }
+    .spark { height: 56px; margin: 14px -18px 0; }
     .nx-banner { text-decoration: none; color: var(--nx-ink); }
     .nx-section-head a { display: inline-flex; align-items: center; gap: 4px; }
     .anomaly { display: flex; gap: 12px; align-items: flex-start; }
@@ -406,6 +506,7 @@ export class HomePage implements OnInit {
   readonly dash = inject(DashboardService);
   readonly finance = inject(FinanceService);
   private readonly bills = inject(BillsService);
+  private readonly store = inject(DataStore);
   readonly insights = inject(InsightsService);
   readonly hidden = signal(false);
   private readonly messages = inject(MessagesService);
@@ -416,8 +517,44 @@ export class HomePage implements OnInit {
     { label: 'Analytics', icon: 'pie-chart', link: '/analytics', a: '#22c55e', b: '#15803d' },
     { label: 'Expenses', icon: 'bag-handle', link: '/analytics', query: { tab: 'expenses' }, a: '#fb7185', b: '#e11d48' },
     { label: 'Budgets', icon: 'wallet', link: '/finance/budgets', a: '#fbbf24', b: '#ea580c' },
-    { label: 'Goals', icon: 'flag', link: '/goals', a: '#60a5fa', b: '#4f46e5' },
+    { label: 'Calculator', icon: 'calculator', link: '/calculator', a: '#60a5fa', b: '#4f46e5' },
+    { label: 'Reports', icon: 'document-text', link: '/reports', a: '#2dd4bf', b: '#0e7490' },
   ];
+
+  /** "Good morning" … by the hour (re-read on each change detection is cheap; refreshes on open). */
+  readonly greeting = signal(greetingFor(new Date()));
+  readonly todayLabel = signal(TODAY.format(new Date()));
+  /** Bank balance growth since the 1st of this month. */
+  readonly growth = computed(() => monthGrowth(this.bankBalance(), this.finance.accounts(), this.finance.transactions()));
+  /** Own accounts and cards the user has added. */
+  readonly linkedCount = computed(() => this.finance.banks().reduce((n, g) => n + g.accounts.length, 0));
+  private readonly series = computed(() => monthSeries(new Date(), 6, this.finance.transactions(), this.store.expenses.items()));
+  readonly incomeTrend = computed(() => this.series().map((p) => p.income));
+  readonly expenseTrend = computed(() => this.series().map((p) => p.expense));
+
+  /** Bank and credit card tiles with their account type and status line. */
+  readonly bankCards = computed(() => {
+    const groups = new Map(this.finance.banks().map((g) => [g.key, g]));
+    return this.finance.bankTiles().map((tile) => {
+      const g = groups.get(tile.key.replace(/~cc$/, ''));
+      if (tile.kind === 'credit') {
+        const cards = g?.accounts.filter((a) => a.account_type === 'credit_card') ?? [];
+        const due = cards
+          .map((c) => this.bills.cardBill(c))
+          .filter((v) => v && isOpen(v.status))
+          .map((v) => v!.bill.due_date)
+          .sort()[0];
+        const days = due ? daysUntil(due) : null;
+        const status = tile.payable <= 0 ? 'No dues' : days === null ? 'Bill not in yet' : days < 0 ? 'Overdue' : days === 0 ? 'Due today' : `Due in ${days} day${days === 1 ? '' : 's'}`;
+        const tone = tile.payable <= 0 ? 'ok' : days !== null && days <= 3 ? 'bad' : 'warn';
+        return { tile, type: tile.label ?? 'Credit card', status, tone };
+      }
+      const held = g?.accounts.filter((a) => a.account_type !== 'credit_card') ?? [];
+      const type = held.length === 1 ? `${TYPE[held[0].account_type] ?? 'Account'}${held[0].last4 ? ' ••' + held[0].last4 : ''}` : `${held.length} accounts · ${[...new Set(held.map((a) => TYPE[a.account_type] ?? 'Account'))].join(', ')}`;
+      const status = tile.balance === null ? 'Balance not set' : tile.estimated ? 'Estimated' : 'Active · from bank SMS';
+      return { tile, type, status, tone: tile.balance === null ? 'warn' : 'ok' };
+    });
+  });
 
   /** Last few transactions (newest first), like a bank app's home. */
   readonly recent = computed(() =>
@@ -468,7 +605,6 @@ export class HomePage implements OnInit {
     return arrangeItems(HOME_SHORTCUTS, (q) => q.id, p.order, p.hidden).filter((q) => this.config.isAvailable(q.link));
   });
   readonly topAlerts = computed(() => this.dash.alerts().slice(0, 4));
-  readonly change = computed(() => this.dash.summary().incomeChangePct);
   readonly showSheet = signal(false);
   /** Money in bank / debit card accounts. */
   readonly bankBalance = computed(() => this.dash.balance());
@@ -490,6 +626,10 @@ export class HomePage implements OnInit {
       .sort();
     return dates[0] ?? null;
   });
+
+  abs(n: number): number {
+    return Math.abs(n);
+  }
 
   ngOnInit(): void {
     void this.load();
@@ -514,6 +654,8 @@ export class HomePage implements OnInit {
   }
 
   async refresh(ev: CustomEvent): Promise<void> {
+    this.greeting.set(greetingFor(new Date()));
+    this.todayLabel.set(TODAY.format(new Date()));
     await this.load(true);
     await (ev.target as HTMLIonRefresherElement).complete();
   }

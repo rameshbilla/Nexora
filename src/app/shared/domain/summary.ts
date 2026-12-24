@@ -221,3 +221,16 @@ export function sheetTrend(total: Paise, accounts: readonly BankAccount[], txns:
   }
   return points;
 }
+
+/**
+ * How much the money held (bank balance) grew this month, in percent: today's total against the
+ * total on the 1st, worked back the same way as the sparkline. Null when the month started at
+ * zero or below (no meaningful percentage).
+ */
+export function monthGrowth(total: Paise, accounts: readonly BankAccount[], txns: readonly Transaction[], today: Date = new Date()): number | null {
+  const cards = new Set(accounts.filter((a) => a.account_type === 'credit_card').map((a) => a.id));
+  const from = startOfMonth(today).toISOString();
+  const moved = txns.filter((t) => moves(t) && !(t.bank_account_id && cards.has(t.bank_account_id)) && t.txn_at >= from).reduce((s, t) => s + net(t), 0);
+  const start = total - moved;
+  return start > 0 ? percentChange(total, start) : null;
+}

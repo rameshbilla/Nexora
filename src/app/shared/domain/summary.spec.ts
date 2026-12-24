@@ -1,5 +1,5 @@
-import { Expense } from '../models/domain';
-import { bucketBars, dailyBars, estimatedBalance, monthSummary } from './summary';
+import { BankAccount, Expense } from '../models/domain';
+import { bucketBars, dailyBars, estimatedBalance, monthGrowth, monthSummary } from './summary';
 import { txn } from './testing/factories';
 
 describe('summary', () => {
@@ -32,5 +32,19 @@ describe('summary', () => {
 
   it('estimates balance from opening balance and countable rows', () => {
     expect(estimatedBalance(list, 10_000_00)).toBe(10_000_00 + 75_000_00 - 2_499_00 - 1_000_00);
+  });
+
+  it('month growth: today against the 1st, credit card spends left out', () => {
+    const today = new Date(2026, 3, 28, 12);
+    const card = { id: 'cc', account_type: 'credit_card' } as BankAccount;
+    const t = [
+      txn({ direction: 'credit', amount: 20_000_00, txn_at: new Date(2026, 3, 5, 10).toISOString() }),
+      txn({ direction: 'debit', amount: 10_000_00, txn_at: new Date(2026, 3, 6, 10).toISOString() }),
+      txn({ direction: 'debit', amount: 9_000_00, bank_account_id: 'cc', txn_at: new Date(2026, 3, 7, 10).toISOString() }),
+      txn({ direction: 'credit', amount: 5_000_00, txn_at: new Date(2026, 2, 30, 10).toISOString() }),
+    ];
+    // Now 60,000; on the 1st it was 60,000 − (20,000 − 10,000) = 50,000 → +20%.
+    expect(monthGrowth(60_000_00, [card], t, today)).toBe(20);
+    expect(monthGrowth(10_000_00, [card], t, today)).toBeNull();
   });
 });

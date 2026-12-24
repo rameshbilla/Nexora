@@ -5,6 +5,8 @@ import { CardPublic, CardSecrets, CardVaultService, copySensitive, formatCardNum
 import { ToastService } from '../../core/ui/toast.service';
 import { BankAccount, Paise } from '../../shared/models/domain';
 import { InrPipe } from '../../shared/ui/pipes';
+import { BankLogoComponent } from '../../shared/ui/bank-logo.component';
+import { detectBank } from '../../shared/domain/txn-label';
 
 const HIDE_AFTER_MS = 30_000;
 
@@ -15,7 +17,7 @@ const HIDE_AFTER_MS = 30_000;
  */
 @Component({
   selector: 'nx-flip-card',
-  imports: [IonIcon, RouterLink, InrPipe],
+  imports: [IonIcon, RouterLink, InrPipe, BankLogoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="scene" [class.flipped]="flipped()">
@@ -23,7 +25,7 @@ const HIDE_AFTER_MS = 30_000;
         <!-- FRONT -->
         <div class="face front" [attr.aria-hidden]="flipped()">
           <div class="row top">
-            <span class="bank"><b>{{ card().bank_name }}</b><small>{{ cardName() }}</small></span>
+            <span class="bank"><nx-bank-logo [brand]="brand()" [name]="card().bank_name" [size]="34" /><span class="bt"><b>{{ card().bank_name }}</b><small>{{ cardName() }}</small></span></span>
             <span class="net">{{ network() || 'CARD' }}</span>
           </div>
           <div class="row mid">
@@ -76,7 +78,8 @@ const HIDE_AFTER_MS = 30_000;
     .tone-2 .face { background: linear-gradient(135deg, #1f2937, #4b5563); }
     .tone-3 .face { background: linear-gradient(135deg, #9a3412, #f97316); }
     .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-    .bank { display: flex; flex-direction: column; min-width: 0; }
+    .bank { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .bt { display: flex; flex-direction: column; min-width: 0; }
     .bank b { font: 600 15px var(--nx-font-display); }
     .bank small { font-size: 11.5px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .net { font: 700 italic 15px var(--nx-font-display); letter-spacing: .04em; opacity: .95; }
@@ -121,6 +124,7 @@ export class FlipCardComponent {
 
   readonly tone = computed(() => this.index() % 4);
   /** Card name without the network suffix older cards stored in `nickname` ("Millennia · Visa"). */
+  readonly brand = computed(() => detectBank(this.card().bank_name, this.card().nickname));
   readonly cardName = computed(() => (this.card().nickname ?? 'Credit card').split(' · ')[0] || 'Credit card');
   readonly network = computed(() => this.pub()?.network || (this.card().nickname ?? '').split(' · ')[1] || '');
   readonly number = computed(() => {

@@ -2,6 +2,10 @@ import { addIcons } from 'ionicons';
 import {
   // Calculator
   backspaceOutline,
+  trendingUp,
+  trendingDown,
+  documentText,
+  business,
   // Rentals
   resizeOutline,
   locationOutline,
@@ -84,6 +88,7 @@ import {
   bulbOutline,
   businessOutline,
   calculatorOutline,
+  calculator,
   calendar,
   calendarClearOutline,
   calendarOutline,
@@ -254,6 +259,10 @@ export function registerAppIcons(): void {
   addIcons({
     todayOutline,
     backspaceOutline,
+    trendingUp,
+    trendingDown,
+    documentText,
+    business,
     resizeOutline,
     locationOutline,
     layersOutline,
@@ -323,6 +332,7 @@ export function registerAppIcons(): void {
     bulbOutline,
     businessOutline,
     calculatorOutline,
+    calculator,
     calendar,
     calendarClearOutline,
     calendarOutline,
