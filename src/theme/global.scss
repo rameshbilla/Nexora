@@ -9,6 +9,7 @@
 @use './tokens';
 @use './ionic-vars';
 @use './components';
+@use './motion';
 
 html,
 body {
@@ -35,4 +36,9 @@ ion-tab-button {
   ion-icon {
     font-size: 22px;
   }
+}
+
+// The floating tab bar sits on the page colour.
+ion-tabs {
+  background: var(--nx-bg);
 }

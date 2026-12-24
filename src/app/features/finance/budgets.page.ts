@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { IonContent } from '@ionic/angular';
+import { RouterLink } from '@angular/router';
 import { DataStore } from '../../core/state/data-store';
 import { ToastService } from '../../core/ui/toast.service';
 import { startOfMonth, toIsoDate } from '../../shared/domain/dates';
@@ -16,7 +17,7 @@ import { FinanceService } from './finance.service';
 
 @Component({
   selector: 'nx-budgets',
-  imports: [IonContent, ReactiveFormsModule, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe],
+  imports: [IonContent, RouterLink, ReactiveFormsModule, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -68,7 +69,7 @@ import { FinanceService } from './finance.service';
           }
         </div>
 
-        <div class="nx-section-head"><h2>Savings goals</h2><button class="link" type="button" (click)="startGoal()">+ Add</button></div>
+        <div class="nx-section-head"><h2>Savings goals</h2><span><a class="link" routerLink="/goals">Open Goals</a> · <button class="link" type="button" (click)="startGoal()">+ Add</button></span></div>
         @if (addingGoal()) {
           <form class="nx-card nx-form" [formGroup]="goalForm" (ngSubmit)="saveGoal()" novalidate>
             <div class="nx-field"><label for="gl-name">Goal</label><input id="gl-name" formControlName="name" placeholder="Emergency fund" /></div>

@@ -245,7 +245,7 @@
     &.active {
       background: var(--nx-primary);
       color: var(--nx-primary-contrast);
-      box-shadow: 0 6px 14px rgba(91, 63, 228, 0.3);
+      box-shadow: 0 6px 14px rgba(var(--nx-primary-rgb), 0.3);
     }
   }
 }
@@ -261,7 +261,7 @@
   padding: 0 24px;
   width: 100%;
   cursor: pointer;
-  box-shadow: 0 10px 22px rgba(91, 63, 228, 0.32);
+  box-shadow: 0 10px 22px rgba(var(--nx-primary-rgb), 0.32);
   display: inline-flex;
   align-items: center;
   justify-content: center;

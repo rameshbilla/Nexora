@@ -18,6 +18,7 @@ const GROUPS: ReadonlyArray<{ title: string; items: ReportLink[] }> = [
   {
     title: 'Summaries',
     items: [
+      { title: 'Analytics', text: 'Spending by category, 12-month comparison, top expenses', icon: 'pie-chart-outline', color: 'violet', link: '/analytics' },
       { title: 'Today', text: "Today's income and expenses", icon: 'today-outline', color: 'blue', link: '/money/overview', query: { period: 'today' } },
       { title: 'This week', text: 'Income vs expenses, day by day', icon: 'calendar-number-outline', color: 'violet', link: '/money/overview', query: { period: 'week' } },
       { title: 'Monthly report', text: 'Where the money went, by category and payee · PDF / CSV', icon: 'document-text-outline', color: 'orange', link: '/finance/report' },

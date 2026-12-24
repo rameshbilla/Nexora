@@ -1,5 +1,10 @@
 import { addIcons } from 'ionicons';
 import {
+  // Analytics, Goals, themes
+  pieChart,
+  bagHandle,
+  moonOutline,
+  ellipsisHorizontal,
   // Reports
   todayOutline,
   calendarNumberOutline,
@@ -474,5 +479,9 @@ export function registerAppIcons(): void {
     libraryOutline,
     logoWhatsapp,
     trainOutline,
+    pieChart,
+    bagHandle,
+    moonOutline,
+    ellipsisHorizontal,
   });
 }

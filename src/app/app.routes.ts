@@ -36,6 +36,8 @@ export const routes: Routes = [
   { path: 'links', canActivate: secure, loadChildren: () => import('./features/smart-links/smart-links.routes').then((m) => m.SMART_LINKS_ROUTES) },
   { path: 'tasks', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/tasks/tasks.routes').then((m) => m.TASKS_ROUTES) },
   { path: 'reports', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/reports/reports.routes').then((m) => m.REPORTS_ROUTES) },
+  { path: 'analytics', canActivate: secure, loadComponent: () => import('./features/analytics/analytics.page').then((m) => m.AnalyticsPage) },
+  { path: 'goals', canActivate: secure, loadComponent: () => import('./features/goals/goals.page').then((m) => m.GoalsPage) },
   { path: 'notes', canActivate: secure, loadChildren: () => import('./features/notes/notes.routes').then((m) => m.NOTES_ROUTES) },
   { path: 'money', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/money/money.routes').then((m) => m.MONEY_ROUTES) },
   { path: 'chits', canActivate: secure, loadChildren: () => import('./features/chits/chits.routes').then((m) => m.CHITS_ROUTES) },

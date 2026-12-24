@@ -1,3 +1,4 @@
+@use "sass:map";
 // Nexora design tokens, taken from the reference mockups.
 // Every colour used by the app comes from these custom properties.
 :root {
@@ -7,7 +8,9 @@
   --nx-primary-contrast: #ffffff;
   --nx-hero-a: #4b2bd6;
   --nx-hero-b: #7a5cf5;
-  --nx-hero-gradient: linear-gradient(135deg, var(--nx-hero-a) 0%, #5d3ff0 55%, var(--nx-hero-b) 100%);
+  --nx-hero-mid: #5d3ff0;
+  --nx-hero-gradient: linear-gradient(135deg, var(--nx-hero-a) 0%, var(--nx-hero-mid) 55%, var(--nx-hero-b) 100%);
+  --nx-primary-rgb: 91, 63, 228;
 
   --nx-bg: #f6f4ff;
   --nx-surface: #ffffff;
@@ -56,7 +59,9 @@
   --nx-primary-soft: #2a2456;
   --nx-primary-contrast: #140f33;
   --nx-hero-a: #3a1fb8;
+  --nx-hero-mid: #4b30d4;
   --nx-hero-b: #6448e8;
+  --nx-primary-rgb: 155, 134, 255;
   --nx-bg: #0f0d1f;
   --nx-surface: #1a1733;
   --nx-surface-2: #231f45;
@@ -91,4 +96,58 @@
 :root.nx-dark {
   @include dark-tokens;
   color-scheme: dark;
+}
+
+// ---------------------------------------------------------------- colour themes
+// Settings → App Settings → Theme colour sets <html data-accent="…">. Violet is the default above.
+// Each theme has a light and a dark set; dark rules are more specific so they win in dark mode.
+$accents: (
+  ocean: (
+    light: (primary: #1f63e0, primary-strong: #164db3, primary-soft: #e3ecff, primary-rgb: '31, 99, 224', hero-a: #0f3fb0, hero-mid: #1f63e0, hero-b: #3fa0ff, bg: #f3f7ff, surface-2: #eaf1ff, line: #dde6f8, shadow: rgba(15, 63, 176, 0.09), shadow-hero: rgba(15, 63, 176, 0.28)),
+    dark: (primary: #6ea8ff, primary-strong: #94bfff, primary-soft: #172a4f, primary-rgb: '110, 168, 255', primary-contrast: #0a1630, hero-a: #0d2f86, hero-mid: #1748b8, hero-b: #2f7ae0, bg: #0a0f1d, surface: #131b2f, surface-2: #1a2440, line: #26324f),
+  ),
+  emerald: (
+    light: (primary: #0e9f6e, primary-strong: #0b7d57, primary-soft: #dff6ec, primary-rgb: '14, 159, 110', hero-a: #065f46, hero-mid: #0e9f6e, hero-b: #34d399, bg: #f2fbf7, surface-2: #e6f6ef, line: #d6efe4, shadow: rgba(6, 95, 70, 0.09), shadow-hero: rgba(6, 95, 70, 0.26)),
+    dark: (primary: #4ade9f, primary-strong: #7ae9b8, primary-soft: #133a2b, primary-rgb: '74, 222, 159', primary-contrast: #062418, hero-a: #064e3b, hero-mid: #0a7a57, hero-b: #10a974, bg: #08130f, surface: #111f19, surface-2: #172a22, line: #223a30),
+  ),
+  sunset: (
+    light: (primary: #ea580c, primary-strong: #c2410c, primary-soft: #ffeddf, primary-rgb: '234, 88, 12', hero-a: #c2410c, hero-mid: #f97316, hero-b: #fbbf24, bg: #fff8f2, surface-2: #fff0e4, line: #f8e3d3, shadow: rgba(194, 65, 12, 0.09), shadow-hero: rgba(194, 65, 12, 0.26)),
+    dark: (primary: #fb923c, primary-strong: #fdba74, primary-soft: #3d2312, primary-rgb: '251, 146, 60', primary-contrast: #2a1204, hero-a: #9a3412, hero-mid: #c2410c, hero-b: #ea7a10, bg: #140c07, surface: #1f1510, surface-2: #2a1c14, line: #3d2a1e),
+  ),
+  rose: (
+    light: (primary: #db2777, primary-strong: #be185d, primary-soft: #fde4f0, primary-rgb: '219, 39, 119', hero-a: #9d174d, hero-mid: #db2777, hero-b: #f472b6, bg: #fff5f9, surface-2: #fdeaf3, line: #f6dbe7, shadow: rgba(157, 23, 77, 0.09), shadow-hero: rgba(157, 23, 77, 0.26)),
+    dark: (primary: #f472b6, primary-strong: #f9a8d4, primary-soft: #3d1529, primary-rgb: '244, 114, 182', primary-contrast: #2a0716, hero-a: #831843, hero-mid: #a3195b, hero-b: #d02c7a, bg: #13080d, surface: #1f1118, surface-2: #2a1720, line: #3d2230),
+  ),
+  graphite: (
+    light: (primary: #334155, primary-strong: #1e293b, primary-soft: #e6eaf0, primary-rgb: '51, 65, 85', hero-a: #0f172a, hero-mid: #1e293b, hero-b: #475569, bg: #f5f6f8, surface-2: #eceff3, line: #e0e4ea, shadow: rgba(15, 23, 42, 0.08), shadow-hero: rgba(15, 23, 42, 0.28)),
+    dark: (primary: #cbd5e1, primary-strong: #e2e8f0, primary-soft: #263040, primary-rgb: '203, 213, 225', primary-contrast: #0f172a, hero-a: #1e293b, hero-mid: #2b3a52, hero-b: #475569, bg: #0b0d12, surface: #151922, surface-2: #1c222e, line: #2a3242),
+  ),
+);
+
+@mixin accent-vars($set) {
+  @each $k, $v in $set {
+    @if $k == shadow {
+      --nx-shadow-card: 0 6px 20px #{$v};
+    } @else if $k == shadow-hero {
+      --nx-shadow-hero: 0 14px 30px #{$v};
+    } @else if $k == primary-rgb {
+      --nx-primary-rgb: #{$v};
+    } @else {
+      --nx-#{$k}: #{$v};
+    }
+  }
+}
+
+@each $name, $sets in $accents {
+  :root[data-accent='#{$name}'] {
+    @include accent-vars(map.get($sets, light));
+  }
+  :root.nx-dark[data-accent='#{$name}'] {
+    @include accent-vars(map.get($sets, dark));
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not(.nx-light)[data-accent='#{$name}'] {
+      @include accent-vars(map.get($sets, dark));
+    }
+  }
 }

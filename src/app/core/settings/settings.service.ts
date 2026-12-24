@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
 import { NewRow, ThemePreference, UserSettings } from '../../shared/models/domain';
 import { DataGateway } from '../data/data-gateway';
+import { setModeClasses, ThemeService } from '../ui/theme.service';
 
 const DEFAULTS: NewRow<'user_settings'> = {
   theme: 'system',
@@ -18,6 +19,7 @@ const DEFAULTS: NewRow<'user_settings'> = {
 export class SettingsService {
   private readonly data = inject(DataGateway);
   private readonly doc = inject(DOCUMENT);
+  private readonly theme = inject(ThemeService);
   private readonly _settings = signal<UserSettings | null>(null);
   readonly settings = this._settings.asReadonly();
 
@@ -33,14 +35,13 @@ export class SettingsService {
     const cur = this._settings() ?? (await this.load());
     const next = await this.data.update('user_settings', cur.id, patch);
     this._settings.set(next);
-    if (patch.theme) this.applyTheme(patch.theme);
+    if (patch.theme) this.theme.rememberMode(patch.theme);
   }
 
   applyTheme(theme: ThemePreference): void {
-    const root = this.doc.documentElement;
-    root.classList.toggle('nx-dark', theme === 'dark');
-    root.classList.toggle('nx-light', theme === 'light');
-    root.classList.toggle('ion-palette-dark', theme === 'dark');
+    if (!this.doc.documentElement) return;
+    setModeClasses(theme);
+    this.theme.rememberMode(theme);
   }
 
   reset(): void {

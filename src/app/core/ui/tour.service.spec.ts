@@ -82,6 +82,8 @@ describe('TourService', () => {
     expect(tourFor('/tasks')?.key).toBe('tasks');
     expect(tourFor('/reports')?.key).toBe('reports');
     expect(tourFor('/finance/cards/abc')?.key).toBe('card-emis');
+    expect(tourFor('/analytics?tab=income')?.key).toBe('analytics');
+    expect(tourFor('/goals')?.key).toBe('goals');
     expect(tourFor('/finance/cards/new')).toBeNull();
     expect(tourFor('/tasks/new?reminder=1')?.key).toBe('task-form');
     expect(tourFor('/tasks/abc')).toBeNull();

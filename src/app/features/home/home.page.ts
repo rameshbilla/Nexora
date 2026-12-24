@@ -1,3 +1,5 @@
+import { CountUpComponent } from '../../shared/ui/count-up.component';
+import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
@@ -30,7 +32,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
 
 @Component({
   selector: 'nx-home',
-  imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankBadgeComponent, TaskRowComponent, QuickAddComponent],
+  imports: [CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankBadgeComponent, TaskRowComponent, QuickAddComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -69,7 +71,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
             </button>
           </div>
           <div class="row amt">
-            <span class="big nx-amount" [class.minus]="available() < 0">{{ hidden() ? '₹ • • • • •' : (available() | inr) }}</span>
+            <span class="big nx-amount" [class.minus]="available() < 0">@if (hidden()) { ₹ • • • • • } @else { <nx-count-up [value]="available()" /> }</span>
             @if (change() !== null) {
               <span class="chg" [class.neg]="change()! < 0"><ion-icon [name]="change()! < 0 ? 'arrow-down' : 'arrow-up'"></ion-icon>{{ change()! > 0 ? '+' : '' }}{{ change() }}%</span>
             }
@@ -125,6 +127,15 @@ import { AppConfigService } from '../../core/config/app-config.service';
           }
         </section>
 
+        <nav class="spot" aria-label="Money tools">
+          @for (t of spots; track t.label) {
+            <a class="sp" [routerLink]="t.link" [queryParams]="t.query ?? null" [attr.aria-label]="t.label">
+              <span class="sq" [style.--a]="t.a" [style.--b]="t.b"><ion-icon [name]="t.icon" aria-hidden="true"></ion-icon></span>
+              <span class="sl">{{ t.label }}</span>
+            </a>
+          }
+        </nav>
+
         @if (tasksOn() && (tasks.tasks().length || tasks.history().length)) {
           <section class="today" aria-label="Today's tasks">
             <div class="nx-section-head">
@@ -178,6 +189,21 @@ import { AppConfigService } from '../../core/config/app-config.service';
             <span class="nx-amount nx-out">{{ dash.summary().expenses | inr }} <ion-icon name="arrow-up"></ion-icon></span>
           </a>
         </div>
+
+        @if (recent().length) {
+          <section aria-label="Recent transactions">
+            <div class="nx-section-head"><h2>Recent Transactions</h2><a routerLink="/tabs/finance">See All</a></div>
+            <div class="nx-card recent">
+              @for (t of recent(); track t.id) {
+                <a class="rt" [routerLink]="['/finance/transactions', t.id]">
+                  <nx-txn-icon [bank]="finance.describe(t).bank" [icon]="t.direction === 'credit' ? 'arrow-down-outline' : 'bag-handle-outline'" [color]="t.direction === 'credit' ? 'green' : 'violet'" [direction]="t.direction" />
+                  <span class="rb"><b>{{ finance.describe(t).label }}</b><small class="nx-muted">{{ t.txn_at | shortDate }} · {{ finance.categoryName(t.category_id) }}</small></span>
+                  <b class="ra" [class.nx-in]="t.direction === 'credit'" [class.nx-out]="t.direction === 'debit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ hidden() ? '•••' : (t.amount | inr) }}</b>
+                </a>
+              }
+            </div>
+          </section>
+        }
 
         @if (finance.suggested().length > 0) {
           <a class="nx-banner info" routerLink="/review">
@@ -265,6 +291,23 @@ import { AppConfigService } from '../../core/config/app-config.service';
     </ion-content>
   `,
   styles: `
+    .spot { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .sp { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 4px 10px; border-radius: 18px; background: var(--nx-surface); box-shadow: var(--nx-shadow-card); text-decoration: none; color: var(--nx-ink); transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
+    .sp:active { transform: scale(.94); }
+    .sq { position: relative; width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; color: #fff; font-size: 22px; background: linear-gradient(145deg, var(--a), var(--b)); box-shadow: 0 8px 16px color-mix(in srgb, var(--b) 40%, transparent), inset 0 -3px 0 rgba(0,0,0,.12), inset 0 2px 0 rgba(255,255,255,.35); }
+    .sq::after { content: ''; position: absolute; inset: 4px 8px auto 8px; height: 12px; border-radius: 10px; background: linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,0)); }
+    .sp:nth-child(1) .sq { animation: nx-pop .5s .15s cubic-bezier(.34,1.56,.64,1) both; }
+    .sp:nth-child(2) .sq { animation: nx-pop .5s .22s cubic-bezier(.34,1.56,.64,1) both; }
+    .sp:nth-child(3) .sq { animation: nx-pop .5s .29s cubic-bezier(.34,1.56,.64,1) both; }
+    .sp:nth-child(4) .sq { animation: nx-pop .5s .36s cubic-bezier(.34,1.56,.64,1) both; }
+    .sl { font: 600 12px var(--nx-font-body); }
+    .recent { display: flex; flex-direction: column; padding: 6px 14px; }
+    .rt { display: flex; align-items: center; gap: 12px; padding: 10px 0; text-decoration: none; color: inherit; }
+    .rt + .rt { border-top: 1px solid var(--nx-line); }
+    .rb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .rb b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rb small { font-size: 12px; }
+    .ra { font-size: 14px; white-space: nowrap; }
     .qa { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
     .qa-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 0; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
     .qa-t { font-size: 12px; font-weight: 500; text-align: center; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; }
@@ -287,7 +330,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
     .bank .cclabel.acc { color: var(--nx-muted); background: var(--nx-surface-2); }
     .bank .avl { font-size: 11px; color: var(--nx-muted); font-variant-numeric: tabular-nums; }
     .greet { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
-    .ai { background: var(--nx-hero-gradient); color: #fff; box-shadow: 0 6px 14px rgba(91, 63, 228, 0.3); }
+    .ai { background: var(--nx-hero-gradient); color: #fff; box-shadow: 0 6px 14px rgba(var(--nx-primary-rgb), 0.3); }
     .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .who h1 { font-family: var(--nx-font-display); font-size: 20px; font-weight: 600; margin: 0; }
     .who p { margin: 2px 0 0; color: var(--nx-muted); font-size: 13px; }
@@ -356,6 +399,23 @@ export class HomePage implements OnInit {
   private readonly bills = inject(BillsService);
   readonly insights = inject(InsightsService);
   readonly hidden = signal(false);
+
+  /** Colourful tiles under the balance: the money tools people open most. */
+  readonly spots: ReadonlyArray<{ label: string; icon: string; link: string; query?: Record<string, string>; a: string; b: string }> = [
+    { label: 'Analytics', icon: 'pie-chart', link: '/analytics', a: '#22c55e', b: '#15803d' },
+    { label: 'Expenses', icon: 'bag-handle', link: '/analytics', query: { tab: 'expenses' }, a: '#fb7185', b: '#e11d48' },
+    { label: 'Budgets', icon: 'wallet', link: '/finance/budgets', a: '#fbbf24', b: '#ea580c' },
+    { label: 'Goals', icon: 'flag', link: '/goals', a: '#60a5fa', b: '#4f46e5' },
+  ];
+
+  /** Last few transactions (newest first), like a bank app's home. */
+  readonly recent = computed(() =>
+    this.finance
+      .transactions()
+      .filter((t) => t.status !== 'rejected' && !t.deleted_at)
+      .sort((a, b) => b.txn_at.localeCompare(a.txn_at))
+      .slice(0, 4),
+  );
 
   /** Screen-reader text for a bank tile; amounts are left out while they are hidden. */
   bankLabel(b: BankTile): string {

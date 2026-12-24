@@ -132,6 +132,23 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    key: 'analytics',
+    match: (p) => p === '/analytics',
+    steps: [
+      { title: 'Analytics 📊', text: 'Where your money goes, month by month. Use the arrows at the top to change the month.' },
+      { target: '[aria-label="Analytics views"]', title: 'Views', text: 'Overview, every expense category, income sources and your budgets.' },
+      { target: '[aria-label="Monthly comparison"]', title: 'Monthly comparison', text: 'Tap a bar to see that month. Switch between expense and income.' },
+    ],
+  },
+  {
+    key: 'goals',
+    match: (p) => p === '/goals',
+    steps: [
+      { title: 'My Goals 🎯', text: 'Save for a car, a house, a trip or an emergency fund. Small steps, big dreams.' },
+      { target: '[aria-label="Goals"]', title: 'Your goals', text: 'Tap a goal to add or take out money, and to see how much to save each month.' },
+    ],
+  },
+  {
     key: 'card-emis',
     match: (p) => /^\/finance\/cards\/[^/]+$/.test(p) && p !== '/finance/cards/new',
     needsTarget: true,
