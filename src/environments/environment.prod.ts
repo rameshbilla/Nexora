@@ -11,5 +11,5 @@ export const environment = {
   privacyPolicyUrl: 'https://nexora.app/privacy',
   deleteAccountUrl: 'https://nexora.app/delete-account',
   supportEmail: 'support@nexora.app',
-  appVersion: '0.4.1',
+  appVersion: '0.4.2',
 };
