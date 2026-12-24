@@ -66,6 +66,17 @@ export class DataStore {
   readonly tasks = new Collection(this.gw, 'tasks', { orderBy: 'created_at' });
   readonly taskCompletions = new Collection(this.gw, 'task_completions', { orderBy: 'completed_at' });
   readonly cardEmis = new Collection(this.gw, 'card_emis', { orderBy: 'first_emi_date', ascending: true });
+  // Rental Manager (history is kept: lists include ended agreements, reversed payments).
+  readonly rentalProperties = new Collection(this.gw, 'rental_properties', { orderBy: 'created_at', ascending: true });
+  readonly rentalUnits = new Collection(this.gw, 'rental_units', { orderBy: 'created_at', ascending: true });
+  readonly rentalTenants = new Collection(this.gw, 'rental_tenants', { orderBy: 'created_at', ascending: true });
+  readonly rentalAgreements = new Collection(this.gw, 'rental_agreements', { orderBy: 'start_date' });
+  readonly rentRevisions = new Collection(this.gw, 'rental_rent_revisions', { orderBy: 'effective_date', ascending: true });
+  readonly agreementTenants = new Collection(this.gw, 'rental_agreement_tenants', { orderBy: 'occupancy_start', ascending: true });
+  readonly rentDues = new Collection(this.gw, 'rental_rent_dues', { orderBy: 'period_start', ascending: true });
+  readonly rentPayments = new Collection(this.gw, 'rental_payments', { orderBy: 'payment_date' });
+  readonly paymentAllocations = new Collection(this.gw, 'rental_payment_allocations', { orderBy: 'created_at', ascending: true });
+  readonly rentalAudit = new Collection(this.gw, 'rental_audit_log', { orderBy: 'created_at' });
   /** EMIs the user marked paid / not paid by hand (one row per loan instalment). */
   readonly emiPayments = new Collection(this.gw, 'emi_payments', { orderBy: 'due_date', ascending: true });
 
@@ -120,6 +131,16 @@ export class DataStore {
     this.tasks,
     this.taskCompletions,
     this.cardEmis,
+    this.rentalProperties,
+    this.rentalUnits,
+    this.rentalTenants,
+    this.rentalAgreements,
+    this.rentRevisions,
+    this.agreementTenants,
+    this.rentDues,
+    this.rentPayments,
+    this.paymentAllocations,
+    this.rentalAudit,
   ] as const;
 
   /** Loads the tables that the Home dashboard needs. */

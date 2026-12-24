@@ -18,7 +18,8 @@ const TABLES = [
   'chit_funds', 'chit_installments', 'lending_records', 'lending_rate_changes', 'lending_payments',
   'interest_accounts', 'bank_interest_entries', 'finance_attachments', 'finance_audit',
   'calendar_events', 'calendar_event_exceptions',
-  'smart_link_categories', 'smart_links', 'tasks', 'task_completions', 'card_emis',
+  'smart_link_categories', 'smart_links', 'tasks', 'task_completions', 'card_emis', 'rental_properties', 'rental_units', 'rental_tenants', 'rental_agreements', 'rental_rent_revisions',
+  'rental_agreement_tenants', 'rental_rent_dues', 'rental_payments', 'rental_payment_allocations', 'rental_audit_log',
 ];
 const MAX_FILE_BYTES = 60 * 1024 * 1024;
 

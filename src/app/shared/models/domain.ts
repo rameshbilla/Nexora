@@ -277,6 +277,154 @@ export interface EmiPayment extends Owned {
   paid: boolean;
 }
 
+// ---------------------------------------------------------------- Rental Manager
+
+export type RentalPropertyType = 'independent_house' | 'apartment_building' | 'multi_floor' | 'flat' | 'commercial' | 'other';
+export type UnitStatus = 'vacant' | 'occupied' | 'reserved' | 'maintenance';
+export type BillingFrequency = 'monthly' | 'weekly';
+export type BillingCycle = 'calendar_month' | 'move_in_date';
+export type MonthEndFallback = 'last_day' | 'next_month_first';
+export type LateFeeType = 'none' | 'flat' | 'per_day' | 'percent';
+export type Proration = 'full_period' | 'daily';
+export type Responsibility = 'joint' | 'equal' | 'custom';
+export type RentPaymentMode = 'cash' | 'upi' | 'bank_transfer' | 'neft' | 'imps' | 'cheque' | 'other';
+export type Verification = 'unverified' | 'verified' | 'rejected';
+
+export interface RentalProperty extends Owned {
+  property_name: string;
+  property_code: string;
+  property_type: RentalPropertyType;
+  address: string;
+  city: string;
+  state: string;
+  pin_code: string;
+  description: string;
+  status: 'active' | 'archived';
+  archived_at: IsoDateTime | null;
+}
+
+export interface RentalUnit extends Owned {
+  property_id: Uuid;
+  unit_code: string;
+  house_number: string;
+  floor_number: number | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  area_sqft: number | null;
+  expected_rent: Paise;
+  expected_deposit: Paise;
+  occupancy_status: UnitStatus;
+  available_from: IsoDate | null;
+  notes: string;
+}
+
+export interface RentalTenant extends Owned {
+  full_name: string;
+  mobile_number: string;
+  alternate_mobile: string;
+  email: string;
+  permanent_address: string;
+  occupation: string;
+  id_proof_type: string;
+  id_proof_last4: string;
+  emergency_contact_name: string;
+  emergency_contact_mobile: string;
+  notes: string;
+}
+
+export interface RentalAgreement extends Owned {
+  unit_id: Uuid;
+  status: 'draft' | 'active' | 'ended';
+  /** Rent per period: per month, or per week for weekly billing. */
+  monthly_rent: Paise;
+  deposit_amount: Paise;
+  deposit_received: Paise;
+  billing_frequency: BillingFrequency;
+  billing_cycle_type: BillingCycle;
+  rent_due_day: number;
+  month_end_fallback: MonthEndFallback;
+  start_date: IsoDate;
+  end_date: IsoDate | null;
+  first_billing_date: IsoDate | null;
+  grace_days: number;
+  late_fee_type: LateFeeType;
+  late_fee_amount: Paise;
+  late_fee_percent_bps: number;
+  proration: Proration;
+  responsibility_type: Responsibility;
+  ended_on: IsoDate | null;
+  end_reason: string;
+  notes: string;
+}
+
+export interface RentRevision extends Owned {
+  agreement_id: Uuid;
+  effective_date: IsoDate;
+  monthly_rent: Paise;
+  note: string;
+}
+
+export interface AgreementTenant extends Owned {
+  agreement_id: Uuid;
+  tenant_id: Uuid;
+  occupancy_start: IsoDate;
+  occupancy_end: IsoDate | null;
+  is_primary: boolean;
+  contact_permission: boolean;
+  rent_share_amount: Paise | null;
+  rent_share_bps: number | null;
+  notes: string;
+}
+
+export interface RentDue extends Owned {
+  agreement_id: Uuid;
+  period_key: string;
+  period_start: IsoDate;
+  period_end: IsoDate;
+  due_date: IsoDate;
+  rent_amount: Paise;
+  late_fee: Paise;
+  adjustment: Paise;
+  status: 'open' | 'waived' | 'cancelled';
+  notes: string;
+}
+
+export interface RentPayment extends Owned {
+  agreement_id: Uuid;
+  tenant_id: Uuid | null;
+  payment_date: IsoDate;
+  amount: Paise;
+  payment_mode: RentPaymentMode;
+  entry_type: 'manual' | 'reference';
+  received_by: string;
+  txn_reference: string;
+  bank_name: string;
+  upi_app: string;
+  txn_date: IsoDate | null;
+  payer_name: string;
+  verification: Verification;
+  verified_at: IsoDateTime | null;
+  status: 'active' | 'reversed';
+  reversed_at: IsoDateTime | null;
+  reversal_reason: string;
+  notes: string;
+}
+
+export interface PaymentAllocation extends Owned {
+  payment_id: Uuid;
+  due_id: Uuid;
+  amount: Paise;
+  reversed_at: IsoDateTime | null;
+}
+
+export interface RentalAuditEntry extends Owned {
+  agreement_id: Uuid | null;
+  entity: string;
+  entity_id: Uuid | null;
+  action: string;
+  detail: string;
+}
+
 /** A credit card purchase (or amount) paid back in monthly instalments on the card bill. */
 export interface CardEmi extends Owned {
   card_id: Uuid;
@@ -933,6 +1081,16 @@ export interface Tables {
   tasks: Task;
   task_completions: TaskCompletion;
   card_emis: CardEmi;
+  rental_properties: RentalProperty;
+  rental_units: RentalUnit;
+  rental_tenants: RentalTenant;
+  rental_agreements: RentalAgreement;
+  rental_rent_revisions: RentRevision;
+  rental_agreement_tenants: AgreementTenant;
+  rental_rent_dues: RentDue;
+  rental_payments: RentPayment;
+  rental_payment_allocations: PaymentAllocation;
+  rental_audit_log: RentalAuditEntry;
 }
 
 export type TableName = keyof Tables;

@@ -1,5 +1,9 @@
 import { addIcons } from 'ionicons';
 import {
+  // Rentals
+  resizeOutline,
+  locationOutline,
+  layersOutline,
   // Analytics, Goals, themes
   pieChart,
   bagHandle,
@@ -247,6 +251,9 @@ import {
 export function registerAppIcons(): void {
   addIcons({
     todayOutline,
+    resizeOutline,
+    locationOutline,
+    layersOutline,
     calendarNumberOutline,
     barChartOutline,
     flag,

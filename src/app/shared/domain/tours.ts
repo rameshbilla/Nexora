@@ -162,6 +162,15 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    key: 'rentals',
+    match: (p) => p === '/rentals',
+    steps: [
+      { title: 'Rental Manager 🏠', text: 'Properties, units, tenants and rent in one place. Free, like the rest of Nexora.' },
+      { title: 'How it works', text: 'Add a property and its units, then start an agreement with the tenants. Rent for each period is created 10 days before it is due, once only.' },
+      { title: 'Payments', text: 'Record cash straight away. For UPI or bank transfers, save the reference ID and mark it verified after you see it in your own bank app. Part payments and advances are handled for you.' },
+    ],
+  },
+  {
     key: 'card-emis',
     match: (p) => /^\/finance\/cards\/[^/]+$/.test(p) && p !== '/finance/cards/new',
     needsTarget: true,
