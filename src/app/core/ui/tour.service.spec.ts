@@ -16,7 +16,7 @@ describe('TourService', () => {
     const t = new TourService();
     expect(t.maybeStart('/tabs/home', (sel) => sel !== 'ion-tab-bar')).toBe(true);
     expect(t.step()!.title).toContain('Welcome');
-    expect(t.total()).toBe(9);
+    expect(t.total()).toBe(10);
     t.finish();
     expect(t.maybeStart('/tabs/home', all)).toBe(false);
     expect(t.maybeStart('/tabs/messages?x=1', all)).toBe(true);
@@ -58,6 +58,9 @@ describe('TourService', () => {
     // Nothing new on screen yet (no banks or quick links): wait for a later visit.
     expect(t.maybeStart('/tabs/home', (sel) => sel === 'ion-tab-bar')).toBe(false);
     expect(t.maybeStart('/tabs/home', all)).toBe(true);
+    expect(t.active()!.tour.key).toBe('home-new-0.4.2');
+    t.finish();
+    expect(t.maybeStart('/tabs/home', all)).toBe(true);
     expect(t.active()!.tour.key).toBe('home-new-0.3.7');
     t.finish();
     expect(t.maybeStart('/tabs/home', all)).toBe(false);
@@ -87,7 +90,7 @@ describe('TourService', () => {
     expect(tourFor('/finance/cards/new')).toBeNull();
     expect(tourFor('/tasks/new?reminder=1')?.key).toBe('task-form');
     expect(tourFor('/tasks/abc')).toBeNull();
-    expect(toursFor('/tabs/home').map((x) => x.key)).toEqual(['home', 'home-new-0.3.7']);
+    expect(toursFor('/tabs/home').map((x) => x.key)).toEqual(['home', 'home-new-0.4.2', 'home-new-0.3.7']);
   });
 
   it('has no tour for screens without one', () => {

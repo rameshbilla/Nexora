@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
 import { IonContent, IonIcon } from '@ionic/angular';
+import { RouterLink } from '@angular/router';
+import { DataStore } from '../../core/state/data-store';
+import { splitNotifications } from '../../shared/domain/notification-split';
 import { ReminderSchedulerService } from '../../core/notifications/reminder-scheduler.service';
 import { SettingsService } from '../../core/settings/settings.service';
 import { ToastService } from '../../core/ui/toast.service';
@@ -13,12 +16,20 @@ const LEAD_OPTIONS = [7, 3, 1, 0];
 
 @Component({
   selector: 'nx-notification-settings',
-  imports: [IonContent, IonIcon, BackHeaderComponent],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
       <nx-back-header title="Notifications" fallback="/tabs/profile" />
       <main class="nx-page">
+        <a class="nx-card hist" routerLink="/notifications/history" aria-label="Notification history">
+          <span class="nx-tile violet"><ion-icon name="time-outline"></ion-icon></span>
+          <span class="hb"><b>Notification history</b>
+            <span class="nx-muted small">{{ history().length ? history().length + ' read notification' + (history().length === 1 ? '' : 's') + ', kept until you delete them' : 'Notifications you read more than a day ago are kept here' }}</span>
+            @for (n of history().slice(0, 2); track n.id) { <span class="peek">• {{ n.title }}</span> }
+          </span>
+          <ion-icon name="chevron-forward" aria-hidden="true"></ion-icon>
+        </a>
         <section class="nx-card">
           <h2>Remind me</h2>
           <p class="nx-muted small">For bills, EMIs, policy renewals and subscriptions.</p>
@@ -79,6 +90,9 @@ const LEAD_OPTIONS = [7, 3, 1, 0];
     </ion-content>
   `,
   styles: `
+    .hist { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+    .hb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 14.5px; }
+    .peek { font-size: 12.5px; color: var(--nx-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     h2 { font-family: var(--nx-font-display); font-size: 16px; margin: 0; }
     .small { font-size: 12.5px; margin: 4px 0 12px; }
     .opts { display: flex; flex-direction: column; gap: 10px; }
@@ -93,6 +107,9 @@ export class NotificationSettingsPage implements OnInit {
   private readonly scheduler = inject(ReminderSchedulerService);
   private readonly calendar = inject(CalendarService);
   private readonly toast = inject(ToastService);
+  private readonly store = inject(DataStore);
+  /** Read more than a day ago: moved off the bell list, kept here until deleted. */
+  readonly history = computed(() => splitNotifications(this.store.notifications.items()).history);
   readonly leadOptions = LEAD_OPTIONS;
   readonly lead = computed(() => this.settings.settings()?.reminder_lead_days ?? [3, 0]);
   private readonly financeAlerts = inject(FinanceAlertsService);
@@ -101,6 +118,7 @@ export class NotificationSettingsPage implements OnInit {
 
   ngOnInit(): void {
     if (!this.settings.settings()) void this.settings.load();
+    void this.store.notifications.load();
   }
 
   async toggleLead(day: number, on: boolean): Promise<void> {

@@ -29,6 +29,12 @@ const isLinkDetail = (p: string) => {
   return !!m && !LINK_PAGES.has(m[1]);
 };
 
+/** Where Messages and AI chat are since 0.4.2. */
+const BAR_STEPS: TourStep[] = [
+  { target: 'nx-home a.msg', title: 'Messages 💬', text: 'Your SMS and e-mails, sorted for you, are here now. The red number shows unread messages.' },
+  { target: '[aria-label="Ask the AI assistant"]', title: 'AI Chat', text: 'Tap the round button in the middle to ask "How much did I spend on Swiggy this year?" or "Gmail password". Answers come from your own data.' },
+];
+
 /** Steps for what is new on Home in 0.3.7 (Quick add, Today, banks row, Smart Links, Quick Access). */
 const HOME_NEW_STEPS: TourStep[] = [
   { target: 'nx-home [aria-label="Quick add"]', title: 'Quick add ➕', text: 'Add an expense, income, task, note, event, reminder, document, Smart Link or loan payment from one place.' },
@@ -46,11 +52,18 @@ export const TOURS: Tour[] = [
       { title: 'Welcome to Nexora 👋', text: 'A 30-second tour of the main screen. Tap Next to continue, or Skip anytime.' },
       { target: 'section.nx-hero.balance', title: 'Total balance', text: 'Money in your bank accounts after all expenses. Credit cards are not included. Tap "Total Balance" to see each account.' },
       { target: 'main .nx-grid-2', title: "This month's income & expenses", text: 'Updated automatically from your bank SMS and e-mails. Tap to open Finance.' },
-      { target: '[aria-label="Ask the AI assistant"]', title: 'Ask anything', text: 'Ask "How much did I spend on Swiggy this year?" or "Gmail password". Answers come from your own data.' },
       ...HOME_NEW_STEPS,
-      { target: 'ion-tab-bar', title: 'Main sections', text: 'Home, Messages, Finance, Calendar and Profile. Each shows its own short tour the first time.' },
+      ...BAR_STEPS,
+      { target: 'ion-tab-bar', title: 'Main sections', text: 'Home, Finance, AI Chat, Calendar and Profile. Each shows its own short tour the first time.' },
     ],
-    covers: ['home-new-0.3.7'],
+    covers: ['home-new-0.3.7', 'home-new-0.4.2'],
+  },
+  {
+    // The bottom bar changed in 0.4.2: Messages moved to the top of Home, AI chat to the middle.
+    key: 'home-new-0.4.2',
+    match: (p) => p === '/tabs/home',
+    needsTarget: true,
+    steps: [{ title: 'New places ✨', text: 'Messages and AI chat have moved. A quick look:' }, ...BAR_STEPS],
   },
   {
     // People who already took the Home tour see only what is new.

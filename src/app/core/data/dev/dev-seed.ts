@@ -243,6 +243,8 @@ export function buildDevSeed(today: Date = new Date()): Seed {
     { ...base, id: id(), title: 'Electricity bill due in 3 days', body: 'BSES Rajdhani · ₹1,850', sent_at: at(0, 9), read_at: null, link: '/finance/bills' },
     { ...base, id: id(), title: 'Salary credited', body: 'HDFC Bank ••4521 · ₹75,000', sent_at: at(-1, 10), read_at: null, link: '/tabs/finance' },
     { ...base, id: id(), title: 'Health insurance renews in 12 days', body: 'HDFC ERGO · ₹18,240', sent_at: at(-1, 9), read_at: at(-1, 12), link: '/finance/policies' },
+    { ...base, id: id(), title: 'Credit card bill paid', body: 'SBI Card ••8830 · ₹8,500', sent_at: at(-5, 18), read_at: at(-5, 19), link: '/finance/cards' },
+    { ...base, id: id(), title: 'Weekly summary', body: 'You spent ₹6,120 this week', sent_at: at(-9, 19), read_at: at(-8, 8), link: null },
   ];
 
   const documents: Row<'documents'>[] = [

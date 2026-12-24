@@ -13,6 +13,8 @@ import { AppConfigService } from './core/config/app-config.service';
 const EXIT_ON_BACK = /^\/(tabs\/home|welcome|lock|auth\/sign-in|onboarding\/(consent|permissions))(\?|$)/;
 
 import { TabSwipeService } from './core/ui/tab-swipe.service';
+import { CountAnimatorService } from './core/ui/count-animator.service';
+import { ScrollRevealService } from './core/ui/scroll-reveal.service';
 @Component({
   selector: 'nx-root',
   imports: [IonApp, IonRouterOutlet, TourComponent, AppNoticeComponent],
@@ -37,6 +39,8 @@ export class App implements OnInit {
     registerAppIcons();
     // Swipe left / right on any screen with tabs to change tab.
     inject(TabSwipeService).start();
+    inject(CountAnimatorService).start();
+    inject(ScrollRevealService).start();
   }
 
   ngOnInit(): void {

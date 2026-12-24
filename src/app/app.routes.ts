@@ -29,6 +29,7 @@ export const routes: Routes = [
   { path: 'share', canActivate: secure, loadComponent: () => import('./features/finance/share-intake.page').then((m) => m.ShareIntakePage) },
   // Chat with admin (also the link of the admin's reply notifications).
   { path: 'chat', pathMatch: 'full', redirectTo: 'settings/chat' },
+  { path: 'notifications/history', canActivate: secure, loadComponent: () => import('./features/home/notification-history.page').then((m) => m.NotificationHistoryPage) },
   { path: 'notifications/:id', canActivate: secure, loadComponent: () => import('./features/home/notification-detail.page').then((m) => m.NotificationDetailPage) },
   { path: 'notifications', canActivate: secure, loadComponent: () => import('./features/home/notifications.page').then((m) => m.NotificationsPage) },
   { path: 'warranties', canActivate: secure, loadChildren: () => import('./features/warranty/warranty.routes').then((m) => m.WARRANTY_ROUTES) },

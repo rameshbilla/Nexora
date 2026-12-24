@@ -1,4 +1,5 @@
 import { CountUpComponent } from '../../shared/ui/count-up.component';
+import { MountainSceneComponent } from '../../shared/ui/mountain-scene.component';
 import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -27,12 +28,13 @@ import { SmartLink } from '../../shared/models/domain';
 import { InsightsService } from '../finance/insights.service';
 import { DashboardService } from './dashboard.service';
 import { HOME_SHORTCUTS } from './home-shortcuts';
+import { MessagesService } from '../messages/messages.service';
 import { arrangeItems } from '../../core/config/app-config';
 import { AppConfigService } from '../../core/config/app-config.service';
 
 @Component({
   selector: 'nx-home',
-  imports: [CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankBadgeComponent, TaskRowComponent, QuickAddComponent],
+  imports: [CountUpComponent, MountainSceneComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankBadgeComponent, TaskRowComponent, QuickAddComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -48,7 +50,10 @@ import { AppConfigService } from '../../core/config/app-config.service';
         </div>
         <div class="actions">
           <button class="nx-icon-btn" type="button" (click)="adding.set(true)" aria-label="Quick add"><ion-icon name="add"></ion-icon></button>
-          <a class="nx-icon-btn ai" routerLink="/assistant" aria-label="Ask the AI assistant"><ion-icon name="sparkles"></ion-icon></a>
+          <a class="nx-icon-btn msg" routerLink="/tabs/messages" [attr.aria-label]="'Messages' + (unreadMessages() ? ', ' + unreadMessages() + ' unread' : '')">
+            <ion-icon name="chatbox-ellipses-outline"></ion-icon>
+            @if (unreadMessages() > 0) { <span class="badge">{{ unreadMessages() > 99 ? '99+' : unreadMessages() }}</span> }
+          </a>
           <a class="nx-icon-btn" routerLink="/notifications" [attr.aria-label]="'Notifications, ' + dash.unreadNotifications() + ' unread'">
             <ion-icon name="notifications-outline"></ion-icon>
             @if (dash.unreadNotifications() > 0) { <span class="dot"></span> }
@@ -62,6 +67,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
         }
 
         <section class="nx-hero balance" aria-label="Available balance">
+          <nx-mountain-scene class="scene" tone="hero" />
           <div class="row">
             <button class="lbl" type="button" (click)="showSheet.set(!showSheet())" [attr.aria-expanded]="showSheet()">
               <ion-icon name="wallet-outline" aria-hidden="true"></ion-icon> Available Balance <ion-icon [name]="showSheet() ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></ion-icon>
@@ -291,6 +297,8 @@ import { AppConfigService } from '../../core/config/app-config.service';
     </ion-content>
   `,
   styles: `
+    .msg { position: relative; }
+    .msg .badge { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--nx-danger); color: #fff; font: 700 10.5px/18px var(--nx-font-body); text-align: center; box-shadow: 0 0 0 2px var(--nx-bg); animation: nx-pop .4s cubic-bezier(.34,1.56,.64,1); }
     .spot { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .sp { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 4px 10px; border-radius: 18px; background: var(--nx-surface); box-shadow: var(--nx-shadow-card); text-decoration: none; color: var(--nx-ink); transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
     .sp:active { transform: scale(.94); }
@@ -330,13 +338,14 @@ import { AppConfigService } from '../../core/config/app-config.service';
     .bank .cclabel.acc { color: var(--nx-muted); background: var(--nx-surface-2); }
     .bank .avl { font-size: 11px; color: var(--nx-muted); font-variant-numeric: tabular-nums; }
     .greet { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
-    .ai { background: var(--nx-hero-gradient); color: #fff; box-shadow: 0 6px 14px rgba(var(--nx-primary-rgb), 0.3); }
     .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .who h1 { font-family: var(--nx-font-display); font-size: 20px; font-weight: 600; margin: 0; }
     .who p { margin: 2px 0 0; color: var(--nx-muted); font-size: 13px; }
     .me-link { display: inline-flex; border-radius: 50%; flex: none; }
     .me-link:active { transform: scale(0.96); }
     .balance { padding-bottom: 0; overflow: hidden; }
+    .balance > :not(.scene) { position: relative; z-index: 1; }
+    .scene { position: absolute; right: -4px; bottom: 0; width: 72%; height: 128px; z-index: 0; }
     .balance::before { content: ''; position: absolute; width: 220px; height: 220px; right: -70px; top: -90px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 70%); pointer-events: none; }
     .balance .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; }
     .lbl { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; opacity: 0.95; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
@@ -367,7 +376,7 @@ import { AppConfigService } from '../../core/config/app-config.service';
     .meter span { display: block; height: 100%; max-width: 100%; border-radius: 3px; background: linear-gradient(90deg, #ff9db2, #ff6b8b); }
     .meter-l { margin: 0; font-size: 11px; opacity: .85; position: relative; display: flex; align-items: center; gap: 4px; }
     .meter-l.warn { margin-top: 10px; color: #ffd1da; opacity: 1; font-weight: 600; }
-    .spark { height: 64px; margin: 6px -18px 0; }
+    .spark { height: 64px; margin: 46px -18px 0; }
     .stat { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; padding: 14px; }
     .stat .nx-amount { font-size: 19px; display: inline-flex; align-items: center; gap: 4px; }
     .nx-banner { text-decoration: none; color: var(--nx-ink); }
@@ -399,6 +408,8 @@ export class HomePage implements OnInit {
   private readonly bills = inject(BillsService);
   readonly insights = inject(InsightsService);
   readonly hidden = signal(false);
+  private readonly messages = inject(MessagesService);
+  readonly unreadMessages = computed(() => this.messages.unreadTotal());
 
   /** Colourful tiles under the balance: the money tools people open most. */
   readonly spots: ReadonlyArray<{ label: string; icon: string; link: string; query?: Record<string, string>; a: string; b: string }> = [

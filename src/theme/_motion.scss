@@ -73,6 +73,29 @@ a.nx-card:active, button.nx-card:active, a.nx-row:active, button.nx-row:active, 
   animation: nx-shine 7s ease-in-out 1.2s infinite;
 }
 
+// Scrolled into view (ScrollRevealService): float up, then the icon pops.
+@keyframes nx-float-in {
+  0% { opacity: 0; transform: translateY(26px) scale(.97); }
+  70% { opacity: 1; transform: translateY(-3px) scale(1.005); }
+  100% { opacity: 1; transform: none; }
+}
+.nx-reveal:not(.nx-shown) {
+  opacity: 0;
+  transform: translateY(26px) scale(.97);
+  animation: none !important;
+}
+.nx-reveal.nx-shown {
+  animation: nx-float-in .6s cubic-bezier(.2, .8, .2, 1) var(--nx-reveal-delay, 0ms) both !important;
+}
+.nx-reveal.nx-shown :is(.nx-tile, .sq, .gi, .ic, nx-txn-icon, .rank) {
+  animation: nx-pop .5s cubic-bezier(.34, 1.56, .64, 1) calc(var(--nx-reveal-delay, 0ms) + 150ms) both;
+}
+
+// After floating in: still, and the icons do not pop a second time.
+.nx-revealed, .nx-revealed :is(.nx-tile, .sq, .gi, .ic, nx-txn-icon, .rank) {
+  animation: none !important;
+}
+
 // Theme switch without View Transitions: colours fade instead of jumping.
 .nx-theming, .nx-theming * {
   transition: background-color .4s ease, color .4s ease, border-color .4s ease, fill .4s ease, stroke .4s ease !important;

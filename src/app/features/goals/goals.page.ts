@@ -7,6 +7,7 @@ import { formatInr, parseRupees } from '../../shared/domain/money';
 import { goalProgress } from '../../shared/domain/wealth';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { CountUpComponent } from '../../shared/ui/count-up.component';
+import { MountainSceneComponent } from '../../shared/ui/mountain-scene.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
 
@@ -15,7 +16,7 @@ const BURST = Array.from({ length: 14 }, (_, i) => ({ a: (i / 14) * 360, e: ['ðŸ
 /** Savings goals: progress per goal, add money / withdraw, add and edit goals. */
 @Component({
   selector: 'nx-goals',
-  imports: [IonContent, IonIcon, BackHeaderComponent, CountUpComponent, EmptyStateComponent, InrPipe, ShortDatePipe],
+  imports: [IonContent, IonIcon, MountainSceneComponent, BackHeaderComponent, CountUpComponent, EmptyStateComponent, InrPipe, ShortDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -24,20 +25,7 @@ const BURST = Array.from({ length: 14 }, (_, i) => ({ a: (i / 14) * 360, e: ['ðŸ
       </nx-back-header>
       <main class="nx-page">
         <section class="banner" aria-label="Goals summary">
-          <svg class="art" viewBox="0 0 220 170" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
-            <defs>
-              <linearGradient id="gm1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--nx-hero-b)" /><stop offset="1" stop-color="var(--nx-primary)" /></linearGradient>
-              <linearGradient id="gm2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--nx-primary)" /><stop offset="1" stop-color="var(--nx-hero-a)" /></linearGradient>
-            </defs>
-            <circle class="sun" cx="168" cy="38" r="20" />
-            <g class="cloud c1"><ellipse cx="40" cy="34" rx="20" ry="8" /><ellipse cx="54" cy="30" rx="12" ry="9" /></g>
-            <g class="cloud c2"><ellipse cx="120" cy="22" rx="16" ry="6" /><ellipse cx="130" cy="19" rx="9" ry="7" /></g>
-            <path d="M0 170 L70 70 L110 118 L150 58 L220 170 Z" fill="url(#gm1)" opacity=".55" />
-            <path d="M-10 170 L60 108 L100 140 L150 96 L230 170 Z" fill="url(#gm2)" />
-            <path class="trail" d="M70 165 C 90 150, 80 135, 105 128 S 130 110, 150 98" />
-            <g class="flag"><line x1="150" y1="58" x2="150" y2="22" /><path d="M150 22 L178 29 L150 37 Z" /></g>
-            <circle class="step s1" cx="88" cy="148" r="3" /><circle class="step s2" cx="104" cy="129" r="3" /><circle class="step s3" cx="128" cy="113" r="3" />
-          </svg>
+          <nx-mountain-scene class="art" tone="page" />
           <div class="words">
             <h1>Small Steps<br /><span>Big Dreams</span></h1>
             <p>Save, plan and reach your goals.</p>
@@ -115,17 +103,7 @@ const BURST = Array.from({ length: 14 }, (_, i) => ({ a: (i / 14) * 360, e: ['ðŸ
   `,
   styles: `
     .banner { position: relative; overflow: hidden; border-radius: var(--nx-radius-hero); min-height: 190px; background: linear-gradient(180deg, color-mix(in srgb, var(--nx-primary-soft) 85%, #fff), var(--nx-surface)); box-shadow: var(--nx-shadow-card); padding: 18px; }
-    .art { position: absolute; right: -6px; bottom: 0; height: 100%; width: auto; max-width: 64%; }
-    .sun { fill: #fbbf24; filter: drop-shadow(0 0 10px rgba(251,191,36,.6)); animation: nx-float 5s ease-in-out infinite; }
-    .cloud { fill: #fff; opacity: .9; animation: nx-drift 9s ease-in-out infinite alternate; }
-    .c2 { animation-duration: 12s; animation-direction: alternate-reverse; }
-    .trail { fill: none; stroke: #fff; stroke-width: 2.5; stroke-dasharray: 5 6; stroke-linecap: round; opacity: .85; animation: walk 1.8s linear infinite; }
-    @keyframes walk { to { stroke-dashoffset: -22; } }
-    .flag line { stroke: var(--nx-ink); stroke-width: 2.5; }
-    .flag path { fill: #ff4f8b; transform-origin: 150px 29px; animation: wave 1.6s ease-in-out infinite; }
-    @keyframes wave { 0%, 100% { transform: scaleX(1) skewY(0); } 50% { transform: scaleX(.86) skewY(4deg); } }
-    .step { fill: #fbbf24; animation: nx-pop .5s cubic-bezier(.34,1.56,.64,1) both; }
-    .s1 { animation-delay: .4s; } .s2 { animation-delay: .6s; } .s3 { animation-delay: .8s; }
+    .art { position: absolute; right: -6px; bottom: 0; top: 0; width: 62%; }
     .words { position: relative; max-width: 58%; }
     h1 { margin: 0; font: 800 26px/1.08 var(--nx-font-display); color: var(--nx-ink); }
     h1 span { background: linear-gradient(90deg, var(--nx-primary), var(--nx-hero-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
