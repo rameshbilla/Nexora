@@ -29,6 +29,10 @@ class MainActivity : BridgeActivity() {
             @Suppress("UNCHECKED_CAST")
             val sms = Class.forName("app.nexora.android.plugins.SmsInboxPlugin") as Class<out com.getcapacitor.Plugin>
             registerPlugin(sms)
+            // In-app updates (sideloaded build only; Play updates through the store).
+            @Suppress("UNCHECKED_CAST")
+            val updater = Class.forName("app.nexora.android.plugins.AppUpdaterPlugin") as Class<out com.getcapacitor.Plugin>
+            registerPlugin(updater)
         }
         super.onCreate(savedInstanceState)
 

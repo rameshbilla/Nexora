@@ -4,6 +4,7 @@ import { IonIcon } from '@ionic/angular';
 import { filter, map } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AppConfigService } from '../../core/config/app-config.service';
+import { AppUpdateService } from '../../core/config/app-update.service';
 import { noteLines } from '../../features/update/release-notes';
 
 /** The newest version whose "what's new" popup was already shown (once per version). */
@@ -29,7 +30,12 @@ const SEEN_KEY = 'nx.update_popup_seen';
           @if (config.latestRelease(); as r) {
             <ul class="notes">@for (l of lines(r.notes).slice(0, 6); track $index) { <li>{{ l }}</li> }</ul>
           }
-          <a class="nx-btn" [href]="config.downloadUrl() ?? config.storeUrl" target="_blank" rel="noopener">Update Nexora</a>
+          @if (config.latestRelease(); as r) {
+            <button class="nx-btn" type="button" (click)="upd.update(r)" [disabled]="busy()">{{ upd.inApp ? upd.label() : 'Update Nexora' }}</button>
+            @if (errorText(); as e) { <p class="ver err">{{ e }}</p> }
+          } @else {
+            <a class="nx-btn" [href]="config.downloadUrl() ?? config.storeUrl" target="_blank" rel="noopener">Update Nexora</a>
+          }
           <a class="more" routerLink="/update">See everything that's new</a>
         </div>
       </div>
@@ -46,7 +52,8 @@ const SEEN_KEY = 'nx.update_popup_seen';
           <h2 id="new-h">Nexora {{ r.version }} is here</h2>
           <p class="ver">What's new in this update:</p>
           <ul class="notes">@for (l of lines(r.notes).slice(0, 6); track $index) { <li>{{ l }}</li> }</ul>
-          <a class="nx-btn" [href]="r.apk_url" target="_blank" rel="noopener" (click)="seen(r.version)">Update now</a>
+          <button class="nx-btn" type="button" (click)="updateNow(r)" [disabled]="busy()">{{ upd.label() }}</button>
+          @if (errorText(); as e) { <p class="ver err">{{ e }}</p> }
           <a class="more" routerLink="/update" (click)="seen(r.version)">See all changes</a>
           <button type="button" class="later" (click)="seen(r.version)">Later</button>
         </div>
@@ -66,6 +73,7 @@ const SEEN_KEY = 'nx.update_popup_seen';
     .box h2 { font-family: var(--nx-font-display); margin: 0; font-size: 21px; }
     .box p { margin: 0; font-size: 14.5px; line-height: 1.5; }
     .box .ver { color: var(--nx-muted); font-size: 12.5px; }
+    .box .ver.err { color: var(--nx-danger); }
     .box .nx-btn { margin-top: 10px; width: 100%; text-decoration: none; text-align: center; }
     .block.dim { background: rgba(10, 8, 30, 0.55); }
     .box.card { background: var(--nx-surface, #fff); border-radius: 20px; padding: 22px 20px; box-shadow: var(--nx-shadow-card); max-height: 86vh; overflow: auto; }
@@ -79,11 +87,15 @@ const SEEN_KEY = 'nx.update_popup_seen';
 })
 export class AppNoticeComponent {
   readonly config = inject(AppConfigService);
+  readonly upd = inject(AppUpdateService);
+  private readonly router = inject(Router);
+  readonly busy = computed(() => ['working', 'permission'].includes(this.upd.state().kind));
+  readonly errorText = computed(() => { const s = this.upd.state(); return s.kind === 'error' ? s.message : null; });
   readonly dismissed = signal(new Set<string>());
   readonly lines = noteLines;
   private readonly seenVersion = signal(localStorage.getItem(SEEN_KEY) ?? '');
   private readonly url = toSignal(
-    inject(Router).events.pipe(
+    this.router.events.pipe(
       filter((e): e is NavigationEnd => e instanceof NavigationEnd),
       map((e) => e.urlAfterRedirects),
     ),
@@ -98,6 +110,13 @@ export class AppNoticeComponent {
     if (u.startsWith('/update') || u.startsWith('/lock') || u === '' ) return null;
     return r;
   });
+
+  /** From the "What's new" popup: the update page shows the download progress. */
+  updateNow(r: { version: string; apk_url: string }): void {
+    this.seen(r.version);
+    if (this.upd.inApp) void this.router.navigateByUrl('/update');
+    void this.upd.update(r);
+  }
 
   seen(version: string): void {
     localStorage.setItem(SEEN_KEY, version);

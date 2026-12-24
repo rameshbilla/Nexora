@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { AppConfigService } from '../../core/config/app-config.service';
+import { AppUpdateService } from '../../core/config/app-update.service';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { noteLines } from './release-notes';
 
@@ -22,8 +23,22 @@ const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', y
             <ion-icon name="rocket-outline" aria-hidden="true"></ion-icon>
             <h1>Nexora {{ latest.version }} is available</h1>
             <p class="nx-muted">You have version {{ config.appVersion }}.</p>
-            <a class="nx-btn" [href]="latest.apk_url" target="_blank" rel="noopener"><ion-icon name="cloud-download-outline"></ion-icon> Download update</a>
-            <p class="how">After the download, open the file and tap <b>Update</b>. If Android asks, allow installing apps from your browser. Your data stays as it is.</p>
+            <button class="nx-btn" type="button" (click)="upd.update(latest)" [disabled]="upd.state().kind === 'working' || upd.state().kind === 'permission'">
+              <ion-icon name="cloud-download-outline"></ion-icon> {{ upd.label() }}
+            </button>
+            @if (upd.state(); as st) {
+              @if (st.kind === 'working') {
+                <div class="bar" role="progressbar" [attr.aria-valuenow]="st.percent" aria-valuemin="0" aria-valuemax="100"><i [style.width.%]="st.stage === 'download' ? st.percent : 100"></i></div>
+              } @else if (st.kind === 'error') {
+                <p class="err" role="alert">{{ st.message }}</p>
+                <a class="alt" [href]="latest.apk_url" target="_blank" rel="noopener">Download in the browser instead</a>
+              }
+            }
+            @if (upd.inApp) {
+              <p class="how">Nexora downloads and installs the update here. The first time, Android asks you to allow installs from Nexora, and it may ask you to tap <b>Update</b>. The app then restarts; your data stays as it is.</p>
+            } @else {
+              <p class="how">After the download, open the file and tap <b>Update</b>. If Android asks, allow installing apps from your browser. Your data stays as it is.</p>
+            }
           </section>
 
           <h2 class="nx-section-head">What's new</h2>
@@ -52,6 +67,10 @@ const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', y
     .hero h1 { font: 700 19px var(--nx-font-display); margin: 0; }
     .hero p { margin: 0; }
     .hero .nx-btn { width: 100%; margin-top: 8px; display: inline-flex; gap: 8px; align-items: center; justify-content: center; text-decoration: none; }
+    .bar { width: 100%; height: 8px; border-radius: 99px; background: var(--nx-surface-2); overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--nx-primary); border-radius: inherit; transition: width .3s; }
+    .alt { font-size: 13px; color: var(--nx-primary); font-weight: 600; }
+    .err { color: var(--nx-danger); font-size: 13px; margin: 0; }
     .how { font-size: 12.5px; color: var(--nx-muted); line-height: 1.45; }
     .nx-section-head { margin: 6px 0 0; font-size: 16px; }
     .rel-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -61,6 +80,7 @@ const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', y
 })
 export class UpdatePage implements OnInit {
   readonly config = inject(AppConfigService);
+  readonly upd = inject(AppUpdateService);
   readonly loading = signal(true);
   readonly lines = noteLines;
 

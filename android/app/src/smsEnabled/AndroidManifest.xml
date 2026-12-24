@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- smsEnabled flavour only. READ_SMS is a restricted permission on Google Play. -->
+<!-- smsEnabled flavour only (the sideloaded build). READ_SMS is a restricted permission on Google Play. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- In-app updates: the app installs its own new version (Android asks the user to allow it once).
+         Not in the Play build, which updates through the Play Store. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- Result of an in-app update install (sent only by Android's PackageInstaller). -->
+        <receiver android:name="app.nexora.android.plugins.UpdateStatusReceiver" android:exported="false" />
+        <!-- "Nexora updated, tap to open" after the update replaces the app. -->
+        <receiver android:name="app.nexora.android.plugins.UpdatedReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
 </manifest>
