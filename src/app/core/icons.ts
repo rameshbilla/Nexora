@@ -1,5 +1,7 @@
 import { addIcons } from 'ionicons';
 import {
+  // Calculator
+  backspaceOutline,
   // Rentals
   resizeOutline,
   locationOutline,
@@ -251,6 +253,7 @@ import {
 export function registerAppIcons(): void {
   addIcons({
     todayOutline,
+    backspaceOutline,
     resizeOutline,
     locationOutline,
     layersOutline,

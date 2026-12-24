@@ -39,6 +39,7 @@ export const routes: Routes = [
   { path: 'reports', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/reports/reports.routes').then((m) => m.REPORTS_ROUTES) },
   { path: 'analytics', canActivate: secure, loadComponent: () => import('./features/analytics/analytics.page').then((m) => m.AnalyticsPage) },
   { path: 'rentals', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/rentals/rentals.routes').then((m) => m.RENTALS_ROUTES) },
+  { path: 'calculator', canActivate: secure, loadComponent: () => import('./features/calculator/calculator.page').then((m) => m.CalculatorPage) },
   { path: 'goals', canActivate: secure, loadComponent: () => import('./features/goals/goals.page').then((m) => m.GoalsPage) },
   { path: 'notes', canActivate: secure, loadChildren: () => import('./features/notes/notes.routes').then((m) => m.NOTES_ROUTES) },
   { path: 'money', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/money/money.routes').then((m) => m.MONEY_ROUTES) },

@@ -16,6 +16,7 @@ export const HOME_SHORTCUTS: readonly HomeShortcut[] = [
   { id: 'bank_interest', link: '/bank-interest', icon: 'business-outline', color: 'teal', label: 'Bank Interest', hint: 'Daily interest on savings, FD and RD' },
   { id: 'overview', link: '/money/overview', icon: 'pie-chart-outline', color: 'amber', label: 'Overview', hint: 'All finance in one view' },
   { id: 'analytics', link: '/analytics', icon: 'pie-chart-outline', color: 'violet', label: 'Analytics', hint: 'Spending by category and month' },
+  { id: 'calculator', link: '/calculator', icon: 'calculator-outline', color: 'orange', label: 'Calculator', hint: 'Basic, EMI, SIP, FD / RD and GST' },
   { id: 'rentals', link: '/rentals', icon: 'home-outline', color: 'teal', label: 'Rentals', hint: 'Properties, tenants and rent' },
   { id: 'goals', link: '/goals', icon: 'flag-outline', color: 'blue', label: 'Goals', hint: 'Save for a car, a house, a trip' },
   { id: 'reports', link: '/reports', icon: 'bar-chart-outline', color: 'teal', label: 'Reports', hint: 'Every summary and report in one place' },

@@ -162,6 +162,14 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    key: 'calculator',
+    match: (p) => p === '/calculator',
+    steps: [
+      { title: 'Calculator 🧮', text: 'A quick calculator, plus EMI, SIP, FD / RD and GST calculators. Everything stays on your phone.' },
+      { target: '[aria-label="Calculators"]', title: 'Pick a calculator', text: 'Basic keeps a history of your sums. EMI shows the interest and a year-by-year schedule. Drag the sliders to try different numbers.' },
+    ],
+  },
+  {
     key: 'rentals',
     match: (p) => p === '/rentals',
     steps: [
