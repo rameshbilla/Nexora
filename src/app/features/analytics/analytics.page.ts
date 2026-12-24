@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, si
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { DataStore } from '../../core/state/data-store';
-import { allSpend, changeVsPrevious, incomeBreakdown, monthSeries, spendBreakdown, topPayees } from '../../shared/domain/analytics';
+import { allSpend, changeVsPrevious, Slice, incomeBreakdown, monthSeries, spendBreakdown, topPayees } from '../../shared/domain/analytics';
 import { budgetDay } from '../../shared/domain/reports';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { CountUpComponent } from '../../shared/ui/count-up.component';
@@ -11,6 +11,7 @@ import { MonthBarsComponent } from '../../shared/ui/month-bars.component';
 import { InrPipe } from '../../shared/ui/pipes';
 import { BudgetAlertService } from '../finance/budget-alert.service';
 import { FinanceService } from '../finance/finance.service';
+import { SliceSheetComponent } from './slice-sheet.component';
 
 type View = 'overview' | 'expenses' | 'income' | 'budgets';
 const VIEWS: ReadonlyArray<{ id: View; label: string }> = [
@@ -24,7 +25,7 @@ const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric'
 /** Spending and income at a glance: donut by category, 12-month bars, top expenses, budgets. */
 @Component({
   selector: 'nx-analytics',
-  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, CountUpComponent, DonutChartComponent, MonthBarsComponent, InrPipe],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, CountUpComponent, DonutChartComponent, MonthBarsComponent, InrPipe, SliceSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -60,7 +61,7 @@ const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric'
                   </nx-donut>
                   <ul class="legend">
                     @for (s of spend().slices; track s.key) {
-                      <li [style.--c]="s.color"><span class="ic"><ion-icon [name]="s.icon"></ion-icon></span><span class="nm">{{ s.name }}</span><b>{{ s.pct }}%</b></li>
+                      <li [style.--c]="s.color"><button type="button" class="lg" (click)="openSlice(s, 'debit', spendKeys())" [attr.aria-label]="'Show ' + s.name + ' transactions'"><span class="ic"><ion-icon [name]="s.icon"></ion-icon></span><span class="nm">{{ s.name }}</span><b>{{ s.pct }}%</b></button></li>
                     }
                   </ul>
                 </div>
@@ -83,13 +84,14 @@ const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric'
               <div class="nx-section-head"><h2>Top Expenses</h2><button class="link" type="button" (click)="view.set('expenses')">See all</button></div>
               <div class="nx-list">
                 @for (s of topCats(); track s.key; let i = $index) {
-                  <div class="nx-row cat" [style.--c]="s.color">
+                  <button type="button" class="nx-row cat" [style.--c]="s.color" (click)="openSlice(s, 'debit')" [attr.aria-label]="s.name + ': show transactions'">
                     <span class="ic big"><ion-icon [name]="s.icon"></ion-icon></span>
                     <span class="body"><span class="title">{{ s.name }}</span><span class="sub">{{ s.count }} transaction{{ s.count === 1 ? '' : 's' }}</span></span>
                     <span class="amt"><b>{{ s.amount | inr }}</b>
                       <span class="pbar" role="progressbar" [attr.aria-valuenow]="s.pct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="s.pct + '%'"><i [style.width.%]="s.pct"></i></span>
                       <small>{{ s.pct }}%</small></span>
-                  </div>
+                    <ion-icon class="chev" name="chevron-forward" aria-hidden="true"></ion-icon>
+                  </button>
                 } @empty {
                   <p class="nx-muted empty">Nothing spent yet this month.</p>
                 }
@@ -107,11 +109,12 @@ const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric'
               <div class="nx-section-head"><h2>By category</h2></div>
               <div class="nx-list">
                 @for (s of all().slices; track s.key) {
-                  <div class="nx-row cat" [style.--c]="s.color">
+                  <button type="button" class="nx-row cat" [style.--c]="s.color" (click)="openSlice(s, 'debit')" [attr.aria-label]="s.name + ': show transactions'">
                     <span class="ic big"><ion-icon [name]="s.icon"></ion-icon></span>
                     <span class="body"><span class="title">{{ s.name }}</span><span class="sub">{{ s.count }} transaction{{ s.count === 1 ? '' : 's' }}</span></span>
                     <span class="amt"><b>{{ s.amount | inr }}</b><span class="pbar" role="progressbar" [attr.aria-valuenow]="s.pct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="s.pct + '%'"><i [style.width.%]="s.pct"></i></span><small>{{ s.pct }}%</small></span>
-                  </div>
+                    <ion-icon class="chev" name="chevron-forward" aria-hidden="true"></ion-icon>
+                  </button>
                 } @empty { <p class="nx-muted empty">No spending recorded in {{ monthLabel() }}.</p> }
               </div>
             </section>
@@ -140,7 +143,7 @@ const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric'
                   <nx-donut [slices]="income().slices"><small class="nx-muted">Income</small><b class="big">{{ income().total | inr }}</b></nx-donut>
                   <ul class="legend">
                     @for (s of income().slices; track s.key) {
-                      <li [style.--c]="s.color"><span class="ic"><ion-icon [name]="s.icon"></ion-icon></span><span class="nm">{{ s.name }}</span><b>{{ s.pct }}%</b></li>
+                      <li [style.--c]="s.color"><button type="button" class="lg" (click)="openSlice(s, 'credit', incomeKeys())" [attr.aria-label]="'Show ' + s.name + ' transactions'"><span class="ic"><ion-icon [name]="s.icon"></ion-icon></span><span class="nm">{{ s.name }}</span><b>{{ s.pct }}%</b></button></li>
                     }
                   </ul>
                 </div>
@@ -188,6 +191,9 @@ const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric'
           }
         }
       </main>
+      @if (picked(); as p) {
+        <nx-slice-sheet [slice]="p.slice" [direction]="p.direction" [shownKeys]="p.shownKeys" [month]="month()" [monthLabel]="monthLabel()" (closed)="picked.set(null)" />
+      }
     </ion-content>
   `,
   styles: `
@@ -208,6 +214,9 @@ const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric'
     .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .legend li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; animation: nx-rise .4s both; }
     .legend li:nth-child(2) { animation-delay: .06s; } .legend li:nth-child(3) { animation-delay: .12s; } .legend li:nth-child(4) { animation-delay: .18s; } .legend li:nth-child(5) { animation-delay: .24s; } .legend li:nth-child(6) { animation-delay: .3s; }
+    .lg { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 2px 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+    .lg:active { background: var(--nx-surface-2); }
+    .chev { flex: none; color: var(--nx-muted); font-size: 16px; margin-left: -4px; }
     .legend .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ic { flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; color: #fff; background: var(--c); font-size: 13px; }
     .ic.big { width: 40px; height: 40px; border-radius: 13px; font-size: 19px; box-shadow: 0 6px 14px color-mix(in srgb, var(--c) 35%, transparent); }
@@ -295,6 +304,15 @@ export class AnalyticsPage implements OnInit {
     void this.finance.load();
     void this.store.expenses.load();
     void this.store.budgets.load();
+  }
+
+  /** The category whose transactions are open in the sheet. */
+  readonly picked = signal<{ slice: Slice; direction: 'debit' | 'credit'; shownKeys: string[] } | null>(null);
+  readonly spendKeys = computed(() => this.spend().slices.map((s) => s.key));
+  readonly incomeKeys = computed(() => this.income().slices.map((s) => s.key));
+
+  openSlice(slice: Slice, direction: 'debit' | 'credit', shownKeys: string[] = []): void {
+    this.picked.set({ slice, direction, shownKeys });
   }
 
   readonly outPayees = computed(() => topPayees(this.month(), 'debit', this.txns()));

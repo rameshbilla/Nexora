@@ -35,6 +35,56 @@ interface Bucket {
   count: number;
 }
 
+/** The bucket a category id falls into: its own id, or 'none' when unset or unknown. */
+function bucketKey(id: string | null, known: ReadonlySet<string>): string {
+  return id && known.has(id) ? id : 'none';
+}
+
+/** One transaction (or cash expense) behind a category slice. */
+export interface SliceItem {
+  id: string;
+  source: 'txn' | 'expense';
+  title: string;
+  /** Sort key and display time (ISO). */
+  at: string;
+  amount: Paise;
+  categoryId: string | null;
+}
+
+/**
+ * The transactions and cash expenses counted in a slice of `month`, newest first. Uses the same
+ * rules as the slices, so the list adds up to the slice amount. For the "Others" slice pass
+ * `shownKeys`: the keys of the other slices on screen.
+ */
+export function sliceItems(
+  month: Date,
+  direction: 'debit' | 'credit',
+  key: string,
+  txns: readonly Transaction[],
+  expenses: readonly Expense[],
+  categories: readonly TransactionCategory[],
+  shownKeys: readonly string[] = [],
+): SliceItem[] {
+  const known = new Set(categories.map((c) => c.id));
+  const shown = new Set(shownKeys);
+  const hit = (id: string | null) => {
+    const k = bucketKey(id, known);
+    return key === 'others' ? !shown.has(k) : k === key;
+  };
+  const out: SliceItem[] = [];
+  for (const t of txns) {
+    if (!inTotals(t) || t.direction !== direction || !isSameMonth(new Date(t.txn_at), month) || !hit(t.category_id)) continue;
+    out.push({ id: t.id, source: 'txn', title: (t.counterparty || t.description || 'Transaction').trim(), at: t.txn_at, amount: t.amount, categoryId: t.category_id });
+  }
+  if (direction === 'debit') {
+    for (const e of expenses) {
+      if (e.deleted_at || !isSameMonth(fromIsoDate(e.spent_on), month) || !hit(e.category_id)) continue;
+      out.push({ id: e.id, source: 'expense', title: e.note || 'Cash expense', at: fromIsoDate(e.spent_on).toISOString(), amount: e.amount, categoryId: e.category_id });
+    }
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
 function buckets(
   month: Date,
   direction: 'debit' | 'credit',
@@ -43,9 +93,10 @@ function buckets(
   categories: readonly TransactionCategory[],
 ): Bucket[] {
   const cats = new Map(categories.map((c) => [c.id, c]));
+  const known = new Set(cats.keys());
   const map = new Map<string, Bucket>();
   const add = (id: string | null, amount: Paise) => {
-    const key = id && cats.has(id) ? id : 'none';
+    const key = bucketKey(id, known);
     const c = key === 'none' ? null : cats.get(key)!;
     const b = map.get(key) ?? { key, name: c?.name ?? (direction === 'debit' ? 'Uncategorized' : 'Other income'), icon: c?.icon ?? 'ellipsis-horizontal', amount: 0, count: 0 };
     b.amount += amount;

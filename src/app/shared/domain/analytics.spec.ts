@@ -1,5 +1,5 @@
-import { Transaction, TransactionCategory } from '../models/domain';
-import { changeVsPrevious, donutArcs, incomeBreakdown, monthSeries, spendBreakdown, topPayees, wholePercents } from './analytics';
+import { Expense, Transaction, TransactionCategory } from '../models/domain';
+import { changeVsPrevious, donutArcs, incomeBreakdown, monthSeries, sliceItems, spendBreakdown, topPayees, wholePercents } from './analytics';
 import { goalLook } from './goal-look';
 
 const cat = (id: string, name: string): TransactionCategory => ({ id, user_id: null, name, kind: 'expense', icon: 'pricetag-outline', color: 'blue' });
@@ -70,5 +70,27 @@ describe('analytics', () => {
     expect(goalLook('Europe trip').emoji).toBe('✈️');
     expect(goalLook('Emergency fund').emoji).toBe('🐷');
     expect(goalLook('Something').emoji).toBe('🎯');
+  });
+  it('slice items: the transactions behind a slice add up to it, Others covers the rest', () => {
+    const t = [
+      ...['food', 'shop', 'bills', 'fun', 'travel', 'health', 'edu'].map((c, i) => tx(`2026-12-0${i + 1}T10:00:00`, 'debit', 700 - i * 100, c)),
+      tx('2026-12-09T10:00:00', 'debit', 50, 'food'),
+      tx('2026-12-09T10:00:00', 'debit', 9999, 'food', 'Me', { is_self_transfer: true }),
+      tx('2026-11-09T10:00:00', 'debit', 9999, 'food'),
+      tx('2026-12-09T10:00:00', 'credit', 9999, 'food'),
+      tx('2026-12-10T10:00:00', 'debit', 30, null),
+      tx('2026-12-10T10:00:00', 'debit', 20, 'gone'),
+    ];
+    const ex = [{ id: 'e1', user_id: 'u', created_at: '', updated_at: '', deleted_at: null, amount: 4000, spent_on: '2026-12-15', category_id: 'food', payment_mode: 'cash', note: 'Tea' } as Expense];
+    const food = sliceItems(dec, 'debit', 'food', t, ex, cats);
+    expect(food.map((x) => x.amount)).toEqual([4000, 5000, 70000]);
+    expect(food[0].source).toBe('expense');
+    const b = spendBreakdown(dec, t, ex, cats);
+    expect(food.reduce((s, x) => s + x.amount, 0)).toBe(b.slices.find((s) => s.key === 'food')!.amount);
+    expect(sliceItems(dec, 'debit', 'none', t, ex, cats).length).toBe(2);
+    const shown = b.slices.filter((s) => s.key !== 'others').map((s) => s.key);
+    const others = sliceItems(dec, 'debit', 'others', t, ex, cats, shown);
+    expect(others.reduce((s, x) => s + x.amount, 0)).toBe(b.slices.find((s) => s.key === 'others')!.amount);
+    expect(sliceItems(dec, 'credit', 'food', t, ex, cats).length).toBe(1);
   });
 });
