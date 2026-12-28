@@ -266,6 +266,35 @@ export interface Loan extends Owned {
   start_date: IsoDate;
   outstanding: Paise;
   status: RecordStatus;
+  /** How the loan is shared between people (missing or null: not split). */
+  split?: LoanSplit | null;
+}
+
+export type LoanSplitMethod = 'equal' | 'percent' | 'amount';
+
+export interface LoanSplitPerson {
+  id: Uuid;
+  name: string;
+  /** The app's user, who pays the bank. */
+  self: boolean;
+  /** Relative share: 1 each (equal), basis points (percent) or paise of the EMI (amount). */
+  weight: number;
+}
+
+/** Money a person paid the user back for their share. */
+export interface LoanSplitPayment {
+  id: Uuid;
+  person_id: Uuid;
+  paid_on: IsoDate;
+  amount: Paise;
+}
+
+export interface LoanSplit {
+  method: LoanSplitMethod;
+  /** EMIs due from this date on are shared. */
+  from: IsoDate;
+  people: LoanSplitPerson[];
+  payments: LoanSplitPayment[];
 }
 
 export interface EmiPayment extends Owned {

@@ -3,12 +3,14 @@ import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { LOAN_TYPES, POLICY_TYPES } from '../../shared/domain/catalog';
 import { PolicyStatus } from '../../shared/domain/policy-schedule';
-import { InsurancePolicy } from '../../shared/models/domain';
+import { InsurancePolicy, Loan } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, LongDatePipe, ShortDatePipe } from '../../shared/ui/pipes';
 import { monthlyCost, PoliciesService } from './policies.service';
 import { EmiRow } from '../../shared/domain/loan-math';
+import { splitView } from '../../shared/domain/loan-split';
+import { todayIso } from '../../shared/domain/day-math';
 
 type Tab = 'insurance' | 'loans' | 'subscriptions';
 
@@ -120,6 +122,9 @@ type Tab = 'insurance' | 'loans' | 'subscriptions';
                     @if (svc.latestEmi(l); as e) {
                       <span class="emi" [class]="'emi ' + e.state">{{ emiText(e) }}</span>
                     }
+                    @if (splitOf(l); as s) {
+                      <span class="sub">Split · your EMI {{ s.mine | inr }}{{ s.toCollect ? ' · to collect ' : '' }}@if (s.toCollect) { {{ s.toCollect | inr }} }</span>
+                    }
                   </span>
                   <span class="trail loan"><span class="nx-muted">Outstanding</span>{{ l.outstanding | inr }}<span class="nx-muted">EMI: {{ l.emi_amount | inr }}</span></span>
                 </a>
@@ -172,6 +177,14 @@ export class PoliciesPage implements OnInit {
   }
 
   readonly svc = inject(PoliciesService);
+
+  /** A split loan's figures for its row. */
+  splitOf(l: Loan) {
+    if (!l.split) return null;
+    const v = splitView(l, l.split, todayIso());
+    return { mine: v.mine?.emi ?? 0, toCollect: v.toCollect };
+  }
+
   readonly tab = signal<Tab>('insurance');
   readonly menu = signal(false);
   readonly monthly = monthlyCost;

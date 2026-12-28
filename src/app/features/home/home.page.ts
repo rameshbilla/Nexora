@@ -15,6 +15,10 @@ import { BankTile, FinanceService } from '../finance/finance.service';
 import { TasksService } from '../tasks/tasks.service';
 import { TaskRowComponent } from '../tasks/task-row.component';
 import { QuickAddComponent } from './quick-add.component';
+import { EventsService } from '../events/events.service';
+import { EventBannerComponent } from '../today/event-banner.component';
+import { TodayPopupComponent } from '../today/today-popup.component';
+import { TodayService } from '../today/today.service';
 import { ToastService } from '../../core/ui/toast.service';
 import { dueLabel } from '../../shared/domain/tasks';
 import { todayIso } from '../../shared/domain/day-math';
@@ -54,7 +58,7 @@ function daysUntil(iso: string): number {
 
 @Component({
   selector: 'nx-home',
-  imports: [CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent],
+  imports: [CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent, EventBannerComponent, TodayPopupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -91,6 +95,12 @@ function daysUntil(iso: string): number {
       <main class="nx-page">
         @if (dash.error(); as e) {
           <nx-error-state [message]="e"><button class="nx-btn sm" type="button" (click)="load(true)">Retry</button></nx-error-state>
+        }
+
+        @if (day.banners().length) {
+          <section class="evb" [class.many]="day.banners().length > 1" aria-label="Today's events" data-no-tab-swipe>
+            @for (b of day.banners(); track b.id) { <nx-event-banner [b]="b" /> }
+          </section>
         }
 
         <section class="nx-hero balance" aria-label="Available balance">
@@ -351,7 +361,7 @@ function daysUntil(iso: string): number {
           <ion-icon name="chevron-forward" class="nx-muted"></ion-icon>
         </a>
       </main>
-      @if (adding()) { <nx-quick-add slot="fixed" (closed)="adding.set(false)" /> }
+      @if (adding()) { <nx-quick-add slot="fixed" (closed)="adding.set(false)" /> } @else if (day.popupOpen()) { <nx-today-popup slot="fixed" /> }
     </ion-content>
   `,
   styles: `
@@ -375,6 +385,8 @@ function daysUntil(iso: string): number {
     .add { flex: none; width: 42px; height: 42px; border-radius: 14px; border: 0; display: grid; place-items: center; font-size: 22px; color: #fff; background: var(--nx-hero-gradient); box-shadow: 0 8px 18px rgba(var(--nx-primary-rgb), .35); cursor: pointer; transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
     .add:active { transform: scale(.92); }
 
+    .evb.many { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 0 16px 10px; scroll-padding: 0 16px; scrollbar-width: none; }
+    .evb.many > * { flex: 0 0 90%; scroll-snap-align: start; }
     .spot { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
     .sp { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 2px 10px; border-radius: 18px; background: var(--nx-surface); box-shadow: var(--nx-shadow-card); text-decoration: none; color: var(--nx-ink); transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
     .sp:active { transform: scale(.94); }
@@ -508,6 +520,8 @@ export class HomePage implements OnInit {
   private readonly bills = inject(BillsService);
   private readonly store = inject(DataStore);
   readonly insights = inject(InsightsService);
+  readonly day = inject(TodayService);
+  private readonly events = inject(EventsService);
   readonly hidden = signal(false);
   private readonly messages = inject(MessagesService);
   readonly unreadMessages = computed(() => this.messages.unreadTotal());
@@ -632,12 +646,16 @@ export class HomePage implements OnInit {
   }
 
   ngOnInit(): void {
-    void this.load();
+    void this.load().finally(() => this.day.dataReady());
     void this.insights.loadDismissed();
   }
 
+  ionViewWillEnter(): void {
+    this.day.checkDay();
+  }
+
   async load(force = false): Promise<void> {
-    await Promise.all([this.dash.load(force), this.finance.load(force), this.bills.load(force), this.links.load(force).catch(() => undefined), this.tasks.load(force).catch(() => undefined)]);
+    await Promise.all([this.dash.load(force), this.finance.load(force), this.bills.load(force), this.links.load(force).catch(() => undefined), this.tasks.load(force).catch(() => undefined), this.events.load(force).catch(() => undefined)]);
   }
 
   linkIcon(l: SmartLink): string {

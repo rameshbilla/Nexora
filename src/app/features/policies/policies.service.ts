@@ -12,7 +12,7 @@ import { SecureStore } from '../../core/native/secure-storage';
 const LOAN_EXCLUDED_KEY = 'loan.excluded';
 /** Loan types the server did not accept yet, kept on this phone: loan id → type. */
 const LOAN_TYPES_KEY = 'loan.types';
-import { InsurancePolicy, Loan, LoanType, NewRow, Paise, Subscription, Transaction } from '../../shared/models/domain';
+import { InsurancePolicy, Loan, LoanSplit, LoanType, NewRow, Paise, Subscription, Transaction } from '../../shared/models/domain';
 
 export interface PolicyDraft {
   insurer: string;
@@ -319,6 +319,20 @@ export class PoliciesService {
     this.typeOverrides.set(next);
     await SecureStore.set({ key: LOAN_TYPES_KEY, value: JSON.stringify(next) }).catch(() => undefined);
   }
+
+  /** Saves how a loan is shared between people, payments included (null: not split any more). */
+  async saveSplit(loanId: string, split: LoanSplit | null): Promise<void> {
+    try {
+      await this.store.loans.patch(loanId, { split });
+    } catch (e) {
+      // The column comes with the 2026-12-28 migration.
+      if (e instanceof DataError && (e.cause as { code?: string } | undefined)?.code === 'PGRST204') {
+        throw new DataError('Loan splitting is not switched on for the server yet. Nothing was saved.', 'server', e);
+      }
+      throw e;
+    }
+  }
+
   removeLoan(id: string) {
     return this.store.loans.remove(id);
   }

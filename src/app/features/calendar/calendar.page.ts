@@ -16,6 +16,7 @@ import { EventThumbComponent } from '../events/event-thumb.component';
 import { addDaysIso } from '../../shared/domain/day-math';
 import { daysAway, EVENT_FILTERS, EventFilter, Occurrence, STATUS_LABEL } from '../../shared/domain/events';
 import { EventsService } from '../events/events.service';
+import { Holiday, HOLIDAY_LABEL, holidaysBetween } from '../../shared/domain/holidays';
 
 const FILTER_KEY = 'nx.calendar.filter';
 
@@ -46,14 +47,23 @@ const FILTER_KEY = 'nx.calendar.filter';
             @for (d of weekdays; track d) { <span class="wd" role="columnheader">{{ d }}</span> }
             @for (c of svc.grid(); track c.date) {
               <button type="button" class="day" role="gridcell"
-                [class.out]="!c.inMonth" [class.today]="c.isToday" [class.sel]="c.date === svc.selected()" [class.ev]="c.hasEvents" [class.xe]="eventDays().has(c.date)" [attr.data-st]="svc.dayStatus().get(c.date) ?? null"
-                [attr.aria-label]="ariaDay(c.date, c.hasEvents) + (eventDays().has(c.date) ? ', has events' : '')" [attr.aria-selected]="c.date === svc.selected()"
+                [class.out]="!c.inMonth" [class.today]="c.isToday" [class.sel]="c.date === svc.selected()" [class.ev]="c.hasEvents" [class.xe]="eventDays().has(c.date)" [class.hol]="holidayKind(c.date) === 'public'" [class.holo]="holidayKind(c.date) === 'optional'" [attr.data-st]="svc.dayStatus().get(c.date) ?? null"
+                [attr.aria-label]="ariaDay(c.date, c.hasEvents) + (eventDays().has(c.date) ? ', has events' : '') + holidayNames(c.date)" [attr.aria-selected]="c.date === svc.selected()"
                 (click)="svc.selected.set(c.date)">{{ c.inMonth ? c.day : '' }}</button>
             }
           </div>
           <div class="legend" aria-hidden="true">
-            <span><i class="overdue"></i>Overdue</span><span><i class="due"></i>Due today</span><span><i class="upcoming"></i>Upcoming</span><span><i class="paid"></i>Paid</span><span><i class="evt"></i>Event</span>
+            <span><i class="overdue"></i>Overdue</span><span><i class="due"></i>Due today</span><span><i class="upcoming"></i>Upcoming</span><span><i class="paid"></i>Paid</span><span><i class="evt"></i>Event</span><span><b class="hol">1</b>Public holiday</span><span><b class="holo">1</b>Optional holiday</span>
           </div>
+          @if (monthHolidays().length) {
+            <details class="hols">
+              <summary><ion-icon name="sunny-outline" aria-hidden="true"></ion-icon><span>{{ monthHolidays().length }} holiday{{ monthHolidays().length === 1 ? '' : 's' }} in {{ label() }}</span><ion-icon class="chev" name="chevron-down" aria-hidden="true"></ion-icon></summary>
+              @for (h of monthHolidays(); track h.date + h.name) {
+                <button type="button" (click)="svc.selected.set(h.date)"><b [class]="h.kind === 'public' ? 'hol' : 'holo'">{{ h.date.slice(8) }}</b><span>{{ h.name }}</span><small>{{ h.kind === 'public' ? 'Public' : 'Optional' }}</small></button>
+              }
+            </details>
+          }
+          <a class="allh" routerLink="/events/holidays">All Indian holidays <ion-icon name="arrow-forward" aria-hidden="true"></ion-icon></a>
         </section>
 
         @if (adding()) {
@@ -94,6 +104,14 @@ const FILTER_KEY = 'nx.calendar.filter';
             <button class="link" type="button" (click)="clearPaid()"><ion-icon name="checkmark-done-outline"></ion-icon> Clear {{ paidInList().length }} paid</button>
           }
         </div>
+        @if (selHolidays().length) {
+          <div class="nx-list" aria-label="Holidays">
+            @for (h of selHolidays(); track h.name) {
+              <a class="nx-row" routerLink="/events/holidays"><span class="nx-tile amber"><ion-icon name="sunny-outline"></ion-icon></span>
+                <span class="body"><span class="title">{{ h.name }}</span><span class="sub">{{ holidayLabel[h.kind] }}</span></span></a>
+            }
+          </div>
+        }
         @if (dayEvents().length) {
           <div class="nx-list evlist" aria-label="Events">
             @for (o of dayEvents(); track o.key) {
@@ -172,6 +190,13 @@ const FILTER_KEY = 'nx.calendar.filter';
     .day { aspect-ratio: 1; max-width: 100%; border: 0; background: none; border-radius: 10px; font: 500 14px var(--nx-font-body); color: var(--nx-ink); position: relative; cursor: pointer; font-variant-numeric: tabular-nums; }
     .day.out { pointer-events: none; }
     .day.out::after { display: none; }
+    .hol { color: var(--nx-danger); } .holo { color: var(--nx-warning); } .day.hol, .day.holo { font-weight: 700; }
+    .hols { margin-top: 10px; font-size: 13.5px; }
+    .hols summary { display: flex; gap: 8px; align-items: center; padding: 8px 4px; font-weight: 600; cursor: pointer; list-style: none; } .hols summary span { flex: 1; }
+    .hols .chev { transition: transform .2s; } .hols[open] .chev { transform: rotate(180deg); }
+    .hols button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 8px 4px; border: 0; border-top: 1px solid var(--nx-line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .hols button b { width: 24px; font-variant-numeric: tabular-nums; } .hols button span { flex: 1; } .hols small { color: var(--nx-muted); }
+    .allh { display: flex; gap: 4px; align-items: center; justify-content: center; padding: 8px 0 2px; font-size: 13px; font-weight: 600; color: var(--nx-primary); text-decoration: none; }
     .day.today { color: var(--nx-primary); font-weight: 700; }
     .day.ev::after { content: ''; position: absolute; bottom: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--nx-primary); }
     .day.ev[data-st='overdue']::after { background: var(--nx-danger); }
@@ -232,6 +257,28 @@ export class CalendarPage implements OnInit, OnDestroy {
     return g.length ? this.events.occurrences(g[0].date, g[g.length - 1].date).filter((o) => this.passes(o)) : [];
   });
   readonly eventDays = computed(() => (this.showEvents() ? new Set(this.gridOccurrences().map((o) => o.date)) : new Set<string>()));
+  readonly holidayLabel = HOLIDAY_LABEL;
+  /** Indian holidays on the visible grid, by date (hidden by the filters they do not belong to). */
+  private readonly holidays = computed(() => {
+    const out = new Map<string, Holiday[]>();
+    const g = this.svc.grid();
+    if (!g.length || (this.filter() !== 'all' && this.filter() !== 'other')) return out;
+    const shown = new Set(g.filter((d) => d.inMonth).map((d) => d.date));
+    for (const h of holidaysBetween(g[0].date, g[g.length - 1].date)) if (shown.has(h.date)) out.set(h.date, [...(out.get(h.date) ?? []), h]);
+    return out;
+  });
+  readonly monthHolidays = computed(() => [...this.holidays().values()].flat());
+  readonly selHolidays = computed(() => {
+    const d = this.svc.selected();
+    return this.view() === 'day' && (this.filter() === 'all' || this.filter() === 'other') ? holidaysBetween(d, d) : [];
+  });
+  holidayKind(date: string) {
+    return this.holidays().get(date)?.[0].kind ?? null;
+  }
+  holidayNames(date: string): string {
+    return (this.holidays().get(date) ?? []).map((h) => `, ${h.name}`).join('');
+  }
+
   /** Events on the selected day; on today also the next 20 days (a few). In the list view, the list window. */
   readonly dayEvents = computed<Occurrence[]>(() => {
     if (!this.showEvents()) return [];

@@ -13,11 +13,12 @@ import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, LongDatePipe } from '../../shared/ui/pipes';
 import { FinanceService } from '../finance/finance.service';
 import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
+import { LoanSplitComponent } from './loan-split.component';
 import { PoliciesService } from './policies.service';
 
 @Component({
   selector: 'nx-loan-detail',
-  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, LongDatePipe, TxnIconComponent],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, LongDatePipe, TxnIconComponent, LoanSplitComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -51,6 +52,8 @@ import { PoliciesService } from './policies.service';
             <dt>Started</dt><dd>{{ l.start_date | longDate }}</dd>
             <dt>EMI day</dt><dd>{{ l.emi_day }} of each month</dd>
           </dl>
+
+          <nx-loan-split [loan]="l" />
 
           @if (siblings().length) {
             <section class="nx-card family" aria-label="Other loans from this lender">
