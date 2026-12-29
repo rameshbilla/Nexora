@@ -10,6 +10,7 @@ import { linkDueEvents, linkReminderDrafts } from '../../shared/domain/smart-lin
 import { taskReminderDrafts } from '../../shared/domain/tasks';
 import { eventReminderDrafts } from '../../shared/domain/events';
 import { lendingDueEvents } from '../../shared/domain/lending-calendar';
+import { maskMedicineEvents, medicineDueEvents, medicineReminderDrafts } from '../../shared/domain/medicines';
 import { chitDueEvents } from '../../shared/domain/chit-calendar';
 import { emiDates } from '../../shared/domain/loan-math';
 import { buildDueEvents, DueEvent } from '../../shared/domain/calendar-events';
@@ -105,7 +106,7 @@ export class CalendarService {
       new Date(),
     )
       .map((e) => (e.status !== 'paid' && marked[e.id] ? { ...e, status: 'paid' as const, paidOn: marked[e.id], subtitle: 'Marked paid' } : e))
-      .concat(this.lendingEvents(from, to), this.chitEvents(from, to), linkDueEvents(this.store.smartLinks.items(), toIsoDate(from), toIsoDate(to), toIsoDate(new Date())));
+      .concat(this.lendingEvents(from, to), this.chitEvents(from, to), linkDueEvents(this.store.smartLinks.items(), toIsoDate(from), toIsoDate(to), toIsoDate(new Date())), medicineDueEvents(this.store.medicineStock.items(), this.store.medicines.items(), toIsoDate(from), toIsoDate(to), toIsoDate(new Date())));
   }
 
   /** Chit instalments: every month on its due date until the chit is complete. */
@@ -204,7 +205,7 @@ export class CalendarService {
 
   /** Whether "Not recurring" applies: a repeating bill or an active subscription. */
   canStopRepeating(e: CalendarEvent): boolean {
-    if (e.kind === 'lending' || e.kind === 'chit') return false;
+    if (e.kind === 'lending' || e.kind === 'chit' || e.kind === 'medicine') return false;
     if (e.kind === 'bill') return (this.store.bills.items().find((b) => b.id === e.entityId)?.recurrence ?? 'none') !== 'none';
     return e.kind === 'subscription';
   }
@@ -331,7 +332,7 @@ export class CalendarService {
   });
 
   load(force = false) {
-    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.store.lendingRecords.load(force), this.store.lendingPayments.load(force), this.store.lendingRates.load(force), this.store.chitFunds.load(force), this.store.chitInstallments.load(force), this.store.smartLinks.load(force), this.loadPrefs()]);
+    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.store.lendingRecords.load(force), this.store.lendingPayments.load(force), this.store.lendingRates.load(force), this.store.chitFunds.load(force), this.store.chitInstallments.load(force), this.store.smartLinks.load(force), this.store.medicines.load(), this.store.medicineStock.load(), this.loadPrefs()]);
   }
 
 
@@ -387,7 +388,7 @@ export class CalendarService {
   /** Rebuilds on-device notifications for every open commitment (idempotent). */
   async scheduleNotifications(): Promise<number> {
     // Unlisted reminders are cancelled on sync, so warranties must be loaded first.
-    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load(), this.store.notes.load(), this.store.calendarEvents.load(), this.store.eventExceptions.load(), this.store.smartLinks.load(), this.store.tasks.load()]).catch(() => undefined);
+    await Promise.all([this.store.warranties.load(), this.store.warrantyCoverages.load(), this.store.vaultDocuments.load(), this.store.vaultEntities.load(), this.store.notes.load(), this.store.calendarEvents.load(), this.store.eventExceptions.load(), this.store.smartLinks.load(), this.store.tasks.load(), this.store.medicines.load(), this.store.medicineStock.load(), this.store.medicineReminders.load()]).catch(() => undefined);
     const s = this.settings.settings();
     const drafts = buildReminderDrafts(
       {
@@ -405,6 +406,8 @@ export class CalendarService {
     drafts.push(...noteReminderDrafts(this.store.notes.items()));
     // Smart Links expiry dates, at the lead days chosen on each link.
     drafts.push(...linkReminderDrafts(this.store.smartLinks.items()));
+    // Medicine Cabinet expiry and stock reminders (never name the medicine).
+    drafts.push(...medicineReminderDrafts(this.store.medicineReminders.items(), this.store.medicineStock.items(), this.store.medicines.items()));
     // Open tasks: the current date of each, at its time (or 09:00) minus the chosen minutes.
     drafts.push(...taskReminderDrafts(this.store.tasks.items()));
     // Birthdays, anniversaries and other events: the next occurrences only, at the chosen time.
@@ -412,7 +415,7 @@ export class CalendarService {
     // Chit instalments, lending collections and repayments (each category can be turned off).
     drafts.push(...(await this.financeAlerts.drafts().catch(() => [])));
     void this.financeAlerts.syncDaily().catch(() => undefined);
-    void this.summaries.sync((from, to) => this.dueEventsBetween(from, to)).catch(() => undefined);
+    void this.summaries.sync((from, to) => maskMedicineEvents(this.dueEventsBetween(from, to))).catch(() => undefined);
     return this.scheduler.sync(drafts, { start: s?.quiet_hours_start ?? null, end: s?.quiet_hours_end ?? null });
   }
 }

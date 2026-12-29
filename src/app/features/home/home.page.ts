@@ -26,6 +26,8 @@ import { Task } from '../../shared/models/domain';
 import { formatInr } from '../../shared/domain/money';
 import { BankLogoComponent } from '../../shared/ui/bank-logo.component';
 import { MiniTrendComponent } from '../../shared/ui/mini-trend.component';
+import { AmountComponent } from '../../shared/ui/amount.component';
+import { FitTextDirective } from '../../shared/ui/fit-text.directive';
 import { MoneyArtComponent } from '../../shared/ui/money-art.component';
 import { monthSeries } from '../../shared/domain/analytics';
 import { monthGrowth } from '../../shared/domain/summary';
@@ -49,6 +51,12 @@ export function greetingFor(d: Date): string {
   return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
+/** "•••• 4521", "•••• 4521, •••• 1187", "•••• 4521 +2": which accounts a tile adds up. */
+export function maskedNumbers(accounts: readonly { last4: string | null }[]): string {
+  const n = accounts.map((a) => a.last4).filter(Boolean).map((x) => `•••• ${x}`);
+  return n.length > 2 ? `${n[0]} +${n.length - 1}` : n.join(', ');
+}
+
 /** Whole days from today to an ISO date (negative when past). */
 function daysUntil(iso: string): number {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
@@ -58,7 +66,7 @@ function daysUntil(iso: string): number {
 
 @Component({
   selector: 'nx-home',
-  imports: [CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent, EventBannerComponent, TodayPopupComponent],
+  imports: [AmountComponent, FitTextDirective, CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent, EventBannerComponent, TodayPopupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -104,57 +112,58 @@ function daysUntil(iso: string): number {
         }
 
         <section class="nx-hero balance" aria-label="Available balance">
+          <svg class="waves" viewBox="0 0 400 70" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M0 44 C70 18 130 26 200 46 S330 66 400 30 V70 H0 Z" /><path d="M0 62 C90 40 170 66 250 54 S360 30 400 40 V70 H0 Z" />
+          </svg>
           <nx-money-art class="art" />
           <div class="headline">
             <div class="row">
               <button class="lbl" type="button" (click)="showSheet.set(!showSheet())" [attr.aria-expanded]="showSheet()">
-                Available Balance <ion-icon [name]="showSheet() ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></ion-icon>
+                <span nxFit><span>Available Balance</span></span> <ion-icon [name]="showSheet() ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></ion-icon>
               </button>
               <button class="eye" type="button" (click)="hidden.set(!hidden())" [attr.aria-label]="hidden() ? 'Show balance' : 'Hide balance'" [attr.aria-pressed]="hidden()">
                 <ion-icon [name]="hidden() ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
               </button>
             </div>
-            <span class="big nx-amount" [class.minus]="available() < 0">@if (hidden()) { ₹ • • • • • } @else { <nx-count-up [value]="available()" /> }</span>
-            <div class="meta">
-              @if (growth() !== null) {
-                <span class="chg" [class.neg]="growth()! < 0" [attr.aria-label]="'Bank balance ' + (growth()! < 0 ? 'down ' : 'up ') + abs(growth()!) + '% this month'"><ion-icon [name]="growth()! < 0 ? 'trending-down' : 'trending-up'" aria-hidden="true"></ion-icon>{{ growth()! > 0 ? '+' : '' }}{{ growth() }}% <small>this month</small></span>
-              }
-              <span class="linked"><ion-icon name="link-outline" aria-hidden="true"></ion-icon> {{ linkedCount() }} linked account{{ linkedCount() === 1 ? '' : 's' }}</span>
-            </div>
+            <span class="big nx-amount" nxFit [class.minus]="available() < 0"><span>@if (hidden()) { ₹ • • • • • } @else { <nx-count-up [value]="available()" /> }</span></span>
+            @if (growth() !== null) {
+              <span class="chg" [class.neg]="growth()! < 0" [attr.aria-label]="'Bank balance ' + (growth()! < 0 ? 'down ' : 'up ') + abs(growth()!) + '% this month'"><ion-icon [name]="growth()! < 0 ? 'trending-down' : 'trending-up'" aria-hidden="true"></ion-icon><b>{{ growth()! > 0 ? '+' : '' }}{{ growth() }}%</b> this month</span>
+            }
           </div>
-          <p class="formula">Bank balance − credit card bills = what you can spend</p>
 
           <div class="split">
-            <a class="tile" routerLink="/finance/accounts">
-              <span class="ti bank"><ion-icon name="business-outline" aria-hidden="true"></ion-icon></span>
+            <a class="tile" routerLink="/finance/accounts" [attr.aria-label]="'Bank balance' + (hidden() ? '' : ', ' + inr(bankBalance()))">
+              <span class="ti tb-bank"><ion-icon name="business" aria-hidden="true"></ion-icon></span>
               <span class="tb">
-                <small>Bank balance</small>
-                <b>{{ hidden() ? '•••' : (bankBalance() | inr) }}</b>
+                <small nxFit><span>Bank Balance</span></small>
+                <nx-amount class="tv" [value]="bankBalance()" [hidden]="hidden()" [room]="9" />
                 <small>{{ dash.sheet().rows.length }} account{{ dash.sheet().rows.length === 1 ? '' : 's' }}</small>
               </span>
+              <ion-icon class="tc" name="chevron-forward" aria-hidden="true"></ion-icon>
             </a>
-            <a class="tile" routerLink="/finance/cards">
-              <span class="ti card"><ion-icon name="card-outline" aria-hidden="true"></ion-icon></span>
+            <a class="tile" routerLink="/finance/cards" [attr.aria-label]="'Card outstanding' + (hidden() ? '' : ', ' + inr(cardDues()))">
+              <span class="ti tb-card"><ion-icon name="card" aria-hidden="true"></ion-icon></span>
               <span class="tb">
-                <small>Card outstanding</small>
-                <b>{{ hidden() ? '•••' : (cardDues() > 0 ? '−' : '') + (cardDues() | inr) }}</b>
+                <small nxFit><span>Card Outstanding</span></small>
+                <nx-amount class="tv" [value]="cardDues()" [hidden]="hidden()" [room]="9" />
                 <small>@if (nextCardDue(); as d) { Due {{ d | shortDate }} } @else { {{ finance.creditCards().length }} card{{ finance.creditCards().length === 1 ? '' : 's' }} }</small>
               </span>
+              <ion-icon class="tc" name="chevron-forward" aria-hidden="true"></ion-icon>
             </a>
           </div>
 
           @if (bankBalance() > 0 && cardDues() > 0) {
-            <div class="meter" role="img" [attr.aria-label]="duesPct() + '% of your bank balance is owed on credit cards'">
+            <div class="meter" [class.mid]="duesPct() >= 50" [class.high]="duesPct() >= 80" role="img" [attr.aria-label]="duesPct() + '% of your bank balance is owed on credit cards'">
               <span [style.width.%]="duesPct()"></span>
             </div>
-            <p class="meter-l">{{ duesPct() }}% of your bank balance is owed on credit cards</p>
+            <p class="meter-l"><ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon> {{ duesPct() }}% of your bank balance is owed on credit cards</p>
           } @else if (available() < 0) {
             <p class="meter-l warn"><ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon> Card bills are more than your bank balance</p>
           }
 
-          <nx-sparkline class="spark" [points]="dash.trend()" />
-
           @if (showSheet()) {
+            <p class="formula">Bank balance − credit card bills = what you can spend<span><ion-icon name="link-outline" aria-hidden="true"></ion-icon> {{ linkedCount() }} linked account{{ linkedCount() === 1 ? '' : 's' }}</span></p>
+            <nx-sparkline class="spark" [points]="dash.trend()" />
             <ul class="sheet">
               @for (r of dash.sheet().rows; track r.account.id) {
                 <li><span>{{ r.account.nickname || r.account.bank_name }} ••{{ r.account.last4 }}<small>{{ r.source === 'alert' ? 'Bank-reported balance' : 'Opening balance + alerts' }}</small></span><b>{{ hidden() ? '•••' : (r.balance | inr) }}</b></li>
@@ -178,8 +187,8 @@ function daysUntil(iso: string): number {
           <nav class="spot" aria-label="Money tools">
             @for (t of spots; track t.label) {
               <a class="sp" [routerLink]="t.link" [queryParams]="t.query ?? null" [attr.aria-label]="t.label">
-                <span class="sq" [style.--a]="t.a" [style.--b]="t.b"><ion-icon [name]="t.icon" aria-hidden="true"></ion-icon></span>
-                <span class="sl">{{ t.label }}</span>
+                <span class="sq" [style.--a]="t.a"><ion-icon [name]="t.icon" aria-hidden="true"></ion-icon></span>
+                <span class="sl" nxFit><span>{{ t.label }}</span></span>
               </a>
             }
           </nav>
@@ -191,19 +200,12 @@ function daysUntil(iso: string): number {
             <div class="banks" role="list" aria-label="Your banks and cards">
               @for (b of bankCards(); track b.tile.key) {
                 <a class="bank" role="listitem" [class.cc]="b.tile.kind === 'credit'" [routerLink]="b.tile.link" [attr.aria-label]="bankLabel(b.tile)">
-                  <span class="bh">
-                    <nx-bank-logo [brand]="b.tile.brand" [name]="b.tile.name" [size]="34" variant="wide" />
-                    <span class="kind" [class.cc]="b.tile.kind === 'credit'"><ion-icon [name]="b.tile.kind === 'credit' ? 'card' : 'business'" aria-hidden="true"></ion-icon></span>
-                  </span>
+                  <span class="bh"><nx-bank-logo [brand]="b.tile.brand" [name]="b.tile.name" [size]="32" variant="wide" /></span>
                   <span class="bn">{{ b.tile.name }}</span>
                   <span class="bty">{{ b.type }}</span>
-                  @if (b.tile.kind === 'credit') {
-                    <small class="bl">Outstanding</small>
-                    <b class="nx-amount" [class.nx-due]="b.tile.payable > 0">{{ hidden() ? '•••' : (b.tile.payable | inr) }}</b>
-                  } @else {
-                    <small class="bl">Balance</small>
-                    <b class="nx-amount" [class.nx-out]="(b.tile.balance ?? 0) < 0">{{ b.tile.balance === null ? '—' : hidden() ? '•••' : (b.tile.balance | inr) }}</b>
-                  }
+                  <span class="bty num">{{ b.masked || '&nbsp;' }}</span>
+                  <small class="bl">{{ b.tile.kind === 'credit' ? 'Outstanding' : 'Available balance' }}</small>
+                  <nx-amount class="ba" [class.nx-due]="b.tile.kind === 'credit' ? b.tile.payable > 0 : (b.tile.balance ?? 0) < 0" [value]="b.tile.kind === 'credit' ? b.tile.payable : b.tile.balance" [hidden]="hidden()" />
                   <span class="st" [class]="'st ' + b.tone"><i aria-hidden="true"></i>{{ b.status }}</span>
                 </a>
               }
@@ -224,7 +226,7 @@ function daysUntil(iso: string): number {
         <section class="ie" aria-label="Income and expenses this month">
           <a class="nx-card iec in" routerLink="/analytics" [queryParams]="{ tab: 'income' }">
             <span class="ieh"><span class="iic"><ion-icon name="arrow-down" aria-hidden="true"></ion-icon></span>Income</span>
-            <b class="iev">{{ dash.summary().income | inr }}</b>
+            <nx-amount class="iev" [value]="dash.summary().income" [room]="10" />
             @if (dash.summary().incomeChangePct; as c) {
               <small class="iechg" [class.good]="c > 0" [class.bad]="c < 0"><ion-icon [name]="c > 0 ? 'arrow-up' : 'arrow-down'" aria-hidden="true"></ion-icon>{{ abs(c) }}% <span>vs last month</span></small>
             } @else {
@@ -234,7 +236,7 @@ function daysUntil(iso: string): number {
           </a>
           <a class="nx-card iec out" routerLink="/analytics" [queryParams]="{ tab: 'expenses' }">
             <span class="ieh"><span class="iic"><ion-icon name="arrow-up" aria-hidden="true"></ion-icon></span>Expenses</span>
-            <b class="iev">{{ dash.summary().expenses | inr }}</b>
+            <nx-amount class="iev" [value]="dash.summary().expenses" [room]="10" />
             @if (dash.summary().expenseChangePct; as c) {
               <small class="iechg" [class.good]="c < 0" [class.bad]="c > 0"><ion-icon [name]="c > 0 ? 'arrow-up' : 'arrow-down'" aria-hidden="true"></ion-icon>{{ abs(c) }}% <span>vs last month</span></small>
             } @else {
@@ -371,14 +373,14 @@ function daysUntil(iso: string): number {
     .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
     .brand img { width: 38px; height: 38px; flex: none; filter: drop-shadow(0 4px 8px rgba(var(--nx-primary-rgb), .3)); }
     .brand .bt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
-    .brand b { font: 800 19px var(--nx-font-display); letter-spacing: -.01em; background: var(--nx-hero-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .brand b { font: 800 19px var(--nx-font-display); letter-spacing: -.01em; background: linear-gradient(90deg, var(--nx-primary), var(--nx-primary-strong)); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .brand small { font-size: 11px; color: var(--nx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .actions { display: flex; gap: 6px; flex: none; }
     .hb { position: relative; }
-    .hb .badge { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--nx-danger); color: #fff; font: 700 10.5px/18px var(--nx-font-body); text-align: center; box-shadow: 0 0 0 2px var(--nx-bg); animation: nx-pop .4s cubic-bezier(.34,1.56,.64,1); }
+    .hb .badge { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d42a32; color: #fff; font: 700 10.5px/18px var(--nx-font-body); text-align: center; box-shadow: 0 0 0 2px var(--nx-bg); animation: nx-pop .4s cubic-bezier(.34,1.56,.64,1); }
     .hello { display: flex; align-items: center; gap: 12px; }
     .hi { flex: 1; min-width: 0; }
-    .hi h1 { font: 600 19px var(--nx-font-display); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hi h1 { font: 600 clamp(15px, 4.6vw, 19px) var(--nx-font-display); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hi p { margin: 2px 0 0; color: var(--nx-muted); font-size: 12.5px; display: flex; align-items: center; gap: 5px; }
     .wave { display: inline-block; transform-origin: 70% 70%; animation: wave 2.4s 1s ease-in-out 2; }
     @keyframes wave { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(14deg); } 20%, 40% { transform: rotate(-8deg); } }
@@ -388,18 +390,11 @@ function daysUntil(iso: string): number {
     .evb.many { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 0 16px 10px; scroll-padding: 0 16px; scrollbar-width: none; }
     .evb.many > * { flex: 0 0 90%; scroll-snap-align: start; }
     .spot { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-    .sp { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 2px 10px; border-radius: 18px; background: var(--nx-surface); box-shadow: var(--nx-shadow-card); text-decoration: none; color: var(--nx-ink); transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
+    .sp { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 1px 10px; border-radius: 18px; background: var(--nx-surface); border: 1px solid var(--nx-line); box-shadow: var(--nx-shadow-card); text-decoration: none; color: var(--nx-ink); min-width: 0; transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
     .sp:active { transform: scale(.94); }
-    .sq { position: relative; width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; color: #fff; font-size: 22px; background: linear-gradient(145deg, var(--a), var(--b)); box-shadow: 0 8px 16px color-mix(in srgb, var(--b) 40%, transparent), inset 0 -3px 0 rgba(0,0,0,.12), inset 0 2px 0 rgba(255,255,255,.35); }
-    .sq::after { content: ''; position: absolute; inset: 4px 8px auto 8px; height: 12px; border-radius: 10px; background: linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,0)); }
-    .sp:nth-child(1) .sq { animation: nx-pop .5s .15s cubic-bezier(.34,1.56,.64,1) both; }
-    .sp:nth-child(2) .sq { animation: nx-pop .5s .22s cubic-bezier(.34,1.56,.64,1) both; }
-    .sp:nth-child(3) .sq { animation: nx-pop .5s .29s cubic-bezier(.34,1.56,.64,1) both; }
-    .sp:nth-child(4) .sq { animation: nx-pop .5s .36s cubic-bezier(.34,1.56,.64,1) both; }
-    .sp:nth-child(5) .sq { animation: nx-pop .5s .43s cubic-bezier(.34,1.56,.64,1) both; }
-    .sq { width: 44px; height: 44px; font-size: 21px; }
-    .sl { font: 600 11.5px var(--nx-font-body); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    @media (max-width: 359px) { .spot { gap: 5px; } .sq { width: 38px; height: 38px; font-size: 18px; border-radius: 13px; } .sl { font-size: 10.5px; } }
+    .sq { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; color: color-mix(in srgb, var(--a) 82%, var(--nx-ink)); background: color-mix(in srgb, var(--a) 15%, var(--nx-surface)); }
+    .sl { font: 600 clamp(10px, 2.9vw, 12px)/1.3 var(--nx-font-body); width: 100%; text-align: center; }
+    @media (max-width: 359px) { .spot { gap: 5px; } .sq { width: 38px; height: 38px; font-size: 19px; border-radius: 12px; } }
     .recent { display: flex; flex-direction: column; padding: 6px 14px; }
     .rt { display: flex; align-items: center; gap: 12px; padding: 10px 0; text-decoration: none; color: inherit; }
     .rt + .rt { border-top: 1px solid var(--nx-line); }
@@ -418,21 +413,18 @@ function daysUntil(iso: string): number {
     .tdone small { font-size: 12px; color: var(--nx-muted); font-weight: 400; }
     .banks { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 16px 10px; margin: 0 -16px; scrollbar-width: none; scroll-padding: 0 16px; -webkit-overflow-scrolling: touch; }
     .banks::-webkit-scrollbar { display: none; }
-    .bank { flex: 0 0 172px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 14px; border-radius: 20px; background: var(--nx-surface); box-shadow: var(--nx-shadow-card); text-decoration: none; color: inherit; min-width: 0; position: relative; overflow: hidden; transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
-    .bank::after { content: ''; position: absolute; right: -30px; top: -30px; width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(circle, rgba(var(--nx-primary-rgb), .1), transparent 70%); pointer-events: none; }
-    .bank.cc::after { background: radial-gradient(circle, rgba(229, 56, 59, .1), transparent 70%); }
+    .bank { flex: 0 0 clamp(150px, 45vw, 188px); scroll-snap-align: start; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 14px; border-radius: 18px; background: var(--nx-surface); border: 1px solid var(--nx-line); box-shadow: var(--nx-shadow-card); text-decoration: none; color: inherit; min-width: 0; transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
     .bank:active { transform: scale(.97); }
-    .bank .bh { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 6px; margin-bottom: 8px; min-height: 34px; }
-    .bank .kind { width: 26px; height: 26px; flex: none; border-radius: 9px; display: grid; place-items: center; font-size: 14px; color: var(--nx-primary); background: var(--nx-primary-soft); }
-    .bank .kind.cc { color: var(--nx-danger); background: var(--nx-danger-soft); }
-    .bank .bn { font-weight: 700; font-size: 13.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .bank .bty { font-size: 11.5px; color: var(--nx-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .bank .bl { font-size: 10.5px; color: var(--nx-muted); margin-top: 6px; text-transform: uppercase; letter-spacing: .04em; }
-    .bank b { font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    .st { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bank .bh { display: flex; align-items: center; margin-bottom: 8px; min-height: 32px; min-width: 0; }
+    .bank .bn { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bank .bty { font-size: 12px; color: var(--nx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bank .num { font-variant-numeric: tabular-nums; }
+    .bank .bl { font-size: 11.5px; color: var(--nx-muted); margin-top: 8px; }
+    .bank .ba { font: 700 19px/1.3 var(--nx-font-display); }
+    .st { display: inline-flex; align-items: center; align-self: flex-start; gap: 5px; margin-top: 8px; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; max-width: 100%; box-sizing: border-box; }
     .st i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
     .st.ok { color: var(--nx-success); background: var(--nx-success-soft); }
-    .st.warn { color: #b45309; background: var(--nx-warning-soft); }
+    .st.warn { color: color-mix(in srgb, var(--nx-warning) 75%, var(--nx-ink)); background: var(--nx-warning-soft); }
     .st.bad { color: var(--nx-danger); background: var(--nx-danger-soft); }
     .add-bank { flex-basis: 110px; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--nx-primary); border: 2px dashed var(--nx-line); background: transparent; box-shadow: none; }
     .add-bank .plus { width: 38px; height: 38px; border-radius: 13px; display: grid; place-items: center; font-size: 22px; background: var(--nx-primary-soft); }
@@ -446,52 +438,58 @@ function daysUntil(iso: string): number {
     .iic { width: 28px; height: 28px; border-radius: 10px; display: grid; place-items: center; font-size: 15px; }
     .in .iic { color: var(--nx-success); background: var(--nx-success-soft); }
     .out .iic { color: var(--nx-danger); background: var(--nx-danger-soft); }
-    .iev { font: 700 19px var(--nx-font-display); font-variant-numeric: tabular-nums; margin-top: 4px; overflow-wrap: anywhere; }
-    .iechg { display: inline-flex; align-items: center; gap: 2px; font-size: 11.5px; font-weight: 600; color: var(--nx-muted); white-space: nowrap; }
+    .iev { font: 700 19px/1.3 var(--nx-font-display); margin-top: 4px; }
+    .iechg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 11.5px; font-weight: 600; color: var(--nx-muted); }
     .iechg span { font-weight: 500; color: var(--nx-muted); margin-left: 2px; }
     .iechg.good { color: var(--nx-success); } .iechg.bad { color: var(--nx-danger); }
     .mt { height: 40px; margin: 6px -2px 0; }
     .me-link { display: inline-flex; border-radius: 50%; flex: none; }
     .me-link:active { transform: scale(0.96); }
-    .balance { padding-bottom: 0; overflow: hidden; }
-    .balance > :not(.art) { position: relative; z-index: 1; }
-    .balance::before { content: ''; position: absolute; width: 220px; height: 220px; right: -70px; top: -90px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 70%); pointer-events: none; }
-    .art { position: absolute; top: 12px; right: 8px; width: 118px; height: 96px; z-index: 0; }
-    .headline { display: flex; flex-direction: column; gap: 4px; max-width: calc(100% - 104px); }
-    .balance .row { display: flex; align-items: center; justify-content: flex-start; gap: 6px; position: relative; }
-    .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-    .linked { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; opacity: .9; white-space: nowrap; }
-    .lbl { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; opacity: 0.95; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
-    .sheet { list-style: none; margin: 0 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.14); position: relative; display: flex; flex-direction: column; gap: 8px; }
+    .balance { padding: 16px 16px 18px; border-radius: 24px; }
+    .balance > :not(.art):not(.waves) { position: relative; z-index: 1; }
+    .waves { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 64px; pointer-events: none; }
+    .waves path { fill: #7cc0ff; opacity: .16; }
+    .art { position: absolute; top: 14px; right: 12px; width: 112px; height: 92px; z-index: 0; }
+    .headline { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 112px); min-height: 92px; }
+    .balance .row { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+    .lbl ion-icon { flex: none; }
+    .lbl { display: inline-flex; gap: 6px; align-items: center; background: none; border: 0; padding: 0; color: inherit; font: 500 15px var(--nx-font-body); min-width: 0; white-space: nowrap; cursor: pointer; }
+    .sheet { list-style: none; margin: 0; padding: 10px 12px; border-radius: 14px; background: rgba(6, 22, 70, .42); display: flex; flex-direction: column; gap: 8px; }
     .sheet li { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
     .sheet li span { display: flex; flex-direction: column; }
     .sheet li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .sheet li.owe b { color: #ffd1da; }
     .sheet li.tot { border-top: 1px dashed rgba(255,255,255,.4); padding-top: 8px; font-weight: 600; font-size: 14px; }
-    .sheet small { font-size: 10.5px; opacity: .75; }
-    .eye { background: rgba(255,255,255,.16); border: 0; color: #fff; font-size: 17px; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; }
-    .big { font-size: clamp(26px, 8.4vw, 34px); letter-spacing: -0.01em; font-weight: 700; white-space: nowrap; }
+    .sheet small { font-size: 11px; opacity: .85; }
+    .eye { flex: none; background: rgba(255,255,255,.18); border: 0; color: #fff; font-size: 18px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+    .big { width: 100%; font-size: clamp(28px, 9.4vw, 38px); line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
     .big.minus { color: #ffd1da; }
-    .chg { display: inline-flex; align-items: center; gap: 3px; color: #3cf0a0; font-weight: 700; font-size: 12.5px; padding: 3px 8px; border-radius: 999px; background: rgba(60, 240, 160, .16); white-space: nowrap; }
-    .chg small { font-weight: 500; opacity: .85; font-size: 11px; color: #fff; }
-    .chg.neg { color: #ffb3c0; background: rgba(255, 120, 150, .18); }
-    .formula { margin: 10px 0 12px; font-size: 11px; opacity: .75; position: relative; }
-    @media (max-width: 359px) { .art { width: 92px; height: 76px; } .headline { max-width: calc(100% - 80px); } }
-    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: relative; }
-    .tile { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); color: #fff; text-decoration: none; backdrop-filter: blur(6px); min-width: 0; }
-    .tile:active { background: rgba(255,255,255,.22); }
-    .ti { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 18px; flex: none; }
-    .ti.bank { background: rgba(60, 240, 160, .25); color: #b9ffe0; }
-    .ti.card { background: rgba(255, 120, 150, .25); color: #ffd1da; }
-    .tb { display: flex; flex-direction: column; min-width: 0; }
-    .tb small { font-size: 11px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tb b { font-size: 15.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .meter { height: 6px; margin: 12px 0 4px; border-radius: 3px; background: rgba(60, 240, 160, .35); overflow: hidden; position: relative; }
-    .meter span { display: block; height: 100%; max-width: 100%; border-radius: 3px; background: linear-gradient(90deg, #ff9db2, #ff6b8b); }
-    .meter-l { margin: 0; font-size: 11px; opacity: .85; position: relative; display: flex; align-items: center; gap: 4px; }
-    .meter-l.warn { margin-top: 10px; color: #ffd1da; opacity: 1; font-weight: 600; }
-    .spark { height: 56px; margin: 14px -18px 0; }
+    .chg { display: inline-flex; align-items: center; gap: 5px; color: #fff; font-weight: 500; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: #0b7a45; white-space: nowrap; }
+    .chg.neg { background: #b4233c; }
+    .formula { margin: 14px 0 0; font-size: 12px; opacity: .92; display: flex; flex-direction: column; gap: 4px; }
+    .formula span { display: inline-flex; align-items: center; gap: 4px; }
+    @media (max-width: 359px) { .art { width: 88px; height: 72px; } .headline { max-width: calc(100% - 84px); min-height: 80px; } .ti { display: none !important; } }
+    .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+    .tile { position: relative; display: flex; gap: 8px; align-items: center; padding: 10px; border-radius: 16px; background: var(--db-tile); border: 1px solid var(--db-tile-line); color: var(--db-tile-ink); text-decoration: none; min-width: 0; transition: transform .15s; }
+    .tile:active { transform: scale(.98); }
+    .ti { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; flex: none; color: #fff; }
+    .ti.tb-bank { background: #1d63e6; }
+    .ti.tb-card { background: #6d4be0; }
+    .tb { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .tb small { font-size: 11px; line-height: 1.35; color: var(--db-tile-muted); overflow-wrap: anywhere; }
+    .tv { font: 700 16px/1.35 var(--nx-font-display); }
+    .tv { padding-right: 14px; box-sizing: border-box; }
+    .tc { position: absolute; right: 8px; top: calc(50% - 7px); font-size: 14px; }
+    .meter { height: 8px; margin: 14px 0 8px; border-radius: 4px; background: rgba(255,255,255,.28); overflow: hidden; }
+    .meter span { display: block; height: 100%; min-width: 6px; max-width: 100%; border-radius: 4px; background: #4be08c; }
+    .meter.mid span { background: #ffb45c; }
+    .meter.high span { background: #ff8d97; }
+    .meter-l { margin: 0; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+    .meter-l ion-icon { flex: none; font-size: 16px; }
+    .meter-l.warn { margin-top: 12px; color: #ffdfe4; font-weight: 600; }
+    .spark { height: 48px; margin: 8px -16px 10px; }
     .nx-banner { text-decoration: none; color: var(--nx-ink); }
+    section > .nx-section-head { margin-bottom: 10px; }
     .nx-section-head a { display: inline-flex; align-items: center; gap: 4px; }
     .anomaly { display: flex; gap: 12px; align-items: flex-start; }
     .anomaly.duplicate { border-left: 3px solid var(--nx-danger); }
@@ -527,12 +525,12 @@ export class HomePage implements OnInit {
   readonly unreadMessages = computed(() => this.messages.unreadTotal());
 
   /** Colourful tiles under the balance: the money tools people open most. */
-  readonly spots: ReadonlyArray<{ label: string; icon: string; link: string; query?: Record<string, string>; a: string; b: string }> = [
-    { label: 'Analytics', icon: 'pie-chart', link: '/analytics', a: '#22c55e', b: '#15803d' },
-    { label: 'Expenses', icon: 'bag-handle', link: '/analytics', query: { tab: 'expenses' }, a: '#fb7185', b: '#e11d48' },
-    { label: 'Budgets', icon: 'wallet', link: '/finance/budgets', a: '#fbbf24', b: '#ea580c' },
-    { label: 'Calculator', icon: 'calculator', link: '/calculator', a: '#60a5fa', b: '#4f46e5' },
-    { label: 'Reports', icon: 'document-text', link: '/reports', a: '#2dd4bf', b: '#0e7490' },
+  readonly spots: ReadonlyArray<{ label: string; icon: string; link: string; query?: Record<string, string>; a: string }> = [
+    { label: 'Analytics', icon: 'pie-chart', link: '/analytics', a: '#16a34a' },
+    { label: 'Expenses', icon: 'bag-handle', link: '/analytics', query: { tab: 'expenses' }, a: '#e5484d' },
+    { label: 'Budgets', icon: 'wallet', link: '/finance/budgets', a: '#e8790c' },
+    { label: 'Calculator', icon: 'calculator', link: '/calculator', a: '#2f6bff' },
+    { label: 'Reports', icon: 'document-text', link: '/reports', a: '#0d9488' },
   ];
 
   /** "Good morning" … by the hour (re-read on each change detection is cheap; refreshes on open). */
@@ -561,12 +559,12 @@ export class HomePage implements OnInit {
         const days = due ? daysUntil(due) : null;
         const status = tile.payable <= 0 ? 'No dues' : days === null ? 'Bill not in yet' : days < 0 ? 'Overdue' : days === 0 ? 'Due today' : `Due in ${days} day${days === 1 ? '' : 's'}`;
         const tone = tile.payable <= 0 ? 'ok' : days !== null && days <= 3 ? 'bad' : 'warn';
-        return { tile, type: tile.label ?? 'Credit card', status, tone };
+        return { tile, type: cards.length > 1 ? `${cards.length} credit cards` : 'Credit card', masked: maskedNumbers(cards), status, tone };
       }
       const held = g?.accounts.filter((a) => a.account_type !== 'credit_card') ?? [];
-      const type = held.length === 1 ? `${TYPE[held[0].account_type] ?? 'Account'}${held[0].last4 ? ' ••' + held[0].last4 : ''}` : `${held.length} accounts · ${[...new Set(held.map((a) => TYPE[a.account_type] ?? 'Account'))].join(', ')}`;
-      const status = tile.balance === null ? 'Balance not set' : tile.estimated ? 'Estimated' : 'Active · from bank SMS';
-      return { tile, type, status, tone: tile.balance === null ? 'warn' : 'ok' };
+      const type = held.length === 1 ? (TYPE[held[0].account_type] ?? 'Account') : `${held.length} accounts · ${[...new Set(held.map((a) => TYPE[a.account_type] ?? 'Account'))].join(', ')}`;
+      const status = tile.balance === null ? 'Balance not set' : tile.estimated ? 'Estimated' : 'Bank-reported';
+      return { tile, type, masked: maskedNumbers(held), status, tone: tile.balance === null || tile.estimated ? 'warn' : 'ok' };
     });
   });
 
@@ -640,6 +638,10 @@ export class HomePage implements OnInit {
       .sort();
     return dates[0] ?? null;
   });
+
+  inr(paise: number): string {
+    return formatInr(paise);
+  }
 
   abs(n: number): number {
     return Math.abs(n);

@@ -454,6 +454,87 @@ export interface RentalAuditEntry extends Owned {
   detail: string;
 }
 
+// ---------------------------------------------------------------- Medicine Manager
+
+export type DosageForm = '' | 'tablet' | 'capsule' | 'syrup' | 'suspension' | 'drops' | 'cream' | 'ointment' | 'gel' | 'lotion' | 'injection' | 'inhaler' | 'spray' | 'powder' | 'patch' | 'suppository' | 'other';
+export type MedicineVerification = 'unverified' | 'verified' | 'needs_recheck';
+export type MedicineSourceType = 'label' | 'cdsco' | 'government' | 'manufacturer' | 'reference' | 'other';
+
+/** Built-in categories have no owner. */
+export interface MedicineCategory extends Omit<Owned, 'user_id'> {
+  user_id: Uuid | null;
+  category_name: string;
+  description: string;
+}
+
+/** A medicine the user saved. Empty text / null / 'unknown' means "not recorded", never "none". */
+export interface Medicine extends Owned {
+  medicine_name: string;
+  generic_name: string;
+  brand_name: string;
+  manufacturer: string;
+  category_id: Uuid | null;
+  active_ingredients: string;
+  strength: string;
+  dosage_form: DosageForm;
+  uses: string;
+  age_restrictions: string;
+  /** Years. */
+  min_age: number | null;
+  max_age: number | null;
+  side_effects: string;
+  contraindications: string;
+  allergy_warnings: string;
+  /** Pregnancy and breastfeeding. */
+  pregnancy_warnings: string;
+  drug_interactions: string;
+  prescription_required: 'yes' | 'no' | 'unknown';
+  otc_status: 'otc' | 'not_otc' | 'unknown';
+  /** India: schedule printed on the pack. H, H1 and X need a prescription. */
+  drug_schedule: '' | 'G' | 'H' | 'H1' | 'X';
+  storage_instructions: string;
+  source_reference: string;
+  verification_status: MedicineVerification;
+  last_verified_at: IsoDateTime | null;
+  image_document_id: Uuid | null;
+  personal_notes: string;
+  archived_at: IsoDateTime | null;
+}
+
+export interface MedicineSource extends Owned {
+  medicine_id: Uuid;
+  source_type: MedicineSourceType;
+  source_name: string;
+  source_url: string;
+  verification_status: 'unverified' | 'verified';
+  verified_date: IsoDate | null;
+  reviewer: string;
+  version: string;
+}
+
+/** A pack in the user's medicine cabinet. */
+export interface MedicineStock extends Owned {
+  medicine_id: Uuid;
+  quantity: number;
+  unit: string;
+  purchase_date: IsoDate | null;
+  expiry_date: IsoDate | null;
+  batch_number: string;
+  storage_location: string;
+  /** A Personal Vault person. */
+  family_member_id: Uuid | null;
+  personal_notes: string;
+  reminders_on: boolean;
+  reminder_days: number[];
+}
+
+export interface MedicineReminder extends Owned {
+  inventory_id: Uuid;
+  reminder_type: 'expiry' | 'refill';
+  reminder_date: IsoDate;
+  notification_status: 'scheduled' | 'dismissed';
+}
+
 /** A credit card purchase (or amount) paid back in monthly instalments on the card bill. */
 export interface CardEmi extends Owned {
   card_id: Uuid;
@@ -525,7 +606,7 @@ export interface NetWorthItem extends Owned {
   note: string;
 }
 
-export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault' | 'note' | 'chit' | 'lending' | 'interest' | 'event' | 'link' | 'task';
+export type ReminderEntity = 'bill' | 'emi' | 'policy' | 'subscription' | 'personal' | 'warranty' | 'vault' | 'note' | 'chit' | 'lending' | 'interest' | 'event' | 'link' | 'task' | 'medicine';
 
 export interface Reminder extends Owned {
   entity_type: ReminderEntity;
@@ -1120,6 +1201,11 @@ export interface Tables {
   rental_payments: RentPayment;
   rental_payment_allocations: PaymentAllocation;
   rental_audit_log: RentalAuditEntry;
+  medicine_categories: MedicineCategory;
+  medicine_master: Medicine;
+  medicine_sources: MedicineSource;
+  user_medicine_inventory: MedicineStock;
+  medicine_reminders: MedicineReminder;
 }
 
 export type TableName = keyof Tables;

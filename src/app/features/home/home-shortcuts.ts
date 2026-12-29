@@ -18,6 +18,7 @@ export const HOME_SHORTCUTS: readonly HomeShortcut[] = [
   { id: 'analytics', link: '/analytics', icon: 'pie-chart-outline', color: 'violet', label: 'Analytics', hint: 'Spending by category and month' },
   { id: 'calculator', link: '/calculator', icon: 'calculator-outline', color: 'orange', label: 'Calculator', hint: 'Basic, EMI, SIP, FD / RD and GST' },
   { id: 'rentals', link: '/rentals', icon: 'home-outline', color: 'teal', label: 'Rentals', hint: 'Properties, tenants and rent' },
+  { id: 'medicines', link: '/medicines', icon: 'medkit-outline', color: 'red', label: 'Medicines', hint: 'Medicine records, cabinet and expiry alerts' },
   { id: 'goals', link: '/goals', icon: 'flag-outline', color: 'blue', label: 'Goals', hint: 'Save for a car, a house, a trip' },
   { id: 'reports', link: '/reports', icon: 'bar-chart-outline', color: 'teal', label: 'Reports', hint: 'Every summary and report in one place' },
   { id: 'report', link: '/finance/report', icon: 'document-text-outline', color: 'orange', label: 'Report', hint: 'Where your money went this month' },

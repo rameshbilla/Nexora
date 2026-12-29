@@ -231,7 +231,7 @@ export class EventsPage implements OnInit {
       .filter((o) => this.passes(o) && (st === 'all' || o.status === st))
       .reverse();
   });
-  private readonly pastDue = computed(() => this.calendar.dueEventsBetween(fromIsoDate(this.pastFrom()), fromIsoDate(addDaysIso(this.today, -1))).filter((e) => e.kind !== 'warranty' && e.kind !== 'document'));
+  private readonly pastDue = computed(() => this.calendar.dueEventsBetween(fromIsoDate(this.pastFrom()), fromIsoDate(addDaysIso(this.today, -1))).filter((e) => e.kind !== 'warranty' && e.kind !== 'document' && e.kind !== 'medicine'));
   readonly financePaid = computed(() => this.pastDue().filter((e) => e.status === 'paid').sort((a, b) => b.date.localeCompare(a.date)));
   readonly financeMissed = computed(() => this.pastDue().filter((e) => e.status === 'overdue' || e.status === 'unknown').sort((a, b) => b.date.localeCompare(a.date)));
   readonly payments = computed(() => this.svc.moneyActivity(this.pastFrom(), this.today));

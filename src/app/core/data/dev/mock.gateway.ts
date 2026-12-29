@@ -214,6 +214,7 @@ export class MockGateway extends DataGateway {
         for (let j = links.length - 1; j >= 0; j--) if (links[j].document_id === id) links.splice(j, 1);
         cascade('note_attachments', 'document_id');
         cascade('finance_attachments', 'document_id');
+        nullify('medicine_master', 'image_document_id');
       }
       // Finance manager: mirrors the foreign keys and the receipt-cleanup triggers.
       if (table === 'chit_funds') cascade('chit_installments', 'chit_id');
@@ -237,6 +238,14 @@ export class MockGateway extends DataGateway {
         nullify('calendar_events', 'series_id');
       }
       if (['transactions', 'chit_funds', 'chit_installments', 'lending_records', 'lending_payments', 'bank_interest_entries'].includes(table)) cascade('finance_attachments', 'entity_id');
+      // Medicine Manager: mirrors the foreign keys.
+      if (table === 'medicine_master') {
+        cascade('medicine_sources', 'medicine_id');
+        for (const s of this.db.user_medicine_inventory.filter((x) => x.medicine_id === id)) await this.deleteRow('user_medicine_inventory', s.id);
+      }
+      if (table === 'user_medicine_inventory') cascade('medicine_reminders', 'inventory_id');
+      if (table === 'medicine_categories') nullify('medicine_master', 'category_id');
+      if (table === 'vault_persons') nullify('user_medicine_inventory', 'family_member_id');
       // Notes: mirrors the foreign keys (cascade / set null).
       if (table === 'notes') cascade('note_attachments', 'note_id');
       if (table === 'note_folders') {

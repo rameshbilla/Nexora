@@ -9,6 +9,8 @@ import { isNative } from './platform';
  */
 
 const LANG = 'en-IN';
+/** Telugu answers are read by a Telugu voice when the phone has one. */
+const langOf = (text: string) => (/[\u0C00-\u0C7F]/.test(text) ? 'te-IN' : LANG);
 
 export function ttsSupported(): boolean {
   return isNative() ? Capacitor.isPluginAvailable('TextToSpeech') : typeof speechSynthesis !== 'undefined';
@@ -20,12 +22,12 @@ export async function speak(text: string): Promise<void> {
   if (!t || !ttsSupported()) return;
   await stopSpeaking();
   if (isNative()) {
-    await TextToSpeech.speak({ text: t, lang: LANG, rate: 1.0, pitch: 1.0, volume: 1.0, category: 'playback' }).catch(() => undefined);
+    await TextToSpeech.speak({ text: t, lang: langOf(t), rate: 1.0, pitch: 1.0, volume: 1.0, category: 'playback' }).catch(() => undefined);
     return;
   }
   await new Promise<void>((resolve) => {
     const u = new SpeechSynthesisUtterance(t);
-    u.lang = LANG;
+    u.lang = langOf(t);
     u.onend = () => resolve();
     u.onerror = () => resolve();
     speechSynthesis.speak(u);

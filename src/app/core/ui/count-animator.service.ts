@@ -2,8 +2,8 @@ import { Injectable, NgZone, inject } from '@angular/core';
 import { amountTokens, frameText, shouldCount } from '../../shared/domain/count-anim';
 
 const DURATION = 750;
-/** Where amounts are left alone: inputs and editors, and amounts that animate themselves. */
-const SKIP = 'nx-count-up, input, textarea, select, option, [contenteditable], [data-no-count], script, style';
+/** Where amounts are left alone: inputs and editors, amounts that animate themselves, and short ones ("₹1.62L"). */
+const SKIP = 'nx-count-up, nx-amount, input, textarea, select, option, [contenteditable], [data-no-count], script, style';
 
 interface Run {
   /** The real text (what Angular wrote); shown again at the end. */
@@ -62,6 +62,10 @@ export class CountAnimatorService {
   }
 
   private animate(node: Text, target: string, previous: string): void {
+    // The text was replaced: a count still running must not write the old amount back ("•••" when hidden).
+    const old = this.runs.get(node);
+    if (old) cancelAnimationFrame(old.frame);
+    this.runs.delete(node);
     if (!shouldCount(target)) return;
     const parent = node.parentElement;
     if (!parent || parent.closest(SKIP)) return;
@@ -69,8 +73,6 @@ export class CountAnimatorService {
     const before = amountTokens(previous);
     const from = before.length === tokens.length ? before.map((t) => t.value) : [];
     if (from.length && from.every((v, i) => v === tokens[i].value)) return; // same figures
-    const old = this.runs.get(node);
-    if (old) cancelAnimationFrame(old.frame);
     const run: Run = { target, frame: 0 };
     this.runs.set(node, run);
     const t0 = performance.now();

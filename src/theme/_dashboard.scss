@@ -1,0 +1,72 @@
+// Home dashboard palette: royal blue and sky blue, light and dark.
+// Scoped to <nx-home>, so the bottom bar, the Calendar and every other screen keep their own colours.
+// It is the look of the default theme; a colour picked in Settings (Ocean, Emerald…) still applies here.
+
+@mixin dash-light {
+  --nx-primary: #1d4ed8;
+  --nx-primary-strong: #1e40af;
+  --nx-primary-soft: #e4edff;
+  --nx-primary-contrast: #ffffff;
+  --nx-primary-rgb: 29, 78, 216;
+  --nx-hero-a: #0a37b8;
+  --nx-hero-mid: #1552dc;
+  --nx-hero-b: #2b78ee;
+  --nx-bg: #f5f7fc;
+  --nx-surface: #ffffff;
+  --nx-surface-2: #edf2fb;
+  --nx-ink: #0f1f43;
+  --nx-muted: #56627f;
+  --nx-line: #dfe6f3;
+  --nx-success: #0f7f42;
+  --nx-success-soft: #e2f6ea;
+  --nx-danger: #cf2a30;
+  --nx-warning: #b45309;
+  --nx-warning-soft: #fff1de;
+  --nx-shadow-card: 0 4px 16px rgba(15, 45, 110, .08);
+  --nx-shadow-hero: 0 12px 26px rgba(16, 66, 190, .26);
+}
+
+@mixin dash-dark {
+  --nx-primary: #7db0ff;
+  --nx-primary-strong: #a5c8ff;
+  --nx-primary-soft: #1b2f55;
+  --nx-primary-contrast: #08142e;
+  --nx-primary-rgb: 125, 176, 255;
+  --nx-hero-a: #0b2468;
+  --nx-hero-mid: #123688;
+  --nx-hero-b: #1c4eae;
+  --nx-bg: #0a1122;
+  --nx-surface: #152037;
+  --nx-surface-2: #1c2945;
+  --nx-ink: #f1f5fd;
+  --nx-muted: #a9b6cf;
+  --nx-line: #2a3a5a;
+  --nx-success: #5fd896;
+  --nx-success-soft: #15382a;
+  --nx-danger: #ff8790;
+  --nx-warning: #f7b267;
+  --nx-warning-soft: #3b2a17;
+  --nx-shadow-card: 0 4px 16px rgba(0, 0, 0, .32);
+  --nx-shadow-hero: 0 12px 26px rgba(0, 0, 0, .4);
+}
+
+// The two summary tiles on the balance card: pale glass with navy text, dark slate at night.
+@mixin tiles-light { --db-tile: rgba(255, 255, 255, .86); --db-tile-ink: #0f1f43; --db-tile-muted: #44506e; --db-tile-line: rgba(255, 255, 255, .6); }
+@mixin tiles-dark { --db-tile: rgba(9, 18, 40, .55); --db-tile-ink: #f1f5fd; --db-tile-muted: #bccae4; --db-tile-line: rgba(160, 190, 240, .2); }
+
+nx-home {
+  @include tiles-light;
+  color: var(--nx-ink);
+  // These are resolved on :root, so they are read again here with the dashboard's colours.
+  --nx-hero-gradient: linear-gradient(135deg, var(--nx-hero-a) 0%, var(--nx-hero-mid) 55%, var(--nx-hero-b) 100%);
+  --ion-background-color: var(--nx-bg);
+  --ion-text-color: var(--nx-ink);
+}
+:root:not([data-accent]) nx-home { @include dash-light; }
+
+:root.nx-dark nx-home { @include tiles-dark; }
+:root.nx-dark:not([data-accent]) nx-home { @include dash-dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not(.nx-light) nx-home { @include tiles-dark; }
+  :root:not(.nx-light):not([data-accent]) nx-home { @include dash-dark; }
+}

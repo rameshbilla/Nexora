@@ -8,6 +8,10 @@ export interface AssistantItem {
   link?: string | null;
   /** Password-vault entry id: the chat shows a fingerprint-protected "Show password" button. Local only. */
   secretId?: string;
+  /** Medicine answers: warning badges, where the information came from, and what is not recorded. */
+  warnings?: string[];
+  source?: string;
+  missing?: string;
 }
 
 /**
@@ -21,6 +25,10 @@ export interface AssistantReply {
   total: Paise | null;
   totalLabel: string | null;
   suggestions: string[];
+  /** Disclaimer shown under the answer (medicine answers). */
+  notice?: string;
+  /** Urgent: shown as a red alert (possible medical emergency). */
+  alert?: boolean;
 }
 
 export interface ChatTurn {
@@ -29,5 +37,7 @@ export interface ChatTurn {
   text: string;
   reply?: AssistantReply;
   error?: string;
+  /** Part of the Medicine Assistant's conversation. Answered on this phone only. */
+  topic?: 'medicine';
   at: string;
 }

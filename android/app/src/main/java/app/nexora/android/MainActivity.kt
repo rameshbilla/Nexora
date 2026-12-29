@@ -8,6 +8,7 @@ import app.nexora.android.plugins.ContactsPlugin
 import app.nexora.android.plugins.DocumentRefPlugin
 import app.nexora.android.plugins.SecureStorePlugin
 import app.nexora.android.plugins.ShareIntakePlugin
+import app.nexora.android.plugins.TextScanPlugin
 import app.nexora.android.plugins.TextZoomPlugin
 import app.nexora.android.plugins.TranslatePlugin
 import app.nexora.android.plugins.WidgetPlugin
@@ -24,6 +25,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(TextZoomPlugin::class.java)
         registerPlugin(DocumentRefPlugin::class.java)
         registerPlugin(TranslatePlugin::class.java)
+        registerPlugin(TextScanPlugin::class.java)
         if (BuildConfig.SMS_ENABLED) {
             // Only present in the `smsEnabled` flavour (loaded by name so `play` has no SMS code path).
             @Suppress("UNCHECKED_CAST")

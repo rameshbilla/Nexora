@@ -77,6 +77,12 @@ export class DataStore {
   readonly rentPayments = new Collection(this.gw, 'rental_payments', { orderBy: 'payment_date' });
   readonly paymentAllocations = new Collection(this.gw, 'rental_payment_allocations', { orderBy: 'created_at', ascending: true });
   readonly rentalAudit = new Collection(this.gw, 'rental_audit_log', { orderBy: 'created_at' });
+  // Medicine Manager.
+  readonly medicineCategories = new Collection(this.gw, 'medicine_categories', { orderBy: 'category_name', ascending: true });
+  readonly medicines = new Collection(this.gw, 'medicine_master', { orderBy: 'created_at' });
+  readonly medicineSources = new Collection(this.gw, 'medicine_sources', { orderBy: 'created_at' });
+  readonly medicineStock = new Collection(this.gw, 'user_medicine_inventory', { orderBy: 'expiry_date', ascending: true });
+  readonly medicineReminders = new Collection(this.gw, 'medicine_reminders', { orderBy: 'reminder_date', ascending: true });
   /** EMIs the user marked paid / not paid by hand (one row per loan instalment). */
   readonly emiPayments = new Collection(this.gw, 'emi_payments', { orderBy: 'due_date', ascending: true });
 
@@ -141,6 +147,11 @@ export class DataStore {
     this.rentPayments,
     this.paymentAllocations,
     this.rentalAudit,
+    this.medicineCategories,
+    this.medicines,
+    this.medicineSources,
+    this.medicineStock,
+    this.medicineReminders,
   ] as const;
 
   /** Loads the tables that the Home dashboard needs. */

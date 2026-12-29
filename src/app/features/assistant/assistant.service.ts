@@ -9,6 +9,8 @@ import { matchEntries, PasswordVaultService } from '../../core/security/password
 import { pickBestQuery } from '../../shared/domain/voice-query';
 import { appSearch, AppSearchData, AppSearchResult } from '../../shared/domain/app-search';
 import { CalendarService } from '../calendar/calendar.service';
+import { AppConfigService } from '../../core/config/app-config.service';
+import { MedicineService } from '../medicines/medicine.service';
 import { fromIsoDate, toIsoDate } from '../../shared/domain/dates';
 
 /** "gmail password", "github login", "income tax credentials" — but not one-time passwords. */
@@ -26,6 +28,9 @@ export const MAX_QUESTION_LENGTH = 500;
  * the user's transactions, bills and messages by period, category and payee. Only questions
  * the engine does not understand go to the `financial-assistant` Edge Function (when AI
  * processing is allowed); if that is unavailable the user gets the on-device help reply.
+ *
+ * Medicine questions are answered from the saved records on this phone only, by fixed rules
+ * (shared/domain/medicine-assistant.ts): they never go to the server, whatever the AI setting.
  */
 @Injectable({ providedIn: 'root' })
 export class AssistantService {
@@ -35,22 +40,33 @@ export class AssistantService {
   private readonly auth = inject(AuthService);
   private readonly passwords = inject(PasswordVaultService);
   private readonly calendar = inject(CalendarService);
+  private readonly medicines = inject(MedicineService);
+  private readonly config = inject(AppConfigService);
   private readonly _turns = signal<ChatTurn[]>([]);
   private readonly _busy = signal(false);
   readonly turns = this._turns.asReadonly();
   readonly busy = this._busy.asReadonly();
   readonly threadId = crypto.randomUUID();
 
-  async ask(question: string, allowServer = true): Promise<void> {
+  async ask(question: string, allowServer = true, topic?: 'medicine'): Promise<void> {
     const q = question.trim().slice(0, MAX_QUESTION_LENGTH);
     if (!q || this._busy()) return;
-    this._turns.update((t) => [...t, { id: crypto.randomUUID(), role: 'user', text: q, at: new Date().toISOString() }]);
+    const asked = crypto.randomUUID();
+    this._turns.update((t) => [...t, { id: asked, role: 'user', text: q, topic, at: new Date().toISOString() }]);
     this._busy.set(true);
     try {
       // Saved passwords are answered on this phone only: the question never goes to the server.
-      if (PASSWORD_Q.test(q) && !OTP_Q.test(q)) {
+      if (topic !== 'medicine' && PASSWORD_Q.test(q) && !OTP_Q.test(q)) {
         const reply = await this.passwordAnswer(q);
         this._turns.update((t) => [...t, { id: crypto.randomUUID(), role: 'assistant', text: reply.answer, reply, at: new Date().toISOString() }]);
+        return;
+      }
+      const medicine = await this.medicineAnswer(q, topic === 'medicine');
+      if (medicine) {
+        this._turns.update((t) => [
+          ...t.map((x) => (x.id === asked ? { ...x, topic: 'medicine' as const } : x)),
+          { id: crypto.randomUUID(), role: 'assistant', text: medicine.answer, reply: medicine, topic: 'medicine', at: new Date().toISOString() },
+        ]);
         return;
       }
       await this.loadData();
@@ -68,7 +84,7 @@ export class AssistantService {
       }
       this._turns.update((t) => [...t, { id: crypto.randomUUID(), role: 'assistant', text: reply.answer, reply, at: new Date().toISOString() }]);
     } catch {
-      this._turns.update((t) => [...t, { id: crypto.randomUUID(), role: 'assistant', text: '', error: 'I could not answer that right now. Please try again.', at: new Date().toISOString() }]);
+      this._turns.update((t) => [...t, { id: crypto.randomUUID(), role: 'assistant', text: '', topic, error: 'I could not answer that right now. Please try again.', at: new Date().toISOString() }]);
     } finally {
       this._busy.set(false);
     }
@@ -78,14 +94,25 @@ export class AssistantService {
    * Picks the voice transcript most likely to get a good answer: of the recognizer's guesses
    * (most likely first), the first one the on-device engine understands, else the top guess.
    */
-  async bestVoiceQuery(alternatives: readonly string[]): Promise<string> {
+  async bestVoiceQuery(alternatives: readonly string[], topic?: 'medicine'): Promise<string> {
+    if (topic === 'medicine') {
+      await this.medicines.load().catch(() => undefined);
+      return pickBestQuery(alternatives, (q) => this.medicines.answer(q, true)?.kind === 'records');
+    }
     await this.loadData().catch(() => undefined);
     const data = this.data();
     return pickBestQuery(alternatives, (q) => (PASSWORD_Q.test(q) && !OTP_Q.test(q)) || !!this.search(q)?.hits || answerQuestion(q, data).understood);
   }
 
-  clear(): void {
-    this._turns.set([]);
+  clear(topic?: 'medicine'): void {
+    this._turns.update((t) => (topic ? t.filter((x) => x.topic !== topic) : []));
+  }
+
+  /** Null when it is not a medicine question. With `force` (Medicine Assistant screen) every question is one. */
+  private async medicineAnswer(q: string, force: boolean): Promise<AssistantReply | null> {
+    if (!force && !this.config.isAvailable('/medicines')) return null;
+    await this.medicines.load().catch(() => undefined);
+    return this.medicines.answer(q, force)?.reply ?? null;
   }
 
   private async passwordAnswer(q: string): Promise<AssistantReply> {

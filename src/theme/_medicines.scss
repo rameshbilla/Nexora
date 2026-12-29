@@ -1,0 +1,154 @@
+// Medicine Manager: stat tiles, quick actions, warning cards and fact cards. Built on the shared
+// cards, pills and colours, so it follows the theme colour and dark mode.
+
+.md-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--nx-surface);
+  border: 1.5px solid var(--nx-line);
+  border-radius: var(--nx-radius-pill);
+  padding: 0 16px;
+  min-height: 48px;
+  color: var(--nx-muted);
+  font-size: 18px;
+  text-decoration: none;
+
+  &:focus-within { border-color: var(--nx-primary); }
+  span { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font: 400 15px var(--nx-font-body); color: var(--nx-ink); }
+}
+
+.md-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 10px;
+
+  > * {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: var(--nx-surface);
+    border-radius: 16px;
+    padding: 12px;
+    box-shadow: var(--nx-shadow-card);
+    color: inherit;
+    text-decoration: none;
+    transition: transform .15s;
+
+    &:active { transform: scale(.97); }
+  }
+  b { font: 700 22px var(--nx-font-display); font-variant-numeric: tabular-nums; }
+  span { font-size: 12px; color: var(--nx-muted); }
+  .bad b { color: var(--nx-danger); }
+}
+
+.md-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px 8px;
+
+  a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.25;
+    color: var(--nx-ink);
+    text-decoration: none;
+  }
+}
+
+.md-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+
+  &.wrap { flex-wrap: wrap; overflow: visible; }
+
+  button {
+    flex: none;
+    border: 1px solid var(--nx-line);
+    background: var(--nx-surface);
+    color: var(--nx-ink);
+    border-radius: var(--nx-radius-pill);
+    padding: 8px 14px;
+    font: 500 13px var(--nx-font-body);
+    cursor: pointer;
+
+    &.on { border-color: var(--nx-primary); background: var(--nx-primary); color: var(--nx-primary-contrast); }
+  }
+}
+
+.md-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+
+  .nx-pill { white-space: normal; font-size: 11px; padding: 2px 8px; }
+}
+
+.md-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--nx-muted);
+
+  ion-icon { flex: none; font-size: 16px; margin-top: 1px; color: var(--nx-primary); }
+}
+
+.md-warn {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  background: var(--nx-warning-soft);
+  border-left: 4px solid var(--nx-warning);
+
+  ion-icon { font-size: 20px; flex: none; color: var(--nx-warning); }
+  b { display: block; font-weight: 600; }
+  span { overflow-wrap: anywhere; white-space: pre-line; }
+  &.bad { background: var(--nx-danger-soft); border-color: var(--nx-danger); ion-icon { color: var(--nx-danger); } }
+  &.info { background: var(--nx-primary-soft); border-color: var(--nx-primary); ion-icon { color: var(--nx-primary); } }
+}
+
+.md-fact {
+  h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 600 15px var(--nx-font-display); }
+  h2 ion-icon { color: var(--nx-primary); font-size: 18px; }
+  p { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+  p + p { margin-top: 6px; }
+  .none { color: var(--nx-muted); font-style: italic; }
+  .nx-kv dd { overflow-wrap: anywhere; font-variant-numeric: normal; max-width: 60vw; }
+  .nx-kv .none { font-weight: 400; }
+}
+
+.md-photo { width: 100%; max-height: 220px; object-fit: contain; border-radius: 16px; background: var(--nx-surface-2); display: block; }
+.md-group { border: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.md-group legend, .md-group summary { font: 600 16px var(--nx-font-display); padding: 0; margin-bottom: 10px; }
+details.md-group summary { cursor: pointer; margin: 0; }
+details.md-group[open] summary { margin-bottom: 14px; }
+.md-in { display: flex; flex-direction: column; gap: 14px; }
+.md-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.md-check input { margin-top: 3px; }
+.md-row-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.md-err { margin: 0; color: var(--nx-danger); font-size: 13px; }
+.md-qty { display: inline-flex; align-items: center; gap: 4px; }
+.md-qty button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--nx-line); background: var(--nx-surface); color: var(--nx-ink); font-size: 18px; display: grid; place-items: center; cursor: pointer; }
+.md-qty b { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+.nx-tile.big { width: 52px; height: 52px; font-size: 25px; }
+// Small buttons inside cards stay on one line, outlined ones included.
+.md-row-acts .nx-btn.sm, .md-in .nx-btn.sm { height: 36px; min-height: 36px; padding: 0 14px; font-size: 13px; white-space: nowrap; }
+// Amber on pale amber is hard to read: warnings use a darker mix (lighter in dark mode).
+.md-tags .nx-pill.warn { color: color-mix(in srgb, var(--nx-warning) 45%, var(--nx-ink)); }

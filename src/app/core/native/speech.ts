@@ -18,6 +18,7 @@ export type VoiceResult = { ok: true; alternatives: string[] } | { ok: false; re
 
 /** Indian English understands rupee amounts and Indian payee names best. */
 const LANG = 'en-IN';
+export type VoiceLang = 'en-IN' | 'te-IN';
 
 interface WebRecognition {
   lang: string;
@@ -50,12 +51,12 @@ export async function stopListening(): Promise<void> {
 }
 
 /** Listens for one question and resolves with up to 5 alternative transcripts, best guess first. */
-export async function listen(h: VoiceHandlers): Promise<VoiceResult> {
+export async function listen(h: VoiceHandlers, lang: VoiceLang = LANG): Promise<VoiceResult> {
   if (!voiceSupported()) return { ok: false, reason: 'unavailable' };
-  return isNative() ? listenNative(h) : listenWeb(h);
+  return isNative() ? listenNative(h, lang) : listenWeb(h, lang);
 }
 
-async function listenNative(h: VoiceHandlers): Promise<VoiceResult> {
+async function listenNative(h: VoiceHandlers, lang: VoiceLang): Promise<VoiceResult> {
   try {
     if (!(await SpeechRecognition.available()).available) return { ok: false, reason: 'unavailable' };
     let perm = (await SpeechRecognition.checkPermissions()).speechRecognition;
@@ -75,7 +76,7 @@ async function listenNative(h: VoiceHandlers): Promise<VoiceResult> {
   handles.push(await SpeechRecognition.addListener('listeningState', (d) => h.state(d.status === 'started')));
   h.state(true);
   try {
-    const res = await SpeechRecognition.start({ language: LANG, maxResults: 5, partialResults: false, popup: false });
+    const res = await SpeechRecognition.start({ language: lang, maxResults: 5, partialResults: false, popup: false });
     const alternatives = clean(res.matches?.length ? res.matches : lastPartial);
     return alternatives.length ? { ok: true, alternatives } : { ok: false, reason: 'no-speech' };
   } catch (err) {
@@ -90,13 +91,13 @@ async function listenNative(h: VoiceHandlers): Promise<VoiceResult> {
   }
 }
 
-function listenWeb(h: VoiceHandlers): Promise<VoiceResult> {
+function listenWeb(h: VoiceHandlers, lang: VoiceLang): Promise<VoiceResult> {
   const Ctor = webCtor()!;
   webActive?.stop();
   return new Promise<VoiceResult>((resolve) => {
     const rec = new Ctor();
     webActive = rec;
-    rec.lang = LANG;
+    rec.lang = lang;
     rec.interimResults = true;
     rec.maxAlternatives = 5;
     rec.continuous = false;

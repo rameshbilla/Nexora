@@ -1,5 +1,5 @@
-import { AfterViewChecked, ChangeDetectionStrategy, Component, ElementRef, inject, OnDestroy, signal, viewChild } from '@angular/core';
-import { listen, stopListening, voiceSupported } from '../../core/native/speech';
+import { AfterViewChecked, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, OnDestroy, signal, viewChild } from '@angular/core';
+import { listen, stopListening, VoiceLang, voiceSupported } from '../../core/native/speech';
 import { speak, stopSpeaking, ttsSupported } from '../../core/native/tts';
 import { ChatTurn } from '../../shared/models/assistant';
 import { RouterLink } from '@angular/router';
@@ -31,38 +31,50 @@ const STARTERS = [
   'When is my next chit payment?',
 ];
 
+const MEDICINE_STARTERS = [
+  'జ్వరం కోసం మందుల వివరాలు చూపించు',
+  'Headache medicines in my saved records',
+  'Show medicines restricted for children',
+  'Which medicines require a prescription?',
+  'Show medicines containing Paracetamol',
+  'నా Medicine Cabinet లో Expired Medicines చూపించు',
+  'Show possible medicine interactions',
+];
+
 @Component({
   selector: 'nx-assistant',
   imports: [IonContent, IonFooter, IonIcon, RouterLink, BackHeaderComponent, InrPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content #content>
-      <nx-back-header title="AI Financial Assistant" fallback="/tabs/home">
-        <button class="nx-icon-btn" type="button" (click)="svc.clear()" aria-label="Clear chat"><ion-icon name="ellipsis-vertical"></ion-icon></button>
+      <nx-back-header [title]="med() ? 'Medicine Assistant' : 'AI Financial Assistant'" [fallback]="med() ? '/medicines' : '/tabs/home'">
+        <button class="nx-icon-btn" type="button" (click)="svc.clear(topic())" aria-label="Clear chat"><ion-icon name="ellipsis-vertical"></ion-icon></button>
       </nx-back-header>
 
       <main class="chat" aria-live="polite">
-        @if (aiOff()) {
+        @if (med()) {
+          <div class="nx-banner info"><ion-icon name="lock-closed-outline"></ion-icon><span>Searches your saved medicines on this phone only. It cannot diagnose, prescribe or give doses. In an emergency call 112.</span></div>
+        } @else if (aiOff()) {
           <div class="nx-banner warn"><ion-icon name="information-circle-outline"></ion-icon><span>AI processing is off in Privacy settings. Answers are worked out on this phone only.</span></div>
         }
-        @if (svc.turns().length === 0) {
+        @if (turns().length === 0) {
           <div class="intro">
-            <span class="bot big" aria-hidden="true"><ion-icon name="sparkles"></ion-icon></span>
-            <h2>Ask about your money</h2>
-            <p class="nx-muted">Ask about any bill, payee, category or period. Answers are calculated exactly from your transactions and messages. The assistant can't make payments.</p>
+            <span class="bot big" aria-hidden="true"><ion-icon [name]="med() ? 'medkit-outline' : 'sparkles'"></ion-icon></span>
+            <h2>{{ med() ? 'Ask about your medicines' : 'Ask about your money' }}</h2>
+            <p class="nx-muted">@if (med()) { Ask in English or తెలుగు. Answers come only from the records you saved, with their warnings and source. } @else { Ask about any bill, payee, category or period. Answers are calculated exactly from your transactions and messages. The assistant can't make payments. }</p>
             <div class="starters">
-              @for (s of starters; track s) { <button type="button" (click)="ask(s)">{{ s }}</button> }
+              @for (s of starters(); track s) { <button type="button" (click)="ask(s)">{{ s }}</button> }
             </div>
           </div>
         }
 
-        @for (t of svc.turns(); track t.id) {
+        @for (t of turns(); track t.id) {
           @if (t.role === 'user') {
             <div class="bubble user">{{ t.text }}</div>
           } @else {
             <div class="row">
               <span class="bot" aria-hidden="true"><ion-icon name="happy-outline"></ion-icon></span>
-              <div class="bubble ai">
+              <div class="bubble ai" [class.alert]="t.reply?.alert">
                 @if (t.error) {
                   <span class="nx-due">{{ t.error }}</span>
                 } @else if (t.reply; as r) {
@@ -83,8 +95,13 @@ const STARTERS = [
                             </span>
                           } @else if (i.link) {
                             <a class="item" [routerLink]="i.link">
-                              <ion-icon name="checkmark-circle" aria-hidden="true"></ion-icon>
-                              <span><b>{{ i.label }}@if (i.amount !== null) { – {{ i.amount | inr }} }</b><span class="nx-muted">({{ i.detail }})</span></span>
+                              <ion-icon [name]="i.warnings ? 'medkit-outline' : 'checkmark-circle'" [style.color]="i.warnings ? 'var(--nx-muted)' : null" aria-hidden="true"></ion-icon>
+                              <span><b>{{ i.label }}@if (i.amount !== null) { – {{ i.amount | inr }} }</b>@if (i.warnings || i.source) {
+                                <span class="nx-muted lines">{{ i.detail }}</span>
+                                @if (i.warnings?.length) { <span class="tags">@for (w of i.warnings; track w) { <em>{{ w }}</em> }</span> }
+                                @if (i.source) { <small>{{ i.source }}</small> }
+                                @if (i.missing) { <small>{{ i.missing }}</small> }
+                              } @else { <span class="nx-muted">({{ i.detail }})</span> }</span>
                               <ion-icon name="chevron-forward" class="go" aria-hidden="true"></ion-icon>
                             </a>
                           } @else {
@@ -96,6 +113,8 @@ const STARTERS = [
                     </ul>
                   }
                   @if (r.total !== null) { <p class="total">{{ r.totalLabel }}: {{ r.total | inr }}</p> }
+                  @if (r.alert) { <a class="call" [href]="'tel:' + callNumber(r.answer)"><ion-icon name="call-outline"></ion-icon> Call {{ callNumber(r.answer) }}</a> }
+                  @if (r.notice) { <p class="notice">{{ r.notice }}</p> }
                 }
                 @if (ttsOk) {
                   <button type="button" class="speak" (click)="toggleSpeak(t)" [attr.aria-label]="speakingId() === t.id ? 'Stop reading' : 'Read this answer aloud'">
@@ -119,6 +138,9 @@ const STARTERS = [
         </div>
         <form class="send" (submit)="$event.preventDefault(); ask(draft())">
           <input type="text" [placeholder]="listening() ? 'Listening… ask your question' : 'Ask anything...'" [class.live]="listening()" [value]="draft()" (input)="draft.set($any($event.target).value)" [attr.maxlength]="max" aria-label="Ask the assistant" />
+          @if (voiceOk && med()) {
+            <button type="button" class="mic lang" (click)="toggleLang()" [attr.aria-label]="voiceLang() === 'te-IN' ? 'Voice language: Telugu. Tap for English' : 'Voice language: English. Tap for Telugu'">{{ voiceLang() === 'te-IN' ? 'తె' : 'EN' }}</button>
+          }
           @if (voiceOk) {
             <button type="button" class="mic" [class.on]="listening()" (click)="toggleVoice()" [disabled]="svc.busy() && !listening()" [attr.aria-label]="listening() ? 'Stop listening' : 'Ask by voice'" [attr.aria-pressed]="listening()">
               <ion-icon [name]="listening() ? 'mic' : 'mic-outline'"></ion-icon>
@@ -157,6 +179,13 @@ const STARTERS = [
     .pwacts button { background: none; border: 1px solid var(--nx-line); border-radius: 999px; padding: 4px 12px; color: var(--nx-primary); font: 500 12.5px var(--nx-font-body); cursor: pointer; }
     .speak { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; background: none; border: 1px solid var(--nx-line); border-radius: 999px; padding: 4px 12px; color: var(--nx-primary); font: 500 12.5px var(--nx-font-body); cursor: pointer; }
     .speak ion-icon { font-size: 16px; }
+    .ai .lines { white-space: pre-line; overflow-wrap: anywhere; }
+    .ai li small { font-size: 11.5px; color: var(--nx-muted); margin-top: 2px; }
+    .ai li .tags { flex-direction: row; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
+    .ai li .tags em { font: 600 11px var(--nx-font-body); color: var(--nx-danger); background: var(--nx-danger-soft); border-radius: 999px; padding: 2px 8px; }
+    .notice { margin-top: 10px !important; padding-top: 8px; border-top: 1px solid var(--nx-line); font-size: 11.5px; color: var(--nx-muted); }
+    .bubble.alert { background: var(--nx-danger-soft); border: 1.5px solid var(--nx-danger); font-weight: 500; }
+    .call { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; background: var(--nx-danger); color: #fff; border-radius: 999px; padding: 10px 18px; font: 600 14px var(--nx-font-body); text-decoration: none; }
     .total { margin-top: 12px !important; font-family: var(--nx-font-display); font-weight: 600; }
     .typing { display: flex; gap: 4px; }
     .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--nx-muted); animation: blink 1s infinite; }
@@ -172,6 +201,7 @@ const STARTERS = [
     .send button:disabled { opacity: .5; }
     .send input.live { border-color: var(--nx-danger); }
     .send .mic { background: var(--nx-primary-soft); color: var(--nx-primary); }
+    .send .lang { font: 600 14px var(--nx-font-body); }
     .send .mic.on { background: var(--nx-danger); color: #fff; animation: pulse 1.2s infinite; }
     @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(229,57,53,.45); } 70% { box-shadow: 0 0 0 12px rgba(229,57,53,0); } 100% { box-shadow: 0 0 0 0 rgba(229,57,53,0); } }
     @media (prefers-reduced-motion: reduce) { .send .mic.on { animation: none; } }
@@ -181,7 +211,12 @@ export class AssistantPage implements AfterViewChecked, OnDestroy {
   readonly svc = inject(AssistantService);
   private readonly settings = inject(SettingsService);
   private readonly content = viewChild('content', { read: ElementRef<HTMLIonContentElement> });
-  readonly starters = STARTERS;
+  /** Set by the /medicines/assistant route: only the medicine conversation, answered on the phone. */
+  readonly topic = input<'medicine' | undefined>(undefined);
+  readonly med = computed(() => this.topic() === 'medicine');
+  readonly turns = computed(() => (this.med() ? this.svc.turns().filter((t) => t.topic === 'medicine') : this.svc.turns()));
+  readonly starters = computed(() => (this.med() ? MEDICINE_STARTERS : STARTERS));
+  readonly voiceLang = signal<VoiceLang>('en-IN');
   readonly max = MAX_QUESTION_LENGTH;
   readonly draft = signal('');
   readonly listening = signal(false);
@@ -222,22 +257,32 @@ export class AssistantPage implements AfterViewChecked, OnDestroy {
   }
 
   chips(): string[] {
-    const last = [...this.svc.turns()].reverse().find((t) => t.reply);
-    return last?.reply?.suggestions.length ? last.reply.suggestions : ['Category-wise spending this month', 'Internet bill this year', 'Pending bills'];
+    const last = [...this.turns()].reverse().find((t) => t.reply);
+    if (last?.reply?.suggestions.length) return last.reply.suggestions;
+    return this.med() ? ['Expired medicines', 'Show possible medicine interactions', 'గడువు తీరిన మందులు చూపించు'] : ['Category-wise spending this month', 'Internet bill this year', 'Pending bills'];
+  }
+
+  toggleLang(): void {
+    this.voiceLang.update((l) => (l === 'te-IN' ? 'en-IN' : 'te-IN'));
+  }
+
+  /** Emergency answers: the helpline named in the answer (14416), else 112. */
+  callNumber(answer: string): string {
+    return answer.includes('14416') ? '14416' : '112';
   }
 
   ask(q: string): void {
     this.draft.set('');
     void this.stopReading();
-    void this.svc.ask(q, !this.aiOff());
+    void this.svc.ask(q, !this.aiOff(), this.topic());
   }
 
   /** A question asked by voice gets its answer read aloud too. */
   private async askAndSpeak(q: string): Promise<void> {
     this.draft.set('');
     await this.stopReading();
-    await this.svc.ask(q, !this.aiOff());
-    const last = this.svc.turns().at(-1);
+    await this.svc.ask(q, !this.aiOff(), this.topic());
+    const last = this.turns().at(-1);
     if (last?.role === 'assistant' && this.ttsOk) await this.read(last);
   }
 
@@ -267,7 +312,7 @@ export class AssistantPage implements AfterViewChecked, OnDestroy {
     await this.stopReading();
     const before = this.draft();
     this.listening.set(true);
-    const res = await listen({ partial: (t) => this.draft.set(t), state: (on) => this.listening.set(on) });
+    const res = await listen({ partial: (t) => this.draft.set(t), state: (on) => this.listening.set(on) }, this.med() ? this.voiceLang() : 'en-IN');
     this.listening.set(false);
     if (!res.ok) {
       this.draft.set(before);
@@ -279,7 +324,7 @@ export class AssistantPage implements AfterViewChecked, OnDestroy {
       }[res.reason];
       return void this.toast.show(msg, res.reason === 'no-speech' ? 'info' : 'error');
     }
-    const q = await this.svc.bestVoiceQuery(res.alternatives);
+    const q = await this.svc.bestVoiceQuery(res.alternatives, this.topic());
     if (q) await this.askAndSpeak(q);
     else this.draft.set(before);
   }
@@ -290,7 +335,7 @@ export class AssistantPage implements AfterViewChecked, OnDestroy {
   }
 
   ngAfterViewChecked(): void {
-    const n = this.svc.turns().length + (this.svc.busy() ? 1 : 0);
+    const n = this.turns().length + (this.svc.busy() ? 1 : 0);
     if (n !== this.lastCount) {
       this.lastCount = n;
       void this.content()?.nativeElement.scrollToBottom(250);
@@ -315,5 +360,6 @@ function spokenText(t: ChatTurn): string {
   for (const i of items.slice(0, 5)) parts.push(i.amount !== null ? `${i.label}, ${spokenAmount(i.amount)}.` : `${i.label}.`);
   if (items.length > 5) parts.push(`And ${items.length - 5} more.`);
   if (r.total !== null) parts.push(`${r.totalLabel ?? 'Total'}: ${spokenAmount(r.total)}.`);
+  if (r.notice) parts.push(r.notice);
   return parts.join(' ');
 }

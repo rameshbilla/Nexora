@@ -50,7 +50,7 @@ export const TOURS: Tour[] = [
     match: (p) => p === '/tabs/home',
     steps: [
       { title: 'Welcome to Nexora 👋', text: 'A 30-second tour of the main screen. Tap Next to continue, or Skip anytime.' },
-      { target: 'section.nx-hero.balance', title: 'Total balance', text: 'Money in your bank accounts after all expenses. Credit cards are not included. Tap "Total Balance" to see each account.' },
+      { target: 'section.nx-hero.balance', title: 'Available balance', text: 'Money in your bank accounts minus credit card bills. Tap "Available Balance" to see each account and card. Tap a short amount such as ₹1.62L to see it in full.' },
       { target: 'main .nx-grid-2', title: "This month's income & expenses", text: 'Updated automatically from your bank SMS and e-mails. Tap to open Finance.' },
       ...HOME_NEW_STEPS,
       ...BAR_STEPS,
@@ -176,6 +176,15 @@ export const TOURS: Tour[] = [
       { title: 'Rental Manager 🏠', text: 'Properties, units, tenants and rent in one place. Free, like the rest of Nexora.' },
       { title: 'How it works', text: 'Add a property and its units, then start an agreement with the tenants. Rent for each period is created 10 days before it is due, once only.' },
       { title: 'Payments', text: 'Record cash straight away. For UPI or bank transfers, save the reference ID and mark it verified after you see it in your own bank app. Part payments and advances are handled for you.' },
+    ],
+  },
+  {
+    key: 'medicines',
+    match: (p) => p === '/medicines',
+    steps: [
+      { title: 'Medicine Manager 💊', text: 'Keep medicine details, your cabinet and expiry dates in one place. It stores and finds information; it never tells you what to take.' },
+      { target: '[aria-label="Quick actions"]', title: 'Quick actions', text: 'Add a medicine, read a label with the camera, or ask in English or Telugu. Photos and questions about medicines are read on your phone.' },
+      { title: 'Check the source', text: 'What you type is marked "Unverified" until you check it against the label or an official source. Ask a doctor or pharmacist before taking any medicine.' },
     ],
   },
   {

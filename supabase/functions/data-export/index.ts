@@ -20,6 +20,7 @@ const TABLES = [
   'calendar_events', 'calendar_event_exceptions',
   'smart_link_categories', 'smart_links', 'tasks', 'task_completions', 'card_emis', 'rental_properties', 'rental_units', 'rental_tenants', 'rental_agreements', 'rental_rent_revisions',
   'rental_agreement_tenants', 'rental_rent_dues', 'rental_payments', 'rental_payment_allocations', 'rental_audit_log',
+  'medicine_categories', 'medicine_master', 'medicine_sources', 'user_medicine_inventory', 'medicine_reminders',
 ];
 const MAX_FILE_BYTES = 60 * 1024 * 1024;
 

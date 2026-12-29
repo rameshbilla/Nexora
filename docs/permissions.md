@@ -44,6 +44,17 @@ Build commands: `./gradlew assemblePlayRelease` (store) and `./gradlew assembleS
 On Android 13+ the SMS permission of a side-loaded app may show as **"Restricted setting"**. To allow it:
 Settings → Apps → Nexora → ⋮ (top right) → **Allow restricted settings**, then grant SMS.
 
+### Medicine Manager
+
+Scanning a label needs no camera permission: the photo comes from the phone's camera app or the photo picker.
+The text is read on the phone with ML Kit through Google Play services (the first scan may download the reader),
+and the photo is uploaded to the user's private storage only when the medicine is saved.
+
+Medicine records are health information. Data safety form: declare **Health info** as *collected*, purpose
+*App functionality*, *not shared*, *optional*, with deletion available (Medicine Manager → Settings icon →
+Delete all). Medicine questions are answered on the phone and are not sent to an AI service. Notifications
+never name a medicine.
+
 ### Contacts
 
 `READ_CONTACTS` is requested only when the user chooses **From contacts** while adding trip members, and
