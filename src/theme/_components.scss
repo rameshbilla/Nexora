@@ -368,10 +368,27 @@
     }
   }
 
+  [aria-invalid='true'],
+  [aria-invalid='true']:focus {
+    border-color: var(--nx-danger);
+    background: var(--nx-danger-soft);
+  }
+
   .err {
-    color: var(--nx-danger);
+    color: color-mix(in srgb, var(--nx-danger) 78%, var(--nx-ink));
     font-size: 12px;
   }
+}
+
+// The message above a form's save button.
+.nx-form > p.err {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--nx-danger-soft);
+  color: color-mix(in srgb, var(--nx-danger) 78%, var(--nx-ink));
+  font-size: 13.5px;
+  font-weight: 600;
 }
 
 .nx-grid-2 {

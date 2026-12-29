@@ -19,7 +19,7 @@ import { RentalsService } from './rentals.service';
         <div class="rn-cover small"><nx-house-art [type]="type()" [seed]="id() ?? name()" /></div>
         <form class="nx-form" (submit)="$event.preventDefault(); save()" novalidate>
           <div class="nx-field"><label for="pf-name">Property name</label>
-            <input id="pf-name" maxlength="120" [value]="name()" (input)="name.set($any($event.target).value)" placeholder="e.g. Green Villa" /></div>
+            <input id="pf-name" maxlength="120" [value]="name()" (input)="name.set($any($event.target).value); bad.set(null); error.set(null)" placeholder="e.g. Green Villa" [attr.aria-invalid]="bad() === 'name'" /></div>
           <fieldset class="rn-group"><legend>Type</legend>
             <div class="rn-chips wrap" role="radiogroup" aria-label="Property type">
               @for (t of types; track t.key) {
@@ -36,7 +36,7 @@ import { RentalsService } from './rentals.service';
             <div class="nx-field"><label for="pf-state">State</label><input id="pf-state" maxlength="80" [value]="state()" (input)="state.set($any($event.target).value)" /></div>
           </div>
           <div class="nx-field"><label for="pf-pin">PIN code</label>
-            <input id="pf-pin" inputmode="numeric" maxlength="6" [value]="pin()" (input)="pin.set(digits($any($event.target).value))" /></div>
+            <input id="pf-pin" inputmode="numeric" maxlength="6" [value]="pin()" (input)="pin.set(digits($any($event.target).value)); bad.set(null); error.set(null)" [attr.aria-invalid]="bad() === 'pin'" /></div>
           <div class="nx-field"><label for="pf-desc">Description (optional)</label>
             <textarea id="pf-desc" rows="3" maxlength="2000" [value]="desc()" (input)="desc.set($any($event.target).value)" placeholder="Parking, water, lift, nearby…"></textarea></div>
           @if (error(); as e) { <p class="err" role="alert">{{ e }}</p> }
@@ -71,6 +71,8 @@ export class PropertyFormPage {
   protected readonly pin = signal('');
   protected readonly desc = signal('');
   protected readonly error = signal<string | null>(null);
+  /** The field the message is about. */
+  protected readonly bad = signal<'name' | 'pin' | null>(null);
   protected readonly busy = signal(false);
   private filled = false;
 
@@ -92,8 +94,8 @@ export class PropertyFormPage {
   }
 
   protected async save(): Promise<void> {
-    if (!this.name().trim()) return this.error.set('Enter the property name.');
-    if (this.pin() && !/^\d{6}$/.test(this.pin())) return this.error.set('PIN code has 6 digits.');
+    if (!this.name().trim()) return this.fail('name', 'Enter the property name.');
+    if (this.pin() && !/^\d{6}$/.test(this.pin())) return this.fail('pin', 'PIN code has 6 digits.');
     this.error.set(null);
     this.busy.set(true);
     try {
@@ -109,6 +111,12 @@ export class PropertyFormPage {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private fail(field: 'name' | 'pin', message: string): void {
+    this.bad.set(field);
+    this.error.set(message);
+    document.getElementById(`pf-${field}`)?.focus();
   }
 
   protected digits(v: string): string { return v.replace(/\D/g, '').slice(0, 6); }

@@ -111,26 +111,11 @@ const BEDS = [0, 1, 2, 3, 4] as const;
             <a [class.bad]="ov().pending.length" routerLink="/rentals/verify"><b>{{ ov().pending.length }}</b><span>To verify</span></a>
           </div>
 
-          @if (ov().attention.length) {
-            <div class="nx-section-head"><h2>Rent to collect</h2></div>
-            <div class="nx-list">
-              @for (d of ov().attention.slice(0, 6); track d.due.id) {
-                <a class="nx-row" [routerLink]="['/rentals/agreement', d.agreement.id]">
-                  <span class="nx-tile" [class.red]="d.state === 'overdue'" [class.amber]="d.state !== 'overdue'"><ion-icon name="cash-outline"></ion-icon></span>
-                  <span class="body">
-                    <span class="title">{{ svc.tenantNames(d.agreement.id) }}</span>
-                    <span class="sub">{{ svc.unitLabel(d.agreement.unit_id) }} · due {{ d.due.due_date | shortDate }}</span>
-                  </span>
-                  <span class="trail">{{ d.outstanding | inr }}<br /><span class="nx-pill" [class]="tone(d.state)">{{ label(d.state) }}</span></span>
-                </a>
-              }
-            </div>
-          }
-
           <div class="nx-segment" role="tablist">
             <button type="button" role="tab" [class.active]="view() === 'properties'" [attr.aria-selected]="view() === 'properties'" (click)="view.set('properties')">Properties</button>
             <button type="button" role="tab" [class.active]="view() === 'units'" [attr.aria-selected]="view() === 'units'" (click)="view.set('units')">Units</button>
           </div>
+          @if (view() === 'units') { <a class="nx-btn sm outline" routerLink="/rentals/unit/new"><ion-icon name="add"></ion-icon> Add unit</a> }
 
           @if (view() === 'properties') {
             <div class="nx-list">
@@ -169,6 +154,22 @@ const BEDS = [0, 1, 2, 3, 4] as const;
                 </a>
               } @empty {
                 <nx-empty-state icon="search-outline" title="No unit matches" text="Change the filters or search." />
+              }
+            </div>
+          }
+
+          @if (ov().attention.length) {
+            <div class="nx-section-head"><h2>Rent to collect</h2></div>
+            <div class="nx-list">
+              @for (d of ov().attention.slice(0, 6); track d.due.id) {
+                <a class="nx-row" [routerLink]="['/rentals/agreement', d.agreement.id]">
+                  <span class="nx-tile" [class.red]="d.state === 'overdue'" [class.amber]="d.state !== 'overdue'"><ion-icon name="cash-outline"></ion-icon></span>
+                  <span class="body">
+                    <span class="title">{{ svc.tenantNames(d.agreement.id) }}</span>
+                    <span class="sub">{{ svc.unitLabel(d.agreement.unit_id) }} · due {{ d.due.due_date | shortDate }}</span>
+                  </span>
+                  <span class="trail">{{ d.outstanding | inr }}<br /><span class="nx-pill" [class]="tone(d.state)">{{ label(d.state) }}</span></span>
+                </a>
               }
             </div>
           }
