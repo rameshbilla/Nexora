@@ -4,6 +4,7 @@
     "jsr:@std/assert@1.0.13": "1.0.13",
     "jsr:@std/internal@^1.0.6": "1.0.14",
     "npm:@supabase/supabase-js@2.119.2": "2.119.2",
+    "npm:fflate@0.8.2": "0.8.2",
     "npm:zod@4.6.7": "4.6.7"
   },
   "jsr": {
@@ -62,6 +63,9 @@
         "@supabase/realtime-js",
         "@supabase/storage-js"
       ]
+    },
+    "fflate@0.8.2": {
+      "integrity": "sha512-cPJU47OaAoCbg0pBvzsgpTPhmhqI5eJjh/JIu8tPj5q+T7iLvW/JAYUqmE7KOB4R1ZyEhzBaIQpQpardBF5z8A=="
     },
     "iceberg-js@0.8.1": {
       "integrity": "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA=="

@@ -21,6 +21,7 @@ export interface PaymentInput {
   principal: Paise;
   interest: Paise;
   method: PayMode;
+  reference?: string;
   notes: string;
   /** Bank account / card id, 'cash', or 'none' (not added to Finance). */
   source: PaySource;
@@ -129,6 +130,7 @@ export class LendingService {
       principal_part: p.kind === 'disbursement' ? p.amount : p.principal,
       interest_part: p.kind === 'disbursement' ? 0 : p.interest,
       method: p.method,
+      ...(p.reference?.trim() ? { reference: p.reference.trim() } : {}),
       notes: p.notes.trim(),
       bank_account_id: link.bank_account_id,
       transaction_id: link.transaction_id,

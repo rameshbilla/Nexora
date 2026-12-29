@@ -4,6 +4,8 @@ import { IonContent, IonIcon } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { SessionBootstrapService } from '../../core/startup/session-bootstrap.service';
 import { ToastService } from '../../core/ui/toast.service';
+import { CustomersService } from '../customers/customers.service';
+import { PortalService } from '../portal/portal.service';
 import { AvatarComponent } from '../../shared/ui/avatar.component';
 import { CropArea, ImageCropComponent } from '../../shared/ui/image-crop.component';
 import { ProfilePhotoService } from './profile-photo.service';
@@ -60,6 +62,14 @@ interface Item {
         <nav class="nx-settings-list" aria-label="Settings">
           @if (auth.superAdmin()) {
             <a routerLink="/admin"><ion-icon class="lead-icon" name="people-outline"></ion-icon><span>User management</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
+          }
+          @if (customers.isOwner()) {
+            <a routerLink="/customers"><ion-icon class="lead-icon" name="person-add-outline"></ion-icon><span>Customers</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
+          }
+          @if (portal.isCustomer()) {
+            <a routerLink="/portal"><ion-icon class="lead-icon" name="home-outline"></ion-icon><span>My rent &amp; loans</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
+          } @else if (!customers.isOwner()) {
+            <a routerLink="/portal/join"><ion-icon class="lead-icon" name="home-outline"></ion-icon><span>Use an owner's invitation</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
           }
           @if (!auth.superAdmin()) {
             <a routerLink="/settings/chat"><ion-icon class="lead-icon" name="chatbubbles-outline"></ion-icon><span>Chat with admin</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
@@ -144,6 +154,9 @@ export class ProfilePage {
       await this.toast.error(e, 'Could not remove the photo. Please try again.');
     }
   }
+  readonly customers = inject(CustomersService);
+  readonly portal = inject(PortalService);
+
   /** The super admin answers support requests (User management → Support), so does not see "Help & Support". */
   readonly visibleItems = computed(() => (this.auth.superAdmin() ? this.items.filter((i) => i.link !== '/settings/help') : this.items));
   readonly items: Item[] = [

@@ -62,6 +62,8 @@ export class CountAnimatorService {
   }
 
   private animate(node: Text, target: string, previous: string): void {
+    // Inserted together with its parent, or moved while counting: this is our own frame ("₹0"), not the amount.
+    if (this.runs.has(node) && this.written.get(node) === target) return;
     // The text was replaced: a count still running must not write the old amount back ("•••" when hidden).
     const old = this.runs.get(node);
     if (old) cancelAnimationFrame(old.frame);

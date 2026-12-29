@@ -12,6 +12,7 @@ import { PushRegistrationService } from '../notifications/push-registration.serv
 
 const VAULT_OWNER_KEY = 'vault.owner';
 import { AppLockService } from '../security/app-lock.service';
+import { accountBlocked$, BlockedInfo } from './account-blocked';
 import { AuthBackend, AuthError, AuthEvent, AuthSession, OtpPurpose, SignUpResult } from './auth-backend';
 import { AuthIdentifier, usernameFromEmail } from './identifier';
 
@@ -46,6 +47,21 @@ export class AuthService {
   readonly username = computed(() => usernameFromEmail(this._session()?.email));
   readonly firstName = computed(() => (this._profile()?.full_name ?? '').split(' ')[0] || 'there');
 
+  /** Set when this account was suspended or closed; read by /auth/suspended. */
+  readonly blocked = signal<BlockedInfo | null>(null);
+
+  constructor() {
+    accountBlocked$.subscribe((info) => this.zone.run(() => void this.onBlocked(info)));
+  }
+
+  /** The server refused a request because the owner suspended this account: sign out and say why. */
+  private async onBlocked(info: BlockedInfo): Promise<void> {
+    if (this.blocked() || this._status() !== 'signed_in') return;
+    this.blocked.set(info);
+    await this.signOut({ keepVaults: true }).catch(() => this.apply(null));
+    await this.router.navigateByUrl('/auth/suspended', { replaceUrl: true });
+  }
+
   /** Resolves once the stored session has been read. Guards await this. */
   init(): Promise<void> {
     this.ready ??= (async () => {
@@ -74,6 +90,10 @@ export class AuthService {
       } catch {
         await this.router.navigateByUrl('/auth/sign-in', { replaceUrl: true });
       }
+    } else if (url.startsWith('app.nexora.android://activate')) {
+      // An invitation or password link: the code travels after '#', so it is never sent to a server.
+      const code = url.split('#')[1] ?? '';
+      await this.router.navigateByUrl(this.status() === 'signed_in' ? '/portal/join' : '/auth/activate', { state: { code } });
     } else if (url.startsWith('app.nexora.android://settings/accounts')) {
       await this.router.navigateByUrl('/settings/accounts');
     }
@@ -130,6 +150,7 @@ export class AuthService {
   }
 
   async signIn(id: AuthIdentifier, password: string): Promise<void> {
+    this.blocked.set(null);
     let s: AuthSession;
     try {
       s = await this.backend.signIn(id, password);
@@ -138,6 +159,19 @@ export class AuthService {
     }
     await this.apply(s);
     this.log({ event: 'signed_in', channel: id.kind, identifier: id.value, detail: 'password' });
+  }
+
+  /** Customers may use the mobile number their owner registered instead of the username. */
+  async signInMobile(mobile: string, password: string): Promise<void> {
+    this.blocked.set(null);
+    let s: AuthSession;
+    try {
+      s = await this.backend.signInMobile(mobile, password);
+    } catch (e) {
+      this.failed('sign_in_failed', { kind: 'phone', value: mobile }, e);
+    }
+    await this.apply(s);
+    this.log({ event: 'signed_in', channel: 'phone', identifier: mobile, detail: 'password' });
   }
 
   /** Creates the account and sends a code to the email / mobile number (see pendingOtp). */

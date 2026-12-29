@@ -5,10 +5,11 @@
  */
 import { Injectable } from '@angular/core';
 import { Profile } from '../../shared/models/domain';
+import { DEV_CUSTOMER_LOGINS, devIdentity } from '../data/dev/mock-portal';
 import { DEV_PROFILE, DEV_USER_ID } from '../data/dev/dev-seed';
 import { SecureStore } from '../native/secure-storage';
 import { AuthBackend, AuthCapabilities, AuthError, AuthEvent, AuthSession, SignUpResult } from './auth-backend';
-import { AuthIdentifier, cleanOtp } from './identifier';
+import { AuthIdentifier, cleanOtp, usernameFromEmail, usernameIdentifier } from './identifier';
 
 const KEY = 'dev.session';
 
@@ -23,7 +24,9 @@ export class DevAuthBackend extends AuthBackend {
 
   async currentSession(): Promise<AuthSession | null> {
     const raw = (await SecureStore.get({ key: KEY })).value;
-    return raw ? (JSON.parse(raw) as AuthSession) : null;
+    const s = raw ? (JSON.parse(raw) as AuthSession) : null;
+    if (s) this.become(s);
+    return s;
   }
 
   onChange(cb: (s: AuthSession | null) => void): () => void {
@@ -31,12 +34,22 @@ export class DevAuthBackend extends AuthBackend {
     return () => this.listeners.delete(cb);
   }
 
+  /** Sample customers get their own account id and name; everyone else is the sample owner. */
+  private become(s: AuthSession): void {
+    devIdentity.username = usernameFromEmail(s.email) ?? '';
+    const customer = Object.values(DEV_CUSTOMER_LOGINS).includes(devIdentity.username);
+    const name = devIdentity.username.split('.').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    if (customer) s.userId = `dev-${devIdentity.username}`;
+    this.profile = { ...DEV_PROFILE, email: s.email, id: s.userId, ...(customer ? { full_name: name } : {}) };
+  }
+
   private async start(id: AuthIdentifier): Promise<AuthSession> {
     const email = id.kind === 'email' ? id.value : '';
     const phone = id.kind === 'phone' ? id.value : '';
     const s: AuthSession = { userId: DEV_USER_ID, email, phone, emailConfirmed: true };
+    this.become(s);
     await SecureStore.set({ key: KEY, value: JSON.stringify(s) });
-    this.profile = { ...this.profile, email, phone: phone || null };
+    this.profile = { ...this.profile, phone: phone || null };
     this.emit(s);
     return s;
   }
@@ -50,7 +63,21 @@ export class DevAuthBackend extends AuthBackend {
   async signIn(id: AuthIdentifier, password: string): Promise<AuthSession> {
     await new Promise((r) => setTimeout(r, 400));
     if (password.length < 8) throw new AuthError('Email or password is incorrect.', 'invalid_credentials');
+    this.refuseBlocked(usernameFromEmail(id.value) ?? '');
     return this.start(id);
+  }
+
+  private refuseBlocked(username: string): void {
+    const info = devIdentity.blocked(username);
+    if (info) throw new AuthError('Your account is suspended.', 'account_blocked', info);
+  }
+
+  async signInMobile(mobile: string, password: string): Promise<AuthSession> {
+    await new Promise((r) => setTimeout(r, 400));
+    const username = DEV_CUSTOMER_LOGINS[mobile];
+    if (!username || password.length < 8) throw new AuthError('Mobile number or password is incorrect.', 'invalid_credentials');
+    this.refuseBlocked(username);
+    return this.start(usernameIdentifier(username));
   }
 
   async sendOtp(): Promise<void> {
@@ -89,6 +116,7 @@ export class DevAuthBackend extends AuthBackend {
 
   async signOut(): Promise<void> {
     await SecureStore.remove({ key: KEY });
+    devIdentity.username = '';
     this.emit(null);
   }
 

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, consentGuard, guestGuard, passwordChangedGuard, permissionsOnboardedGuard, superAdminGuard, unlockedGuard } from './core/auth/guards';
+import { authGuard, consentGuard, guestGuard, passwordChangedGuard, permissionsOnboardedGuard, portalOwnerGuard, superAdminGuard, unlockedGuard } from './core/auth/guards';
 import { featureGuard } from './core/config/feature.guard';
 
 // featureGuard: screens of features an admin has switched off open an explanation instead (data is kept).
@@ -49,6 +49,9 @@ export const routes: Routes = [
   { path: 'events', canActivate: secure, loadChildren: () => import('./features/events/events.routes').then((m) => m.EVENTS_ROUTES) },
   { path: 'bank-interest', canActivate: secure, loadChildren: () => import('./features/bank-interest/bank-interest.routes').then((m) => m.BANK_INTEREST_ROUTES) },
   { path: 'documents', canActivate: secure, loadComponent: () => import('./features/documents/documents.page').then((m) => m.DocumentsPage) },
+  // Tenants and borrowers: their own rent, loans and receipts. Customers: only for owners. The server checks both again.
+  { path: 'portal', canActivate: secure, loadChildren: () => import('./features/portal/portal.routes').then((m) => m.PORTAL_ROUTES) },
+  { path: 'customers', canActivate: [...secure, portalOwnerGuard], loadChildren: () => import('./features/customers/customers.routes').then((m) => m.CUSTOMERS_ROUTES) },
   { path: 'admin', canActivate: [...secure, superAdminGuard], loadComponent: () => import('./features/admin/user-admin.page').then((m) => m.UserAdminPage) },
   { path: 'admin/support/:id', canActivate: [...secure, superAdminGuard], loadComponent: () => import('./features/admin/admin-ticket.page').then((m) => m.AdminTicketPage) },
   { path: 'admin/password-request/:id', canActivate: [...secure, superAdminGuard], loadComponent: () => import('./features/admin/password-request.page').then((m) => m.PasswordRequestPage) },

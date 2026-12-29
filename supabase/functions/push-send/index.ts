@@ -43,5 +43,7 @@ Deno.serve(async (req) => {
       console.error(JSON.stringify({ fn: 'push-send', error: e instanceof Error ? e.message.slice(0, 160) : 'unknown' }));
     }
   }
+  // How many phones Google accepted it for: shown to a portal owner as the delivery status.
+  if (claim.tokens.length) await db.rpc('push_result', { p_id: parsed.data.id, p_accepted: sent });
   return json({ ok: true, sent });
 });

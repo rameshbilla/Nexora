@@ -1,0 +1,79 @@
+// Sign-in, customer portal and customer management: the Home dashboard's blue palette, light and dark.
+// Only screens with the class "nx-blue" use it; the bottom bar, Calendar and the rest keep their colours.
+@use './dashboard' as d;
+
+.nx-blue {
+  color: var(--nx-ink);
+  --nx-hero-gradient: linear-gradient(135deg, var(--nx-hero-a) 0%, var(--nx-hero-mid) 55%, var(--nx-hero-b) 100%);
+  --ion-background-color: var(--nx-bg);
+  --ion-text-color: var(--nx-ink);
+  ion-content { --background: var(--nx-bg); }
+}
+:root:not([data-accent]) .nx-blue { @include d.dash-light; }
+:root.nx-dark:not([data-accent]) .nx-blue { @include d.dash-dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not(.nx-light):not([data-accent]) .nx-blue { @include d.dash-dark; }
+}
+
+// Signed-out screens: a blue top with the form on a card.
+.pt-auth {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  .top { background: var(--nx-hero-gradient); color: #fff; padding: calc(30px + env(safe-area-inset-top, 0px)) 24px 74px; border-radius: 0 0 32px 32px; text-align: center; }
+  .top nx-logo .logo { color: #fff; }
+  .top h1 { font: 700 25px var(--nx-font-display); margin: 18px 0 4px; }
+  .top p { margin: 0; font-size: 14px; opacity: .92; }
+  .box { width: calc(100% - 32px); max-width: 420px; margin: -50px auto 0; padding: 22px 18px; display: flex; flex-direction: column; gap: 16px; }
+  .box p { margin: 0; }
+  .under { max-width: 420px; margin: 0 auto; padding: 18px 20px calc(26px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; text-align: center; font-size: 13.5px; color: var(--nx-muted); }
+  .under p { margin: 0; }
+  .link { color: var(--nx-primary); font: 600 13.5px var(--nx-font-body); text-decoration: none; background: none; border: 0; padding: 6px 0; cursor: pointer; }
+  .in { position: relative; }
+  .in > ion-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 19px; color: var(--nx-primary); pointer-events: none; }
+  .in input { padding-left: 42px; }
+  .in.pw input { padding-right: 48px; }
+  .in .nx-icon-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--nx-muted); }
+  .end { align-self: flex-end; margin-top: -8px; }
+  .hint { font-size: 12px; color: var(--nx-muted); }
+}
+.pt-secure { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12.5px; color: var(--nx-muted);
+  ion-icon { color: var(--nx-success); font-size: 17px; flex: none; }
+}
+
+// Portal cards.
+.nx-blue, nx-portal-dashboard { .nx-pill.ok { color: color-mix(in srgb, var(--nx-success) 88%, var(--nx-ink)); } }
+.pt-stack { display: flex; flex-direction: column; gap: 16px; }
+.pt-hero {
+  .k { font-size: 12.5px; opacity: .92; }
+  .v { font: 700 30px var(--nx-font-display); margin: 2px 0; }
+  .s { font-size: 13px; opacity: .95; margin: 0; }
+  .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .bar { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .28); margin: 14px 0 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: inherit; background: #fff; }
+  .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .split > div { background: rgba(255, 255, 255, .11); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+  .split small { display: block; font-size: 11.5px; }
+  .split b, .split nx-amount { display: block; font: 600 16px var(--nx-font-display); }
+  .chip { background: rgba(5, 20, 70, .32); border-radius: 99px; padding: 4px 11px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+}
+.pt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  > * { padding: 13px 14px; min-width: 0; color: inherit; text-decoration: none; }
+  small { display: block; font-size: 12px; color: var(--nx-muted); }
+  b, nx-amount { display: block; font: 700 18px var(--nx-font-display); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .due { color: var(--nx-warning); } .late { color: var(--nx-danger); } .paid { color: var(--nx-success); }
+  @media (min-width: 560px) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.pt-acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  a, button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 18px; border: 0; background: var(--nx-surface); box-shadow: var(--nx-shadow-card); color: var(--nx-ink); font: 500 11.5px/1.25 var(--nx-font-body); text-align: center; text-decoration: none; cursor: pointer; }
+  ion-icon { font-size: 22px; color: var(--nx-primary); }
+}
+.pt-pay {
+  .trail { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .title { white-space: normal; }
+}
+.pt-btns { display: flex; flex-wrap: wrap; gap: 8px;
+  .nx-btn.sm { height: 40px; flex: 1 1 130px; }
+}
+.nx-kv.wide { grid-template-columns: minmax(96px, auto) minmax(0, 1fr); dd { overflow-wrap: anywhere; } }

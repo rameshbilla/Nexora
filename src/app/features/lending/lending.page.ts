@@ -8,6 +8,8 @@ import { ToastService } from '../../core/ui/toast.service';
 import { todayIso } from '../../shared/domain/day-math';
 import { LendingStatus, rateLabel } from '../../shared/domain/lending';
 import { LendingKind } from '../../shared/models/domain';
+import { CustomersService } from '../customers/customers.service';
+import { PortalService } from '../portal/portal.service';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
@@ -32,6 +34,9 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
         <button class="nx-icon-btn" type="button" (click)="showExport.set(true)" aria-label="Export"><ion-icon name="download-outline"></ion-icon></button>
       </nx-back-header>
       <main class="nx-page">
+        @if (portal.overview().borrower) {
+          <a class="nx-banner info" routerLink="/portal/loans" style="text-decoration:none;color:inherit"><ion-icon name="cash-outline"></ion-icon><span style="flex:1"><b>The loan you repay</b> is in My rent &amp; loans</span><ion-icon name="chevron-forward"></ion-icon></a>
+        }
         <div class="tabs" role="tablist">
           @for (t of tabs; track t.key) {
             <button type="button" role="tab" [class.on]="tab() === t.key" [attr.aria-selected]="tab() === t.key" (click)="setTab(t.key)">{{ t.label }}</button>
@@ -53,6 +58,9 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
 
         @if (svc.error(); as e) {
           <nx-error-state [message]="e"><button class="nx-btn sm" type="button" (click)="load(true)">Retry</button></nx-error-state>
+        }
+        @if (customers.isOwner() && tab() === 'lent' && svc.records().length) {
+          <a class="nx-banner info" routerLink="/customers" style="text-decoration:none;color:inherit"><ion-icon name="person-add-outline"></ion-icon><span style="flex:1"><b>Customers</b>: give borrowers their own login</span><ion-icon name="chevron-forward"></ion-icon></a>
         }
 
         <div class="nx-field q"><ion-icon name="search-outline" aria-hidden="true"></ion-icon><input type="search" placeholder="Search person or note" [value]="query()" (input)="query.set($any($event.target).value)" aria-label="Search" /></div>
@@ -140,6 +148,8 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
 export class LendingPage implements OnInit {
   readonly photos = inject(FinanceFilesService);
   readonly svc = inject(LendingService);
+  protected readonly customers = inject(CustomersService);
+  protected readonly portal = inject(PortalService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);

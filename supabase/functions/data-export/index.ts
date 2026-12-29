@@ -21,6 +21,7 @@ const TABLES = [
   'smart_link_categories', 'smart_links', 'tasks', 'task_completions', 'card_emis', 'rental_properties', 'rental_units', 'rental_tenants', 'rental_agreements', 'rental_rent_revisions',
   'rental_agreement_tenants', 'rental_rent_dues', 'rental_payments', 'rental_payment_allocations', 'rental_audit_log',
   'medicine_categories', 'medicine_master', 'medicine_sources', 'user_medicine_inventory', 'medicine_reminders',
+  'portal_settings', 'customer_profiles', 'customer_loans', 'payment_receipts', 'customer_notices', 'customer_audit_log',
 ];
 const MAX_FILE_BYTES = 60 * 1024 * 1024;
 
@@ -50,6 +51,11 @@ Deno.serve(
       files[`data/${t}.json`] = strToU8(JSON.stringify(rows, null, 2));
       files[`data/${t}.csv`] = strToU8(toCsv(rows));
     }
+
+    // A tenant's or borrower's own rent and loans (they belong to the owner's tables). [] for everyone else.
+    const { data: portal, error: portalError } = await db.rpc('portal_data');
+    if (portalError) throw portalError;
+    files['data/my_rent_and_loans.json'] = strToU8(JSON.stringify(portal ?? [], null, 2));
 
     let total = 0;
     const { data: docs } = await db.from('documents').select('bucket, storage_path, file_name').is('deleted_at', null);

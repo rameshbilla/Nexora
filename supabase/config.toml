@@ -101,3 +101,12 @@ verify_jwt = false
 # Admin Console API. Admins are not Supabase users: the function checks its own sessions
 # (x-admin-token) and permissions (see supabase/functions/admin-api).
 verify_jwt = false
+
+[functions.customer-access]
+# Activating an account, setting a new password from a link, signing in with a mobile number and
+# "forgot password": all before sign-in, so there is no JWT. Rate limited per IP and per code / number.
+verify_jwt = false
+
+[functions.portal-reminders]
+# Hourly job (pg_cron). Carries no data in or out and limits itself to one run every 10 minutes.
+verify_jwt = false

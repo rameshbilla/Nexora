@@ -147,6 +147,9 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
                       }
                       <button class="nx-btn ghost sm" type="button" (click)="showActivity(u)"><ion-icon name="pulse-outline"></ion-icon> Activity</button>
                       <button class="nx-btn ghost sm" type="button" (click)="compose(u)"><ion-icon name="megaphone-outline"></ion-icon> Message</button>
+                      @if (!u.super_admin && canGrant()) {
+                        <button class="nx-btn ghost sm" type="button" (click)="setOwner(u)" [disabled]="busy()"><ion-icon name="home-outline"></ion-icon> {{ owners().has(u.id) ? 'Stop own customers' : 'Allow own customers' }}</button>
+                      }
                       @if (!u.super_admin) {
                         <button class="nx-btn ghost sm danger-text" type="button" (click)="confirming.set({ id: u.id, kind: 'delete' })"><ion-icon name="trash-outline"></ion-icon> Delete</button>
                       }
@@ -291,6 +294,7 @@ export class UserAdminPage implements OnInit {
   ngOnInit(): void {
     void this.share.load();
     void this.loadUsers();
+    void this.loadOwners();
     void this.loadActiveTickets();
   }
 
@@ -359,6 +363,34 @@ export class UserAdminPage implements OnInit {
       this.credentials.set({ name: u.full_name || this.login(u), username: this.signInId(u), password: r.default_password });
     } catch (e) {
       this.fail(e, 'Could not reset the password.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Accounts that may give their tenants and borrowers a login (super admins always can). */
+  readonly owners = signal<ReadonlySet<string>>(new Set());
+  readonly canGrant = signal(false);
+
+  private async loadOwners(): Promise<void> {
+    try {
+      this.owners.set(new Set((await this.api.rpc<string[]>('portal_owner_ids')) as string[]));
+      this.canGrant.set(true);
+    } catch {
+      /* the server does not have customers yet: the button stays hidden */
+    }
+  }
+
+  async setOwner(u: AdminUser): Promise<void> {
+    const on = !this.owners().has(u.id);
+    this.error.set(null);
+    this.busy.set(true);
+    try {
+      await this.api.rpc('portal_owner_set', { p_user: u.id, p_on: on });
+      await this.loadOwners();
+      this.notice.set(on ? `${u.full_name || this.login(u)} can now add their own customers (Profile → Customers).` : `${u.full_name || this.login(u)} can no longer manage customers. Logins already made keep working.`);
+    } catch (e) {
+      this.fail(e, 'Could not change this.');
     } finally {
       this.busy.set(false);
     }

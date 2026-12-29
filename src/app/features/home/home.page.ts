@@ -17,6 +17,8 @@ import { TaskRowComponent } from '../tasks/task-row.component';
 import { QuickAddComponent } from './quick-add.component';
 import { EventsService } from '../events/events.service';
 import { EventBannerComponent } from '../today/event-banner.component';
+import { PortalDashboardComponent } from '../portal/portal-dashboard.component';
+import { PortalService } from '../portal/portal.service';
 import { TodayPopupComponent } from '../today/today-popup.component';
 import { TodayService } from '../today/today.service';
 import { ToastService } from '../../core/ui/toast.service';
@@ -66,7 +68,7 @@ function daysUntil(iso: string): number {
 
 @Component({
   selector: 'nx-home',
-  imports: [AmountComponent, FitTextDirective, CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent, EventBannerComponent, TodayPopupComponent],
+  imports: [AmountComponent, FitTextDirective, CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent, EventBannerComponent, TodayPopupComponent, PortalDashboardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -109,6 +111,11 @@ function daysUntil(iso: string): number {
           <section class="evb" [class.many]="day.banners().length > 1" aria-label="Today's events" data-no-tab-swipe>
             @for (b of day.banners(); track b.id) { <nx-event-banner [b]="b" /> }
           </section>
+        }
+
+        @if (portal.isCustomer()) {
+          <nx-portal-dashboard />
+          <div class="nx-section-head"><h2>My own money</h2></div>
         }
 
         <section class="nx-hero balance" aria-label="Available balance">
@@ -520,6 +527,7 @@ export class HomePage implements OnInit {
   readonly insights = inject(InsightsService);
   readonly day = inject(TodayService);
   private readonly events = inject(EventsService);
+  readonly portal = inject(PortalService);
   readonly hidden = signal(false);
   private readonly messages = inject(MessagesService);
   readonly unreadMessages = computed(() => this.messages.unreadTotal());

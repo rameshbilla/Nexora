@@ -1,0 +1,23 @@
+:root { --ink: #0f1f43; --muted: #56627f; --line: #dfe6f3; --bg: #f5f7fc; --card: #fff; --blue: #1d4ed8; --on: #fff; --bad: #cf2a30; --bad-bg: #fdecec; --good: #0f7f42; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --ink: #f1f5fd; --muted: #a9b6cf; --line: #2a3a5a; --bg: #0a1122; --card: #152037; --blue: #7db0ff; --on: #08142e; --bad: #ff8790; --bad-bg: #3a1a22; --good: #5fd896; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 400 15px/1.5 system-ui, 'Noto Sans', sans-serif; }
+header { background: linear-gradient(135deg, #0a37b8, #1552dc 55%, #2b78ee); color: #fff; text-align: center; padding: 32px 20px 76px; border-radius: 0 0 32px 32px; }
+header img { height: 46px; }
+h1 { font-size: 24px; margin: 10px 0 2px; }
+header p { margin: 0; }
+main { width: calc(100% - 32px); max-width: 420px; margin: -52px auto 32px; background: var(--card); border-radius: 22px; padding: 22px 18px; box-shadow: 0 4px 16px rgba(15, 45, 110, .1); }
+section, form { display: flex; flex-direction: column; gap: 10px; }
+label { font-weight: 600; font-size: 13px; color: var(--muted); margin-top: 6px; }
+input:not([type=checkbox]) { font: inherit; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px; width: 100%; }
+input:focus-visible, .btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.check { display: flex; gap: 8px; align-items: center; }
+.btn { display: block; border: 0; border-radius: 99px; background: var(--blue); color: var(--on); font: 600 16px system-ui, sans-serif; padding: 14px; text-align: center; text-decoration: none; cursor: pointer; margin-top: 8px; }
+.btn.alt { background: none; color: var(--ink); border: 1.5px solid var(--line); }
+.btn:disabled { opacity: .55; }
+.small { font-size: 12.5px; color: var(--muted); }
+.err { background: var(--bad-bg); color: var(--bad); border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; }
+.ok { color: var(--good); font-weight: 700; margin: 0; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
+dt { color: var(--muted); } dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }

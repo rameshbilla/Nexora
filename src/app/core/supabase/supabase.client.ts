@@ -1,6 +1,7 @@
 import { InjectionToken } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../../environments/environment';
+import { watchedFetch } from '../auth/account-blocked';
 import { secureAuthStorage } from '../native/secure-storage';
 
 /**
@@ -19,6 +20,7 @@ export const SUPABASE = new InjectionToken<SupabaseClient>('SUPABASE', {
         detectSessionInUrl: false,
         flowType: 'pkce',
       },
+      global: { fetch: watchedFetch },
       realtime: { params: { eventsPerSecond: 5 } },
     }),
 });

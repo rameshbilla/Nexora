@@ -1,4 +1,6 @@
 import { inject } from '@angular/core';
+import { CustomersService } from '../../features/customers/customers.service';
+import { PortalService } from '../../features/portal/portal.service';
 import { CanActivateFn, Router } from '@angular/router';
 import { ConsentService } from '../consent/consent.service';
 import { SecureStore } from '../native/secure-storage';
@@ -63,4 +65,19 @@ export const superAdminGuard: CanActivateFn = async () => {
   const router = inject(Router);
   await auth.init();
   return auth.superAdmin() ? true : router.parseUrl('/tabs/home');
+};
+
+/** Customer management: the server decides who is an owner; every call is checked there again. */
+export const portalOwnerGuard: CanActivateFn = async () => {
+  const customers = inject(CustomersService);
+  const router = inject(Router);
+  return (await customers.checkOwner()) ? true : router.parseUrl('/tabs/home');
+};
+
+/** The tenant / borrower screens, for signed-in customers. */
+export const customerGuard: CanActivateFn = async () => {
+  const portal = inject(PortalService);
+  const router = inject(Router);
+  await portal.ensure();
+  return portal.isCustomer() || portal.error() ? true : router.parseUrl('/tabs/home');
 };

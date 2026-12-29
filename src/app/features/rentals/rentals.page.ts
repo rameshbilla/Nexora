@@ -4,6 +4,8 @@ import { IonContent, IonIcon } from '@ionic/angular';
 import { DueState, DUE_STATE_LABEL } from '../../shared/domain/rentals';
 import { parseRupees } from '../../shared/domain/money';
 import { RentalPropertyType, UnitStatus } from '../../shared/models/domain';
+import { CustomersService } from '../customers/customers.service';
+import { PortalService } from '../portal/portal.service';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { CountUpComponent } from '../../shared/ui/count-up.component';
 import { EmptyStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
@@ -27,6 +29,12 @@ const BEDS = [0, 1, 2, 3, 4] as const;
       </nx-back-header>
 
       <main class="nx-page">
+        @if (portal.overview().tenant) {
+          <a class="nx-banner info" routerLink="/portal/rent" style="text-decoration:none;color:inherit"><ion-icon name="home-outline"></ion-icon><span style="flex:1"><b>The rent you pay</b> is in My rent &amp; loans</span><ion-icon name="chevron-forward"></ion-icon></a>
+        }
+        @if (customers.isOwner() && svc.properties().length) {
+          <a class="nx-banner info" routerLink="/customers" style="text-decoration:none;color:inherit"><ion-icon name="person-add-outline"></ion-icon><span style="flex:1"><b>Customers</b>: give tenants their own login</span><ion-icon name="chevron-forward"></ion-icon></a>
+        }
         @if (svc.loading()) {
           <nx-skeleton-list />
         } @else if (!svc.properties().length) {
@@ -182,6 +190,8 @@ const BEDS = [0, 1, 2, 3, 4] as const;
 })
 export class RentalsPage implements OnInit {
   protected readonly svc = inject(RentalsService);
+  protected readonly customers = inject(CustomersService);
+  protected readonly portal = inject(PortalService);
   protected readonly statuses = UNIT_STATUSES;
   protected readonly beds = BEDS;
 

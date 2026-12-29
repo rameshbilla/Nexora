@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Nexora account</title>
+    <link rel="icon" href="logo.png" />
+    <link rel="stylesheet" href="portal.css" />
+  </head>
+  <body>
+    <header><img src="logo.png" alt="" /><h1 id="title">Activate your account</h1><p id="sub">Choose a password only you know</p></header>
+    <main>
+      <p id="error" class="err" role="alert" hidden></p>
+
+      <section id="step-code">
+        <a id="open-app" class="btn" hidden>Open in the Nexora app</a>
+        <p id="or" class="small" hidden>No app yet? Continue here, then install it.</p>
+        <form id="code-form">
+          <label for="code">Code from your message</label>
+          <input id="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKLM-NPQR" maxlength="40" />
+          <button class="btn alt" type="submit">Continue here</button>
+        </form>
+      </section>
+
+      <form id="step-password" hidden>
+        <dl><dt>Name</dt><dd id="name"></dd><dt>Username</dt><dd id="username"></dd><dt>From</dt><dd id="owner"></dd></dl>
+        <input id="hidden-user" type="text" autocomplete="username" hidden />
+        <label for="pw">New password</label>
+        <input id="pw" type="password" autocomplete="new-password" maxlength="72" />
+        <span class="small">At least 8 characters with letters and numbers.</span>
+        <label for="pw2">Type it again</label>
+        <input id="pw2" type="password" autocomplete="new-password" maxlength="72" />
+        <label class="check"><input id="show" type="checkbox" /> Show passwords</label>
+        <button class="btn" type="submit">Save password</button>
+      </form>
+
+      <section id="step-done" hidden>
+        <p class="ok">Your password is saved.</p>
+        <p>Open Nexora and sign in with your mobile number or username <b id="done-user"></b>. If the app is not installed, use the download link in your message.</p>
+        <a class="btn" href="app.nexora.android://open">Open Nexora</a>
+      </section>
+      <p class="small">The code works once. Never share it with anyone.</p>
+    </main>
+    <noscript><p class="err">This page needs JavaScript. You can also enter your code in the Nexora app.</p></noscript>
+    <script src="portal.js"></script>
+  </body>
+</html>

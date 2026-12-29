@@ -87,7 +87,7 @@ import { LogoComponent } from '../../shared/ui/logo.component';
         <div class="cta">
           <!-- Accounts are created by the super admin (public sign-up is off). -->
           <a class="nx-btn" routerLink="/auth/sign-in">Sign In</a>
-          <p class="no-account">Don't have an account? Ask your admin to create one for you.</p>
+          <p class="no-account">Don't have an account? Ask your admin, owner or lender to create one for you.</p>
         </div>
       </main>
     </ion-content>

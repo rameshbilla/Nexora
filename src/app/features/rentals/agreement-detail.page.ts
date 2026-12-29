@@ -6,6 +6,7 @@ import { todayIso } from '../../shared/domain/day-math';
 import { formatInr, parseRupees } from '../../shared/domain/money';
 import { DUE_STATE_LABEL, DueState, suggestedLateFee } from '../../shared/domain/rentals';
 import { RentPayment } from '../../shared/models/domain';
+import { ReceiptSheetComponent } from '../portal/receipt-sheet.component';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { CountUpComponent } from '../../shared/ui/count-up.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
@@ -18,7 +19,7 @@ type Tab = 'dues' | 'payments' | 'tenants' | 'terms' | 'history';
 /** One agreement: balance, rent dues, payments (verify / reject / reverse), tenants, terms, revisions and history. */
 @Component({
   selector: 'nx-agreement-detail',
-  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, CountUpComponent, EmptyStateComponent, InrPipe, ShortDatePipe],
+  imports: [IonContent, IonIcon, RouterLink, BackHeaderComponent, CountUpComponent, EmptyStateComponent, InrPipe, ShortDatePipe, ReceiptSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -146,6 +147,7 @@ type Tab = 'dues' | 'payments' | 'tenants' | 'terms' | 'history';
                           <button class="nx-btn sm danger" type="button" (click)="ask.set({ kind: 'reject', id: p.id })">Reject</button>
                         </div>
                       } @else if (p.status === 'active' && p.verification === 'verified') {
+                        <button class="nx-btn outline" type="button" (click)="receipt.set(p.id)"><ion-icon name="receipt-outline"></ion-icon> Rent receipt (PDF)</button>
                         <button class="nx-btn outline" type="button" (click)="ask.set({ kind: 'reverse', id: p.id })">Reverse this payment</button>
                       }
                       @if (ask()?.id === p.id) {
@@ -273,6 +275,7 @@ type Tab = 'dues' | 'payments' | 'tenants' | 'terms' | 'history';
         }
       </main>
     </ion-content>
+    @if (receipt(); as r) { <nx-receipt-sheet kind="rent" [paymentId]="r" (closed)="receipt.set(null)" /> }
   `,
   styles: `
     .top { display: flex; justify-content: space-between; align-items: center; }
@@ -320,6 +323,7 @@ export class AgreementDetailPage implements OnInit {
   protected readonly tab = signal<Tab>('dues');
   protected readonly open = signal<string | null>(null);
   protected readonly ask = signal<{ kind: 'reject' | 'reverse'; id: string } | null>(null);
+  protected readonly receipt = signal<string | null>(null);
   protected readonly reason = signal('');
   protected readonly fee = signal('');
   protected readonly adj = signal('');

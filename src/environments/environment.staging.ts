@@ -9,6 +9,8 @@ export const environment = {
   // PushNotifications.register() crashes the app on Android.
   pushEnabled: true,
   oauthRedirect: 'app.nexora.android://auth/callback',
+  /** Web page of customers' activation links (web/portal, Firebase Hosting). '' = not published: invitations carry the code only. */
+  portalUrl: '',
   privacyPolicyUrl: 'https://nexora.app/privacy',
   deleteAccountUrl: 'https://nexora.app/delete-account',
   supportEmail: 'support@nexora.app',

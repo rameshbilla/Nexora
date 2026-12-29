@@ -1,4 +1,5 @@
 import { Profile } from '../../shared/models/domain';
+import { BlockedInfo } from './account-blocked';
 import { AuthIdentifier } from './identifier';
 
 export interface AuthSession {
@@ -45,6 +46,8 @@ export abstract class AuthBackend {
   /** Creates the account. A code is sent to the email / mobile to confirm it (status `verify_otp`). */
   abstract signUp(fullName: string, id: AuthIdentifier, password: string): Promise<SignUpResult>;
   abstract signIn(id: AuthIdentifier, password: string): Promise<AuthSession>;
+  /** Sign-in with the mobile number an owner registered for a customer (E.164). */
+  abstract signInMobile(mobile: string, password: string): Promise<AuthSession>;
   /** Sends (or re-sends) a one-time code. `login` never creates an account. */
   abstract sendOtp(id: AuthIdentifier, purpose: OtpPurpose): Promise<void>;
   abstract verifyOtp(id: AuthIdentifier, code: string, purpose: OtpPurpose): Promise<AuthSession>;
@@ -74,6 +77,7 @@ export type AuthErrorCode =
   | 'invalid_otp'
   | 'no_account'
   | 'otp_unavailable'
+  | 'account_blocked'
   | 'rate_limited'
   | 'network'
   | 'unknown';
@@ -82,6 +86,8 @@ export class AuthError extends Error {
   constructor(
     message: string,
     readonly code: AuthErrorCode,
+    /** With 'account_blocked': the reason and the owner's contact. */
+    readonly blocked: BlockedInfo | null = null,
   ) {
     super(message);
     this.name = 'AuthError';

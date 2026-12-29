@@ -9,6 +9,8 @@ import { InsightsService } from '../../features/finance/insights.service';
 import { WidgetService } from '../../features/finance/widget.service';
 import { CalendarService } from '../../features/calendar/calendar.service';
 import { FinanceService } from '../../features/finance/finance.service';
+import { CustomersService } from '../../features/customers/customers.service';
+import { PortalService } from '../../features/portal/portal.service';
 import { SmsImportService } from '../../features/messages/sms-import.service';
 import { SmsWatchService } from '../../features/messages/sms-watch.service';
 import { DataGateway } from '../data/data-gateway';
@@ -47,6 +49,8 @@ export class SessionBootstrapService {
   private readonly insights = inject(InsightsService);
   private readonly widget = inject(WidgetService);
   private readonly appConfig = inject(AppConfigService);
+  private readonly portal = inject(PortalService);
+  private readonly customers = inject(CustomersService);
   private started = false;
 
   async start(): Promise<void> {
@@ -59,6 +63,9 @@ export class SessionBootstrapService {
     // Admin Console: device / version statistics, feature switches and the user's Home layout.
     void this.appConfig.heartbeat();
     void this.appConfig.loadPrefs();
+    // Is this a tenant / borrower, or an owner with customers?
+    void this.portal.load();
+    void this.customers.checkOwner();
 
     window.addEventListener('online', () => void this.flush());
     void this.flush();
@@ -91,6 +98,8 @@ export class SessionBootstrapService {
         void this.sms.importNew().catch(() => undefined);
         void this.appConfig.load();
         void this.appConfig.heartbeat();
+        // Also notices a suspension while the app was in the background.
+        void this.portal.load();
       });
       // First import, then keep SMS (and OTPs) current while the app is open.
       void this.sms.importNew().catch(() => undefined).finally(() => void this.smsWatch.start());

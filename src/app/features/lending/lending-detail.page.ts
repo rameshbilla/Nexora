@@ -9,6 +9,7 @@ import { emiSchedule, LedgerRow, METHOD_LABEL, paymentError, rateLabel, SCHEDULE
 import { formatInr, parseRupees } from '../../shared/domain/money';
 import { PAY_MODES } from '../../shared/domain/money-manager';
 import { FinanceAuditEntry, LendingPayment, PayMode } from '../../shared/models/domain';
+import { ReceiptSheetComponent } from '../portal/receipt-sheet.component';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
@@ -30,6 +31,8 @@ interface PayForm {
   interest: string;
   manual: boolean;
   notes: string;
+  /** UPI / bank reference: printed on the receipt the borrower gets. */
+  reference: string;
   source: PaySource;
 }
 
@@ -38,7 +41,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
 /** One lending or borrowing record: balances, payments, rate changes, EMI plan and change history. */
 @Component({
   selector: 'nx-lending-detail',
-  imports: [ThumbComponent, IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe, FinSheetComponent, FinanceFilesComponent, PaidFromComponent],
+  imports: [ThumbComponent, IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe, FinSheetComponent, FinanceFilesComponent, PaidFromComponent, ReceiptSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -197,6 +200,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
             }
           </div>
           <nx-paid-from fieldId="p-from" [label]="it.rec.kind === 'lent' ? 'Received into' : 'Paid from'" [value]="pf().source" (valueChange)="setSource($event)" [note]="it.rec.kind === 'lent' ? 'Added to Finance as money received.' : 'Added to Finance as money paid out.'" />
+          <div class="nx-field"><label for="p-ref">UPI / bank reference (optional)</label><input id="p-ref" maxlength="60" autocomplete="off" [value]="pf().reference" (input)="setPay('reference', $any($event.target).value)" /></div>
           <div class="nx-field"><label for="p-notes">Notes</label><input id="p-notes" maxlength="500" [value]="pf().notes" (input)="setPay('notes', $any($event.target).value)" /></div>
           @if (sheetError()) { <p class="err" role="alert">{{ sheetError() }}</p> }
           <button class="nx-btn" type="button" (click)="savePayment()" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Save payment' }}</button>
@@ -244,11 +248,13 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
               <div><span>Towards principal</span><b>{{ p.principal_part | inr }}</b></div>
             }
             <div><span>Method</span><b>{{ modeOf(p.id) }}</b></div>
+            @if (p.reference) { <div><span>Reference</span><b>{{ p.reference }}</b></div> }
             @if (svc.paidFrom(p)) { <div><span>{{ (item()?.rec?.kind === 'lent') === (p.kind === 'payment') ? 'Received into' : 'Paid from' }}</span><b>{{ svc.paidFrom(p) }}</b></div> }
             @if (p.transaction_id) { <div><span>Finance</span><b><a [routerLink]="['/finance/transactions', p.transaction_id]">View entry</a></b></div> }
             @if (p.principal_after !== null) { <div><span>Recorded balance after</span><b>{{ p.principal_after | inr }} + {{ p.interest_pending_after ?? 0 | inr }} interest</b></div> }
             @if (p.notes) { <p class="note">{{ p.notes }}</p> }
           </div>
+          @if (p.kind === 'payment' && item()?.rec?.kind === 'lent') { <button class="nx-btn outline" type="button" (click)="receipt.set(p.id); viewing.set(null)"><ion-icon name="receipt-outline"></ion-icon> Payment receipt (PDF)</button> }
           <nx-finance-files type="lending_payment" [entityId]="p.id" label="Receipts" />
           @if (confirmPayDelete()) {
             <div class="nx-grid-2">
@@ -269,6 +275,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
         </nx-fin-sheet>
       }
     </ion-content>
+    @if (receipt(); as r) { <nx-receipt-sheet kind="loan" [paymentId]="r" (closed)="receipt.set(null)" /> }
   `,
   styles: `
     .hero { display: flex; flex-direction: column; gap: 4px; }
@@ -337,6 +344,7 @@ export class LendingDetailPage implements OnInit {
 
   readonly sheet = signal<Sheet>(null);
   readonly viewing = signal<LendingPayment | null>(null);
+  readonly receipt = signal<string | null>(null);
   readonly pf = signal<PayForm>(this.blankPay());
   readonly rateForm = signal({ rate: '', date: todayIso(), note: '' });
   readonly sheetError = signal<string | null>(null);
@@ -375,7 +383,7 @@ export class LendingDetailPage implements OnInit {
 
   private blankPay(): PayForm {
     const source = this.links.lastSource();
-    return { amount: '', date: todayIso(), mode: this.modeFor(source, 'cash'), principal: '', interest: '', manual: false, notes: '', source };
+    return { amount: '', date: todayIso(), mode: this.modeFor(source, 'cash'), principal: '', interest: '', manual: false, notes: '', reference: '', source };
   }
 
   files(id: string | undefined): number {
@@ -460,7 +468,7 @@ export class LendingDetailPage implements OnInit {
     if (problem) return;
     this.busy.set(true);
     try {
-      const res = await this.svc.addPayment(it.rec, { kind: 'payment', paidOn: f.date, amount: amount!, principal: principal!, interest: interest!, method: f.mode, notes: f.notes, source: f.source });
+      const res = await this.svc.addPayment(it.rec, { kind: 'payment', paidOn: f.date, amount: amount!, principal: principal!, interest: interest!, method: f.mode, reference: f.reference, notes: f.notes, source: f.source });
       this.sheet.set(null);
       const after = this.item();
       await this.toast.show((after?.rec.closed_on ? 'Payment saved · fully settled' : `Payment saved · ${formatInr(after?.sum.state.totalDue ?? 0)} left`) + this.linkNote(res.link), 'success');

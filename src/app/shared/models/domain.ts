@@ -1011,6 +1011,8 @@ export interface LendingPayment extends Owned {
   method: PayMode;
   principal_after: Paise | null;
   interest_pending_after: Paise | null;
+  /** UPI / bank reference, printed on the customer's receipt. */
+  reference?: string;
   notes: string;
   /** The bank account / card the money went from or into (null = cash or not given). */
   bank_account_id?: Uuid | null;

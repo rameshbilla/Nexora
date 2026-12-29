@@ -1,8 +1,9 @@
 import { inject, Injectable } from '@angular/core';
-import { AuthError as SbAuthError, Session } from '@supabase/supabase-js';
+import { AuthError as SbAuthError, FunctionsHttpError, Session } from '@supabase/supabase-js';
 import { environment } from '../../../environments/environment';
 import { Profile } from '../../shared/models/domain';
 import { SUPABASE } from '../supabase/supabase.client';
+import { BlockedInfo, parseBlocked } from './account-blocked';
 import { AuthBackend, AuthCapabilities, AuthError, AuthEvent, AuthSession, OtpPurpose, SignUpResult } from './auth-backend';
 import { AuthIdentifier, usernameFromEmail } from './identifier';
 
@@ -27,6 +28,7 @@ export function mapError(err: SbAuthError | null | unknown, id?: AuthIdentifier)
   const phone = id?.kind === 'phone';
   if (code === 'invalid_credentials')
     return new AuthError(phone ? 'Mobile number or password is incorrect.' : usernameFromEmail(id?.value) ? 'Username or password is incorrect.' : 'Email or password is incorrect.', 'invalid_credentials');
+  if (code === 'user_banned') return new AuthError('This account is blocked. Please contact your admin.', 'account_blocked');
   if (code === 'email_not_confirmed') return new AuthError('Please verify your email first. Enter the code we sent you.', 'email_not_confirmed');
   if (code === 'phone_not_confirmed') return new AuthError('Please verify your mobile number first. Enter the code we sent you.', 'phone_not_confirmed');
   if (code === 'same_password') return new AuthError('Your new password must be different from the current one.', 'weak_password');
@@ -77,8 +79,40 @@ export class SupabaseAuthBackend extends AuthBackend {
 
   async signIn(id: AuthIdentifier, password: string): Promise<AuthSession> {
     const { data, error } = await this.sb.auth.signInWithPassword({ ...target(id), password } as Parameters<typeof this.sb.auth.signInWithPassword>[0]);
+    const username = usernameFromEmail(id.value);
+    if (error?.code === 'user_banned' && username) {
+      // A suspended customer: the server explains, but only to someone with the right password.
+      const r = await this.access<{ blocked: unknown }>({ action: 'blocked', username, password }).catch(() => null);
+      const info = parseBlocked(r?.blocked);
+      if (info) throw this.blockedError(info);
+    }
     if (error) throw mapError(error, id);
     return toSession(data.session)!;
+  }
+
+  async signInMobile(mobile: string, password: string): Promise<AuthSession> {
+    const r = await this.access<{ access_token?: string; refresh_token?: string; blocked?: unknown }>({ action: 'login', mobile, password });
+    const info = parseBlocked(r.blocked);
+    if (info) throw this.blockedError(info);
+    const { data, error } = await this.sb.auth.setSession({ access_token: r.access_token ?? '', refresh_token: r.refresh_token ?? '' });
+    if (error || !data.session) throw mapError(error);
+    return toSession(data.session)!;
+  }
+
+  private blockedError(info: BlockedInfo): AuthError {
+    return new AuthError(info.status === 'suspended' ? 'Your account is suspended.' : 'Your account is closed.', 'account_blocked', info);
+  }
+
+  /** The customer-access function (before sign-in). Its messages are written for users. */
+  private async access<T>(body: Record<string, unknown>): Promise<T> {
+    const { data, error } = await this.sb.functions.invoke<T>('customer-access', { body });
+    if (!error) return data as T;
+    if (error instanceof FunctionsHttpError) {
+      const e = ((await error.context.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null)?.error;
+      if (e?.code === 'invalid_credentials') throw new AuthError(e.message!, 'invalid_credentials');
+      if (e?.code === 'rate_limited') throw new AuthError(e.message!, 'rate_limited');
+    }
+    throw mapError(null);
   }
 
   async sendOtp(id: AuthIdentifier, purpose: OtpPurpose): Promise<void> {
