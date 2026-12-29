@@ -3,6 +3,7 @@ import { computed, inject, Injectable } from '@angular/core';
 import { DataGateway } from '../../core/data/data-gateway';
 import { DataStore } from '../../core/state/data-store';
 import { todayIso } from '../../shared/domain/day-math';
+import { InterestDetail, interestDetail } from '../../shared/domain/lending-interest';
 import { ledger, LedgerState, LendingSummary, lendingTotals, personKey, personReports, summarise } from '../../shared/domain/lending';
 import { FinanceAuditEntry, IsoDate, LendingKind, LendingPayment, LendingRateChange, LendingRecord, NewRow, Paise, PayMode } from '../../shared/models/domain';
 import { CalendarService } from '../calendar/calendar.service';
@@ -12,6 +13,8 @@ import { LinkResult, PaymentLinkService, PaySource } from '../money/shared/payme
 export interface LendingItem {
   rec: LendingRecord;
   sum: LendingSummary;
+  /** Pending interest: finished months, and the running month's days apart. */
+  int: InterestDetail;
 }
 
 export interface PaymentInput {
@@ -47,7 +50,12 @@ export class LendingService {
 
   readonly items = computed<LendingItem[]>(() => {
     const today = todayIso();
-    return this.records().map((rec) => ({ rec, sum: summarise(rec, this.paymentsOf(rec.id), this.ratesOf(rec.id), today) }));
+    return this.records().map((rec) => {
+      const pays = this.paymentsOf(rec.id);
+      const rates = this.ratesOf(rec.id);
+      const sum = summarise(rec, pays, rates, today);
+      return { rec, sum, int: interestDetail(rec, pays, rates, sum.state) };
+    });
   });
   readonly lentTotals = computed(() => lendingTotals(this.items(), 'lent'));
   readonly borrowedTotals = computed(() => lendingTotals(this.items(), 'borrowed'));
@@ -77,6 +85,11 @@ export class LendingService {
   /** Balances as of a date, counting only payments made by then. */
   stateOn(rec: LendingRecord, date: IsoDate): LedgerState {
     return ledger(rec, this.paymentsOf(rec.id), this.ratesOf(rec.id), date);
+  }
+
+  /** The pending interest in `state`, by finished months and running days. */
+  interestOf(rec: LendingRecord, state: LedgerState): InterestDetail {
+    return interestDetail(rec, this.paymentsOf(rec.id), this.ratesOf(rec.id), state);
   }
 
   async create(row: NewRow<'lending_records'>): Promise<LendingRecord> {

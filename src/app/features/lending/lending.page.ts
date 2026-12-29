@@ -6,6 +6,7 @@ import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/a
 import { isShareCancel } from '../../core/native/file-export';
 import { ToastService } from '../../core/ui/toast.service';
 import { todayIso } from '../../shared/domain/day-math';
+import { countText, sumInterest } from '../../shared/domain/lending-interest';
 import { LendingStatus, rateLabel } from '../../shared/domain/lending';
 import { LendingKind } from '../../shared/models/domain';
 import { CustomersService } from '../customers/customers.service';
@@ -52,6 +53,8 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
             <div><span>Principal outstanding</span><b>{{ t.principalOutstanding | inr }}</b></div>
             <div><span>Interest {{ tab() === 'borrowed' ? 'paid' : 'received' }}</span><b>{{ t.interestReceived | inr }}</b></div>
             <div><span>Interest expected</span><b>{{ t.interestExpected | inr }}</b></div>
+            <div><span>Interest pending (full months)</span><b>{{ pendingInt().months | inr }}</b></div>
+            <div><span>Interest of running days</span><b>{{ pendingInt().days | inr }}</b></div>
           </div>
           @if (t.overdueCount) { <span class="warn"><ion-icon name="alert-circle-outline"></ion-icon> {{ t.overdueCount }} overdue · {{ t.overdue | inr }}</span> }
         </section>
@@ -99,7 +102,11 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
                     @else if (i.sum.nextDue) { next {{ i.sum.nextDue | shortDate }} · {{ i.sum.nextAmount | inr }} }
                   </span>
                 </span>
-                <span class="trail">{{ i.sum.state.totalDue | inr }}<small>{{ i.sum.state.interestPending ? 'incl. ' + (i.sum.state.interestPending | inr) + ' int.' : 'principal' }}</small></span>
+                <span class="trail">{{ i.sum.state.totalDue | inr }}
+                  @if (i.int.months) { <small>{{ count(i.int.monthCount, 'month') }} int. {{ i.int.months | inr }}</small> }
+                  @if (i.int.days) { <small>{{ count(i.int.dayCount, 'day') }} int. {{ i.int.days | inr }}</small> }
+                  @if (!i.sum.state.interestPending) { <small>principal</small> }
+                </span>
               </a>
             } @empty {
               <nx-empty-state [icon]="tab() === 'lent' ? 'cash-outline' : 'wallet-outline'" [title]="query() ? 'Nothing matches' : tab() === 'lent' ? 'No money lent yet' : 'No borrowings yet'" [text]="query() ? 'Try another name.' : 'Record who has your money, the rate and when it is due. Interest is worked out for you.'" />
@@ -222,6 +229,10 @@ export class LendingPage implements OnInit {
     return name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?';
   }
 
+  readonly count = countText;
+  /** Pending interest of the shown tab (lent, or borrowed). */
+  readonly pendingInt = computed(() => sumInterest(this.svc.items().filter((i) => (i.rec.kind === 'borrowed') === (this.tab() === 'borrowed')).map((i) => i.int)));
+
   tone(s: LendingStatus): string {
     return { settled: 'green', overdue: 'red', due_soon: 'amber', active: 'violet' }[s];
   }
@@ -237,7 +248,7 @@ export class LendingPage implements OnInit {
     try {
       if (kind === 'csv') {
         await saveExport('csv', name, [
-          ['Type', 'Person', 'Mobile', 'Start', 'Due', 'Rate', 'Amount given (INR)', 'Principal received (INR)', 'Interest received (INR)', 'Principal outstanding (INR)', 'Interest pending (INR)', 'Overdue (INR)', 'Status'],
+          ['Type', 'Person', 'Mobile', 'Start', 'Due', 'Rate', 'Amount given (INR)', 'Principal received (INR)', 'Interest received (INR)', 'Principal outstanding (INR)', 'Interest pending (INR)', 'of it: full months (INR)', 'of it: running days (INR)', 'Running days', 'Overdue (INR)', 'Status'],
           ...items.map((i) => [
             i.rec.kind === 'lent' ? 'Lent' : 'Borrowed',
             i.rec.person_name,
@@ -250,6 +261,9 @@ export class LendingPage implements OnInit {
             csvAmount(i.sum.state.interestReceived),
             csvAmount(i.sum.state.principalOutstanding),
             csvAmount(i.sum.state.interestPending),
+            csvAmount(i.int.months),
+            csvAmount(i.int.days),
+            String(i.int.dayCount),
             csvAmount(i.sum.overdueAmount),
             STATUS_LABEL[i.sum.status],
           ]),

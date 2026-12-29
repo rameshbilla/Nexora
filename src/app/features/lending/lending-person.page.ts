@@ -3,6 +3,7 @@ import { ThumbComponent } from '../../shared/ui/thumb.component';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
+import { countText, sumInterest } from '../../shared/domain/lending-interest';
 import { personReports, rateLabel } from '../../shared/domain/lending';
 import { LendingKind } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
@@ -27,7 +28,8 @@ import { LendingService } from './lending.service';
               <div><span>{{ p.kind === 'lent' ? 'Total lent' : 'Total borrowed' }}</span><b>{{ p.given | inr }}</b></div>
               <div><span>Principal {{ p.kind === 'lent' ? 'received' : 'repaid' }}</span><b>{{ p.principalReceived | inr }}</b></div>
               <div><span>Interest {{ p.kind === 'lent' ? 'received' : 'paid' }}</span><b>{{ p.interestReceived | inr }}</b></div>
-              <div><span>Interest pending</span><b>{{ p.interestPending | inr }}</b></div>
+              <div><span>Interest pending (full months)</span><b>{{ pendingInt().months | inr }}</b></div>
+              @if (pendingInt().days) { <div class="wide"><span>Interest of running days, counted apart</span><b>{{ pendingInt().days | inr }}</b></div> }
             </div>
             @if (p.overdue) { <span class="warn"><ion-icon name="alert-circle-outline"></ion-icon> {{ p.overdue | inr }} overdue</span> }
           </section>
@@ -41,7 +43,10 @@ import { LendingService } from './lending.service';
                   <span class="title">{{ i.rec.principal | inr }} · {{ i.rec.start_date | shortDate }}</span>
                   <span class="sub">{{ rate(i.rec.rate_bps, i.rec.frequency) }}@if (i.rec.closed_on) { · settled }@else if (i.sum.nextDue) { · next {{ i.sum.nextDue | shortDate }} }</span>
                 </span>
-                <span class="trail">{{ i.sum.state.totalDue | inr }}</span>
+                <span class="trail">{{ i.sum.state.totalDue | inr }}
+                  @if (i.int.months) { <small>{{ count(i.int.monthCount, 'month') }} int. {{ i.int.months | inr }}</small> }
+                  @if (i.int.days) { <small>{{ count(i.int.dayCount, 'day') }} int. {{ i.int.days | inr }}</small> }
+                </span>
               </a>
             }
           </div>
@@ -58,6 +63,8 @@ import { LendingService } from './lending.service';
     .big { font: 700 28px var(--nx-font-display); }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
     .grid div { display: flex; flex-direction: column; background: rgba(255, 255, 255, .14); border-radius: 12px; padding: 8px 10px; }
+    .grid .wide { grid-column: 1 / -1; }
+    .trail small { display: block; font: 400 11px var(--nx-font-body); color: var(--nx-muted); }
     .grid span { font-size: 11.5px; opacity: .85; }
     .grid b { font: 600 14px var(--nx-font-display); }
     .warn { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; margin-top: 6px; }
@@ -75,6 +82,9 @@ export class LendingPersonPage implements OnInit {
   readonly items = computed(() =>
     [...this.svc.ofPerson(this.key(), this.kind())].sort((a, b) => b.rec.start_date.localeCompare(a.rec.start_date) || b.rec.created_at.localeCompare(a.rec.created_at)),
   );
+  readonly count = countText;
+  /** Of the records the totals are about (one kind: lent or borrowed). */
+  readonly pendingInt = computed(() => sumInterest(this.items().filter((i) => i.rec.kind === this.report()?.kind).map((i) => i.int)));
   readonly report = computed(() => personReports(this.items())[0] ?? null);
 
   ngOnInit(): void {

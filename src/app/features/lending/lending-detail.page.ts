@@ -1,3 +1,4 @@
+import { countText } from '../../shared/domain/lending-interest';
 import { ThumbComponent } from '../../shared/ui/thumb.component';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -61,7 +62,8 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
             <b class="big">{{ s.totalDue | inr }}</b>
             <div class="grid">
               <div><span>Principal outstanding</span><b>{{ s.principalOutstanding | inr }}</b></div>
-              <div><span>Interest pending</span><b>{{ s.interestPending | inr }}</b></div>
+              <div><span>Interest pending{{ it.int.monthCount ? ' · ' + count(it.int.monthCount, 'month') : ' (full months)' }}</span><b>{{ it.int.months | inr }}</b></div>
+              @if (it.int.days) { <div class="wide"><span>Interest for {{ count(it.int.dayCount, 'day') }} since {{ it.int.daysFrom | shortDate }}, counted apart</span><b>{{ it.int.days | inr }}</b></div> }
               <div><span>{{ lent ? 'Principal received' : 'Principal repaid' }}</span><b>{{ s.principalReceived | inr }}</b></div>
               <div><span>{{ lent ? 'Interest received' : 'Interest paid' }}</span><b>{{ s.interestReceived | inr }}</b></div>
             </div>
@@ -100,6 +102,24 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
             @if (r.notes) { <p class="note">{{ r.notes }}</p> }
             <a class="person" [routerLink]="['/lending/person', personKey()]" [queryParams]="{ kind: r.kind }">All records with {{ r.person_name }} <ion-icon name="chevron-forward"></ion-icon></a>
           </section>
+
+          @if (s.interestAccrued) {
+            <section class="nx-card facts" aria-label="Interest calculation">
+              <h2>Interest by month</h2>
+              @for (m of it.int.list.slice(0, allMonths() ? undefined : 6); track m.to) {
+                <div><span>{{ m.from | shortDate }} – {{ m.to | shortDate }}</span><b>{{ m.interest | inr }}<small [class]="m.pending ? 'nx-out' : 'nx-in'">{{ !m.pending ? (r.method === 'compound' ? 'Paid or added' : 'Paid') : m.pending < m.interest ? (m.pending | inr) + ' pending' : 'Pending' }}</small></b></div>
+              } @empty { <p class="hint">The first month is not finished yet.</p> }
+              @if (it.int.list.length > 6) { <button type="button" class="link more" (click)="allMonths.set(!allMonths())">{{ allMonths() ? 'Show fewer' : 'Show all ' + it.int.list.length + ' months' }}</button> }
+              <div class="sum"><span>Pending for full months</span><b>{{ it.int.months | inr }}</b></div>
+              @if (it.int.dayCount) {
+                <h2 class="dayh">Interest by day (running month)</h2>
+                <div><span>Since {{ it.int.daysFrom | shortDate }}</span><b>{{ it.int.dayCount }} of {{ count(it.int.daysInMonth, 'day') }}</b></div>
+                <div><span>About, for each day</span><b>{{ perDay() | inr }}</b></div>
+                <div><span>Interest for {{ count(it.int.dayCount, 'day') }}</span><b>{{ it.int.daysInterest | inr }}</b></div>
+                @if (it.int.days !== it.int.daysInterest) { <div><span>Still pending of it</span><b>{{ it.int.days | inr }}</b></div> }
+              }
+            </section>
+          }
 
           <div class="nx-section-head"><h2>Payments</h2></div>
           <div class="nx-list">
@@ -184,8 +204,9 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
             <div class="nx-field"><label for="p-date">Date</label><input id="p-date" type="date" [max]="today" [min]="it.rec.start_date" [value]="pf().date" (change)="setPay('date', $any($event.target).value)" /></div>
           </div>
           @if (payState(); as st) {
-          <p class="hint">On {{ pf().date | shortDate }}: interest due {{ st.interestPending | inr }}, principal outstanding {{ st.principalOutstanding | inr }}.
-            <button type="button" class="link" (click)="setPay('amount', rupee(st.interestPending))">Interest only</button>
+          <p class="hint">On {{ pf().date | shortDate }}: interest due {{ payInt()?.months ?? 0 | inr }} for full months@if (payInt()?.days) { + {{ payInt()!.days | inr }} for {{ count(payInt()!.dayCount, 'day') }}}, principal outstanding {{ st.principalOutstanding | inr }}.
+            @if (payInt()?.months && payInt()?.days) { <button type="button" class="link" (click)="setPay('amount', rupee(payInt()!.months))">Full months only</button> }
+            <button type="button" class="link" (click)="setPay('amount', rupee(st.interestPending))">All interest</button>
             <button type="button" class="link" (click)="setPay('amount', rupee(st.totalDue))">Full settlement</button>
           </p>
           }
@@ -283,6 +304,11 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
     .big { font: 700 28px var(--nx-font-display); }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
     .grid div { display: flex; flex-direction: column; background: rgba(255, 255, 255, .14); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+    .grid .wide { grid-column: 1 / -1; }
+    .facts b small { display: block; font: 500 11px var(--nx-font-body); }
+    .facts .sum { border-top: 1px solid var(--nx-line); padding-top: 8px; }
+    .facts .dayh { margin-top: 10px; }
+    .more { align-self: flex-start; padding: 4px 0; }
     .grid span { font-size: 11.5px; opacity: .85; }
     .grid b { font: 600 14px var(--nx-font-display); }
     .warn, .foot { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; margin-top: 6px; }
@@ -352,6 +378,12 @@ export class LendingDetailPage implements OnInit {
   readonly confirmDelete = signal(false);
   readonly confirmPayDelete = signal(false);
   readonly showEmi = signal(false);
+  readonly allMonths = signal(false);
+  readonly count = countText;
+  readonly perDay = computed(() => {
+    const i = this.item()?.int;
+    return i?.dayCount ? Math.round(i.daysInterest / i.dayCount) : 0;
+  });
   readonly audit = signal<FinanceAuditEntry[] | null>(null);
   readonly auditBusy = signal(false);
 
@@ -360,6 +392,12 @@ export class LendingDetailPage implements OnInit {
     const r = this.item()?.rec;
     const d = this.pf().date || todayIso();
     return r ? this.svc.stateOn(r, d) : null;
+  });
+
+  readonly payInt = computed(() => {
+    const r = this.item()?.rec;
+    const st = this.payState();
+    return r && st ? this.svc.interestOf(r, st) : null;
   });
 
   readonly split = computed(() => {
@@ -643,7 +681,8 @@ export class LendingDetailPage implements OnInit {
               ['Principal received', pdfInr(s.principalReceived)],
               ['Interest received', pdfInr(s.interestReceived)],
               ['Principal outstanding', pdfInr(s.principalOutstanding)],
-              ['Interest pending', pdfInr(s.interestPending)],
+              ['Interest pending (full months)', pdfInr(it.int.months)],
+              [`Interest for ${countText(it.int.dayCount, 'day')} since ${it.int.daysFrom}`, pdfInr(it.int.days)],
               ['Total due now', pdfInr(s.totalDue)],
               ['Status', STATUS_TEXT[it.sum.status]],
             ],
