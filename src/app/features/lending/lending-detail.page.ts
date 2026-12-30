@@ -1,6 +1,6 @@
 import { countText } from '../../shared/domain/lending-interest';
 import { ThumbComponent } from '../../shared/ui/thumb.component';
-import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon, NavController } from '@ionic/angular';
 import { isShareCancel } from '../../core/native/file-export';
@@ -18,7 +18,7 @@ import { FinanceFilesComponent } from '../money/shared/finance-files.component';
 import { FinanceFilesService } from '../money/shared/finance-files.service';
 import { FinSheetComponent, parseRateBps, rateText, rupeesText } from '../money/shared/fin-ui';
 import { csvAmount, financePdf, pdfInr, saveExport } from '../money/shared/finance-export';
-import { LendingService } from './lending.service';
+import { LendingItem, LendingService, PaymentInput } from './lending.service';
 import { PaidFromComponent } from '../money/shared/paid-from.component';
 import { PAY_CASH, PAY_NONE, PaymentLinkService, PaySource } from '../money/shared/payment-link.service';
 
@@ -198,7 +198,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
       </main>
 
       @if (sheet() === 'pay' && item(); as it) {
-        <nx-fin-sheet [title]="it.rec.kind === 'lent' ? 'Payment received' : 'Repayment made'" (closed)="sheet.set(null)">
+        <nx-fin-sheet [title]="editing() ? 'Edit payment' : it.rec.kind === 'lent' ? 'Payment received' : 'Repayment made'" (closed)="sheet.set(null)">
           <div class="nx-grid-2">
             <div class="nx-field"><label for="p-amt">Amount (₹)</label><input id="p-amt" inputmode="decimal" [value]="pf().amount" (input)="setPay('amount', $any($event.target).value)" /></div>
             <div class="nx-field"><label for="p-date">Date</label><input id="p-date" type="date" [max]="today" [min]="it.rec.start_date" [value]="pf().date" (change)="setPay('date', $any($event.target).value)" /></div>
@@ -224,12 +224,12 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
           <div class="nx-field"><label for="p-ref">UPI / bank reference (optional)</label><input id="p-ref" maxlength="60" autocomplete="off" [value]="pf().reference" (input)="setPay('reference', $any($event.target).value)" /></div>
           <div class="nx-field"><label for="p-notes">Notes</label><input id="p-notes" maxlength="500" [value]="pf().notes" (input)="setPay('notes', $any($event.target).value)" /></div>
           @if (sheetError()) { <p class="err" role="alert">{{ sheetError() }}</p> }
-          <button class="nx-btn" type="button" (click)="savePayment()" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Save payment' }}</button>
+          <button class="nx-btn" type="button" (click)="savePayment()" [disabled]="busy()">{{ busy() ? 'Saving…' : editing() ? 'Save changes' : 'Save payment' }}</button>
         </nx-fin-sheet>
       }
 
       @if (sheet() === 'give' && item(); as it) {
-        <nx-fin-sheet [title]="it.rec.kind === 'lent' ? 'Lend more' : 'Borrow more'" (closed)="sheet.set(null)">
+        <nx-fin-sheet [title]="editing() ? 'Edit amount added' : it.rec.kind === 'lent' ? 'Lend more' : 'Borrow more'" (closed)="sheet.set(null)">
           <p class="hint">Adds to the principal from the date given. Interest on it starts from that date.</p>
           <div class="nx-grid-2">
             <div class="nx-field"><label for="g-amt">Amount (₹)</label><input id="g-amt" inputmode="decimal" [value]="pf().amount" (input)="setPay('amount', $any($event.target).value)" /></div>
@@ -243,7 +243,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
           <nx-paid-from fieldId="g-from" [label]="it.rec.kind === 'lent' ? 'Paid from' : 'Received into'" [value]="pf().source" (valueChange)="setSource($event)" [note]="it.rec.kind === 'lent' ? 'Added to Finance as money paid out.' : 'Added to Finance as money received.'" />
           <div class="nx-field"><label for="g-notes">Notes</label><input id="g-notes" maxlength="500" [value]="pf().notes" (input)="setPay('notes', $any($event.target).value)" /></div>
           @if (sheetError()) { <p class="err" role="alert">{{ sheetError() }}</p> }
-          <button class="nx-btn" type="button" (click)="saveGive()" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Save' }}</button>
+          <button class="nx-btn" type="button" (click)="saveGive()" [disabled]="busy()">{{ busy() ? 'Saving…' : editing() ? 'Save changes' : 'Save' }}</button>
         </nx-fin-sheet>
       }
 
@@ -275,6 +275,10 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
             @if (p.principal_after !== null) { <div><span>Recorded balance after</span><b>{{ p.principal_after | inr }} + {{ p.interest_pending_after ?? 0 | inr }} interest</b></div> }
             @if (p.notes) { <p class="note">{{ p.notes }}</p> }
           </div>
+          @if (financeAmount(p); as fa) {
+            <p class="hint">Finance shows {{ fa | inr }} for this payment, but the loan counts {{ p.amount | inr }}. <button type="button" class="link" (click)="openEdit(p, fa)">Use {{ fa | inr }} here too</button></p>
+          }
+          <button class="nx-btn" type="button" (click)="openEdit(p)"><ion-icon name="create-outline"></ion-icon> {{ p.kind === 'disbursement' ? 'Edit amount' : 'Edit payment' }}</button>
           @if (p.kind === 'payment' && item()?.rec?.kind === 'lent') { <button class="nx-btn outline" type="button" (click)="receipt.set(p.id); viewing.set(null)"><ion-icon name="receipt-outline"></ion-icon> Payment receipt (PDF)</button> }
           <nx-finance-files type="lending_payment" [entityId]="p.id" label="Receipts" />
           @if (confirmPayDelete()) {
@@ -284,7 +288,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
             </div>
           } @else {
             <button class="nx-btn ghost danger-text" type="button" (click)="confirmPayDelete.set(true)"><ion-icon name="trash-outline"></ion-icon> Delete this payment</button>
-            <p class="hint">To correct an amount, delete the payment and record it again. Every change is kept in the change history.</p>
+            <p class="hint">Every change is kept in the change history.</p>
           }
         </nx-fin-sheet>
       }
@@ -371,6 +375,8 @@ export class LendingDetailPage implements OnInit {
   readonly sheet = signal<Sheet>(null);
   readonly viewing = signal<LendingPayment | null>(null);
   readonly receipt = signal<string | null>(null);
+  /** The payment being corrected in the sheet; null while adding a new one. */
+  readonly editing = signal<string | null>(null);
   readonly pf = signal<PayForm>(this.blankPay());
   readonly rateForm = signal({ rate: '', date: todayIso(), note: '' });
   readonly sheetError = signal<string | null>(null);
@@ -391,13 +397,13 @@ export class LendingDetailPage implements OnInit {
   readonly payState = computed(() => {
     const r = this.item()?.rec;
     const d = this.pf().date || todayIso();
-    return r ? this.svc.stateOn(r, d) : null;
+    return r ? this.svc.stateOn(r, d, this.editing()) : null;
   });
 
   readonly payInt = computed(() => {
     const r = this.item()?.rec;
     const st = this.payState();
-    return r && st ? this.svc.interestOf(r, st) : null;
+    return r && st ? this.svc.interestOf(r, st, this.editing()) : null;
   });
 
   readonly split = computed(() => {
@@ -409,6 +415,15 @@ export class LendingDetailPage implements OnInit {
     const s = suggestSplit(st, amt);
     // Anything beyond what is due counts as advance interest (it is used up as interest accrues).
     return { interest: rupeesText(s.interest + s.excess), principal: rupeesText(s.principal) };
+  });
+
+  /** "Edit in the loan" was tapped on this payment's entry in Finance. */
+  private readonly openFromFinance = effect(() => {
+    const id = this.links.toEdit();
+    const p = id && this.item() ? this.payments().find((x) => x.id === id) : undefined;
+    if (!p) return;
+    this.links.toEdit.set(null);
+    untracked(() => this.openEdit(p));
   });
 
   ngOnInit(): void {
@@ -442,15 +457,53 @@ export class LendingDetailPage implements OnInit {
   }
 
   openPay(): void {
+    this.editing.set(null);
     this.pf.set(this.blankPay());
     this.sheetError.set(null);
     this.sheet.set('pay');
   }
 
   openGive(): void {
+    this.editing.set(null);
     this.pf.set(this.blankPay());
     this.sheetError.set(null);
     this.sheet.set('give');
+  }
+
+  /** Opens a saved payment for correction; `amount` replaces its amount (and splits it again). */
+  openEdit(p: LendingPayment, amount?: number): void {
+    this.viewing.set(null);
+    this.editing.set(p.id);
+    this.pf.set({
+      amount: rupeesText(amount ?? p.amount),
+      date: p.paid_on,
+      mode: p.method,
+      principal: rupeesText(p.principal_part),
+      interest: rupeesText(p.interest_part),
+      manual: amount === undefined,
+      notes: p.notes,
+      reference: p.reference ?? '',
+      source: this.links.sourceOf(p),
+    });
+    this.sheetError.set(null);
+    this.sheet.set(p.kind === 'disbursement' ? 'give' : 'pay');
+  }
+
+  /** What Finance shows, when it is not the amount the loan counts. */
+  financeAmount(p: LendingPayment): number | null {
+    const a = this.links.enteredAmount(p);
+    return a === p.amount ? null : a;
+  }
+
+  /** Saves the sheet as a new payment, or as a correction of the one being edited. */
+  private async store(it: LendingItem, row: PaymentInput): Promise<string | null> {
+    const cur = this.editing() ? this.payments().find((x) => x.id === this.editing()) : undefined;
+    if (!cur) return this.linkNote((await this.svc.addPayment(it.rec, row)).link);
+    const problem = this.svc.editProblem(it.rec, cur, row);
+    this.sheetError.set(problem);
+    if (problem) return null;
+    const { link } = await this.svc.updatePayment(it.rec, cur, row);
+    return link.transaction_id && !link.adopted ? ' · updated in Finance too' : '';
   }
 
   openRate(): void {
@@ -506,10 +559,11 @@ export class LendingDetailPage implements OnInit {
     if (problem) return;
     this.busy.set(true);
     try {
-      const res = await this.svc.addPayment(it.rec, { kind: 'payment', paidOn: f.date, amount: amount!, principal: principal!, interest: interest!, method: f.mode, reference: f.reference, notes: f.notes, source: f.source });
+      const note = await this.store(it, { kind: 'payment', paidOn: f.date, amount: amount!, principal: principal!, interest: interest!, method: f.mode, reference: f.reference, notes: f.notes, source: f.source });
+      if (note === null) return;
       this.sheet.set(null);
       const after = this.item();
-      await this.toast.show((after?.rec.closed_on ? 'Payment saved · fully settled' : `Payment saved · ${formatInr(after?.sum.state.totalDue ?? 0)} left`) + this.linkNote(res.link), 'success');
+      await this.toast.show((after?.rec.closed_on ? 'Payment saved · fully settled' : `Payment saved · ${formatInr(after?.sum.state.totalDue ?? 0)} left`) + note, 'success');
     } catch (e) {
       await this.toast.error(e);
     } finally {
@@ -527,10 +581,12 @@ export class LendingDetailPage implements OnInit {
     if (problem) return;
     this.busy.set(true);
     try {
-      if (it.rec.closed_on) await this.svc.close(it.rec, null);
-      const res = await this.svc.addPayment(it.rec, { kind: 'disbursement', paidOn: f.date, amount: amount!, principal: amount!, interest: 0, method: f.mode, notes: f.notes, source: f.source });
+      const edit = !!this.editing();
+      if (it.rec.closed_on && !edit) await this.svc.close(it.rec, null);
+      const note = await this.store(it, { kind: 'disbursement', paidOn: f.date, amount: amount!, principal: amount!, interest: 0, method: f.mode, notes: f.notes, source: f.source });
+      if (note === null) return;
       this.sheet.set(null);
-      await this.toast.show('Amount added' + this.linkNote(res.link), 'success');
+      await this.toast.show((edit ? 'Changes saved' : 'Amount added') + note, 'success');
     } catch (e) {
       await this.toast.error(e);
     } finally {

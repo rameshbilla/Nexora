@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonContent, IonIcon, NavController } from '@ionic/angular';
+import { IonContent, IonIcon, IonRouterOutlet, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
 import { parseBankAlert } from '../../shared/domain/bank-alert-parser';
 import { longDate, toIsoDate } from '../../shared/domain/dates';
@@ -9,6 +9,8 @@ import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe } from '../../shared/ui/pipes';
+import { goBack } from '../../shared/ui/go-back';
+import { PaymentLinkService } from '../money/shared/payment-link.service';
 import { PoliciesService } from '../policies/policies.service';
 import { FinanceService } from './finance.service';
 import { isCardPaymentCredit } from '../../shared/domain/card-emi';
@@ -138,7 +140,9 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
           }
 
           <section class="nx-card">
-            @if (t.source === 'manual') {
+            @if (loan(); as l) {
+              <p class="loan">This is a payment in the loan {{ l.rec.kind === 'lent' ? 'to' : 'from' }} <b>{{ l.rec.person_name }}</b>. Change its amount, date or account in the loan, and it is updated here too.</p>
+            } @else if (t.source === 'manual') {
               <div class="nx-field when"><label for="td-date">Date</label><input id="td-date" type="date" [value]="dateOf(t.txn_at)" [max]="today" (change)="setDate($any($event.target).value, timeOf(t.txn_at))" [disabled]="busy()" /></div>
             }
             <div class="nx-field">
@@ -150,7 +154,7 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
             </div>
             <div class="nx-field acc">
               <label for="td-acc">Account or card</label>
-              <select id="td-acc" (change)="setAccount($any($event.target).value)">
+              <select id="td-acc" [disabled]="!!loan()" (change)="setAccount($any($event.target).value)">
                 <option value="" [selected]="!t.bank_account_id">Cash / not linked</option>
                 @for (a of svc.accounts(); track a.id) { <option [value]="a.id" [selected]="a.id === t.bank_account_id">{{ a.bank_name }} ••{{ a.last4 }}</option> }
               </select>
@@ -180,7 +184,9 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
               </div>
             </div>
           } @else {
-            @if (t.source === 'manual') {
+            @if (loan(); as l) {
+              <a class="nx-btn outline edit" [routerLink]="['/lending', l.rec.id]" (click)="links.toEdit.set(l.payment.id)"><ion-icon name="create-outline"></ion-icon> Edit in the loan</a>
+            } @else if (t.source === 'manual') {
               <a class="nx-btn outline edit" [routerLink]="['/money', t.id]"><ion-icon name="create-outline"></ion-icon> Edit details</a>
             }
             <button class="nx-btn danger" type="button" (click)="confirmDelete.set(true)"><ion-icon name="trash-outline"></ion-icon> Delete transaction</button>
@@ -193,6 +199,7 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
   `,
   styles: `
     .edit { margin-bottom: 10px; }
+    .loan { margin: 0 0 14px; font-size: 13.5px; }
     .catlbl { display: flex; justify-content: space-between; align-items: baseline; }
     .catlbl a { color: var(--nx-primary); font: 500 12.5px var(--nx-font-body); text-decoration: none; }
     .head { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
@@ -241,12 +248,16 @@ export class TransactionDetailPage implements OnInit {
   readonly pol = inject(PoliciesService);
   private readonly toast = inject(ToastService);
   private readonly nav = inject(NavController);
+  private readonly outlet = inject(IonRouterOutlet, { optional: true });
+  readonly links = inject(PaymentLinkService);
   readonly id = input.required<string>();
   readonly txn = computed(() => this.svc.transactions().find((t) => t.id === this.id()));
   readonly message = computed(() => {
     const t = this.txn();
     return t ? this.svc.sourceMessage(t) : null;
   });
+  /** The lending payment this entry was made for (not for the bank's own records). */
+  readonly loan = computed(() => (this.txn()?.source === 'manual' ? this.links.loanPaymentOf(this.id()) : null));
   readonly busy = signal(false);
   readonly confirmDelete = signal(false);
 
@@ -404,6 +415,7 @@ export class TransactionDetailPage implements OnInit {
   ngOnInit(): void {
     void this.svc.load();
     void this.svc.loadMessages();
+    void this.links.loadLoanPayments();
     void this.pol.load();
   }
 
@@ -453,7 +465,7 @@ export class TransactionDetailPage implements OnInit {
   }
   async reject() {
     await this.run(() => this.svc.reject(this.id()), 'Removed from your totals');
-    await this.nav.navigateBack('/tabs/finance');
+    await goBack(this.outlet, this.nav, '/tabs/finance');
   }
   async setCategory(v: string) {
     this.busy.set(true);
@@ -501,6 +513,6 @@ export class TransactionDetailPage implements OnInit {
   }
   async remove() {
     await this.run(() => this.svc.remove(this.id()), 'Deleted');
-    await this.nav.navigateBack('/tabs/finance');
+    await goBack(this.outlet, this.nav, '/tabs/finance');
   }
 }

@@ -1,10 +1,10 @@
-import { computed, inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { DataStore } from '../../../core/state/data-store';
 import { transactionDedupeKey } from '../../../shared/domain/dedupe';
 import { atNowOn } from '../../../shared/domain/dates';
 import { addDaysIso } from '../../../shared/domain/day-math';
 import { channelFor } from '../../../shared/domain/money-manager';
-import { BankAccount, IsoDate, NewRow, Paise, PayMode, Transaction, TxnDirection, Uuid } from '../../../shared/models/domain';
+import { BankAccount, IsoDate, LendingPayment, LendingRecord, NewRow, Paise, PayMode, Transaction, TxnDirection, Uuid } from '../../../shared/models/domain';
 import { FinanceService } from '../../finance/finance.service';
 import { formatInr } from '../../../shared/domain/money';
 
@@ -66,6 +66,9 @@ const TYPE_LABEL: Record<BankAccount['account_type'], string> = {
 export class PaymentLinkService {
   private readonly store = inject(DataStore);
   private readonly finance = inject(FinanceService);
+
+  /** A lending payment to open for editing: set from its Finance entry, taken by the loan's page. */
+  readonly toEdit = signal<Uuid | null>(null);
 
   readonly accounts = computed(() =>
     this.store.bankAccounts
@@ -133,6 +136,23 @@ export class PaymentLinkService {
 
   private txn(id: Uuid | null | undefined): Transaction | undefined {
     return id ? this.store.transactions.items().find((t) => t.id === id && !t.deleted_at) : undefined;
+  }
+
+  /** The amount Finance shows for a payment, when the entry was added in the app (not by the bank). */
+  enteredAmount(link: Partial<PaymentLink> | null | undefined): Paise | null {
+    const t = this.txn(link?.transaction_id);
+    return t?.source === 'manual' ? t.amount : null;
+  }
+
+  loadLoanPayments(): Promise<unknown> {
+    return Promise.all([this.store.lendingPayments.load(), this.store.lendingRecords.load()]).catch(() => undefined);
+  }
+
+  /** The lending payment a Finance transaction belongs to: its amount is changed there, so both stay equal. */
+  loanPaymentOf(txnId: Uuid): { payment: LendingPayment; rec: LendingRecord } | null {
+    const payment = this.store.lendingPayments.items().find((p) => p.transaction_id === txnId && !p.deleted_at);
+    const rec = payment && this.store.lendingRecords.items().find((r) => r.id === payment.record_id && !r.deleted_at);
+    return payment && rec ? { payment, rec } : null;
   }
 
   private ours(t: Transaction): boolean {
@@ -208,6 +228,16 @@ export class PaymentLinkService {
         if (!match.category_id && categoryId) await this.store.transactions.patch(match.id, { category_id: categoryId }).catch(() => undefined);
         return { bank_account_id: accountId, transaction_id: match.id, adopted: true };
       }
+    }
+
+    // The linked entry was not added by us. One typed in by hand follows the payment; the bank's
+    // own record keeps its amount. Adding another entry would count the money twice.
+    if (existing?.source === 'manual') {
+      await this.store.transactions.patch(existing.id, { bank_account_id: accountId, direction: v.direction, amount: v.amount, txn_at: localDay(existing.txn_at) === v.date ? existing.txn_at : txnAt, channel: channelFor(v.method, existing.channel) });
+      return { bank_account_id: accountId, transaction_id: existing.id, adopted: true };
+    }
+    if (existing && existing.bank_account_id === accountId && existing.direction === v.direction) {
+      return { bank_account_id: accountId, transaction_id: existing.id, adopted: true };
     }
 
     const account = accountId ? this.accounts().find((a) => a.id === accountId) : undefined;

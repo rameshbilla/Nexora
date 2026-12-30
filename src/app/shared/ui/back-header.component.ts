@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { IonIcon, IonRouterOutlet, NavController } from '@ionic/angular';
+import { goBack } from './go-back';
 
 /** Screen header with a back button, title and optional action slot. */
 @Component({
@@ -25,13 +26,7 @@ export class BackHeaderComponent {
   readonly title = input.required<string>();
   readonly fallback = input('/tabs/home');
 
-  /**
-   * Goes to the previous screen in the app's stack. When there is none (opened from a
-   * notification, a share, or after a replaced screen) goes to the fallback instead of
-   * walking browser history, which could land on the lock or sign-in screen.
-   */
   back(): void {
-    if (this.outlet?.canGoBack()) void this.outlet.pop();
-    else void this.nav.navigateBack(this.fallback());
+    void goBack(this.outlet, this.nav, this.fallback());
   }
 }

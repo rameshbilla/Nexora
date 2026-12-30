@@ -2,17 +2,19 @@ import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } 
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { IonContent, IonIcon, NavController } from '@ionic/angular';
+import { IonContent, IonIcon, IonRouterOutlet, NavController } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
 import { todayIso } from '../../shared/domain/day-math';
 import { parseRupees } from '../../shared/domain/money';
 import { EntryType, methodOf, moneyError, PAY_MODES, transferGroupOf } from '../../shared/domain/money-manager';
 import { PayMode, Transaction } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
+import { goBack } from '../../shared/ui/go-back';
 import { errorText, rupeeAmount } from '../../shared/validators/validators';
 import { MoneyInput, MoneyService } from './money.service';
 import { rupeesText } from './shared/fin-ui';
 import { FinanceFilesComponent } from './shared/finance-files.component';
+import { PaymentLinkService } from './shared/payment-link.service';
 
 /** Add or edit an income, expense or transfer, with receipts. */
 @Component({
@@ -126,6 +128,8 @@ export class MoneyFormPage implements OnInit {
   readonly svc = inject(MoneyService);
   private readonly toast = inject(ToastService);
   private readonly nav = inject(NavController);
+  private readonly outlet = inject(IonRouterOutlet, { optional: true });
+  private readonly links = inject(PaymentLinkService);
   private readonly route = inject(ActivatedRoute);
 
   readonly today = todayIso();
@@ -180,6 +184,14 @@ export class MoneyFormPage implements OnInit {
     const t = this.svc.txn(id);
     if (!t) {
       this.missing.set(true);
+      return;
+    }
+    // A loan payment is corrected in its loan, which updates this entry too.
+    await this.links.loadLoanPayments();
+    const loan = t.source === 'manual' ? this.links.loanPaymentOf(t.id) : null;
+    if (loan) {
+      this.links.toEdit.set(loan.payment.id);
+      await this.nav.navigateForward(['/lending', loan.rec.id], { replaceUrl: true, animated: false });
       return;
     }
     this.original = t;
@@ -253,7 +265,8 @@ export class MoneyFormPage implements OnInit {
       const saved = await this.persist();
       if (!saved) return;
       await this.toast.show(wasNew ? 'Saved' : 'Changes saved', 'success');
-      await this.nav.navigateBack('/money');
+      // Back to where the entry was opened from, not always the Money page.
+      await goBack(this.outlet, this.nav, '/money');
     } catch (e) {
       await this.toast.error(e);
     } finally {

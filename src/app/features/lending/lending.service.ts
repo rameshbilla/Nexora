@@ -8,7 +8,7 @@ import { ledger, LedgerState, LendingSummary, lendingTotals, personKey, personRe
 import { FinanceAuditEntry, IsoDate, LendingKind, LendingPayment, LendingRateChange, LendingRecord, NewRow, Paise, PayMode } from '../../shared/models/domain';
 import { CalendarService } from '../calendar/calendar.service';
 import { FinanceFilesService } from '../money/shared/finance-files.service';
-import { LinkResult, PaymentLinkService, PaySource } from '../money/shared/payment-link.service';
+import { LinkResult, PaymentLinkInput, PaymentLinkService, PaySource } from '../money/shared/payment-link.service';
 
 export interface LendingItem {
   rec: LendingRecord;
@@ -82,14 +82,14 @@ export class LendingService {
     return this.items().filter((i) => personKey(i.rec.person_name) === key && (!kind || i.rec.kind === kind));
   }
 
-  /** Balances as of a date, counting only payments made by then. */
-  stateOn(rec: LendingRecord, date: IsoDate): LedgerState {
-    return ledger(rec, this.paymentsOf(rec.id), this.ratesOf(rec.id), date);
+  /** Balances as of a date, counting only payments made by then (and not `except`, the one being edited). */
+  stateOn(rec: LendingRecord, date: IsoDate, except: string | null = null): LedgerState {
+    return ledger(rec, this.paymentsOf(rec.id).filter((p) => p.id !== except), this.ratesOf(rec.id), date);
   }
 
   /** The pending interest in `state`, by finished months and running days. */
-  interestOf(rec: LendingRecord, state: LedgerState): InterestDetail {
-    return interestDetail(rec, this.paymentsOf(rec.id), this.ratesOf(rec.id), state);
+  interestOf(rec: LendingRecord, state: LedgerState, except: string | null = null): InterestDetail {
+    return interestDetail(rec, this.paymentsOf(rec.id).filter((p) => p.id !== except), this.ratesOf(rec.id), state);
   }
 
   async create(row: NewRow<'lending_records'>): Promise<LendingRecord> {
@@ -114,18 +114,11 @@ export class LendingService {
     await this.reschedule();
   }
 
-  /**
-   * Records a payment (or an extra amount given). The balances right after it are stored with
-   * the payment as a snapshot, so the history shows what was outstanding at the time.
-   */
-  /**
-   * Records a payment or a further amount given/taken, and the matching money movement in Finance:
-   * lent money going out or coming back, borrowed money coming in or being repaid.
-   */
-  async addPayment(rec: LendingRecord, p: PaymentInput): Promise<{ saved: LendingPayment; link: LinkResult }> {
+  /** The money movement in Finance: lent money going out or coming back, borrowed money coming in or being repaid. */
+  private movement(rec: LendingRecord, p: PaymentInput): PaymentLinkInput {
     const out = (rec.kind === 'lent') === (p.kind === 'disbursement');
     const what = p.kind === 'disbursement' ? (rec.kind === 'lent' ? 'Lent to' : 'Borrowed from') : rec.kind === 'lent' ? 'Received from' : 'Repaid to';
-    const link = await this.links.sync(null, {
+    return {
       source: p.source,
       direction: out ? 'debit' : 'credit',
       amount: p.amount,
@@ -134,7 +127,16 @@ export class LendingService {
       title: `${what} ${rec.person_name}`,
       category: p.kind === 'payment' && rec.kind === 'lent' && p.interest === p.amount ? 'Interest income' : null,
       note: [p.kind === 'payment' && p.interest ? `interest ${formatInr(p.interest)}` : '', p.notes.trim()].filter(Boolean).join(' · '),
-    });
+    };
+  }
+
+  /**
+   * Records a payment or a further amount given/taken, and its movement in Finance. The balances
+   * right after it are stored with the payment as a snapshot, so the history shows what was
+   * outstanding at the time.
+   */
+  async addPayment(rec: LendingRecord, p: PaymentInput): Promise<{ saved: LendingPayment; link: LinkResult }> {
+    const link = await this.links.sync(null, this.movement(rec, p));
     const draft = {
       record_id: rec.id,
       kind: p.kind,
@@ -166,9 +168,53 @@ export class LendingService {
     return this.links.label(p);
   }
 
-  /** Edits a payment's notes or method; amounts are corrected by deleting and re-entering. */
-  async updatePayment(id: string, patch: Pick<Partial<LendingPayment>, 'notes' | 'method'>): Promise<void> {
-    await this.store.lendingPayments.patch(id, patch);
+  /** The payments of a record as they would be with `cur` changed to `p`. */
+  private withEdit(cur: LendingPayment, p: PaymentInput): LendingPayment[] {
+    const given = p.kind === 'disbursement';
+    const next = { ...cur, paid_on: p.paidOn, amount: p.amount, principal_part: given ? p.amount : p.principal, interest_part: given ? 0 : p.interest };
+    return this.paymentsOf(cur.record_id).map((x) => (x.id === cur.id ? next : x));
+  }
+
+  /** Why an edit cannot be saved: together with the other payments it would repay more than was given. */
+  editProblem(rec: LendingRecord, cur: LendingPayment, p: PaymentInput): string | null {
+    const spare = (pays: LendingPayment[]) => {
+      const s = ledger(rec, pays, this.ratesOf(rec.id), todayIso());
+      return s.disbursed + s.capitalised - s.principalReceived;
+    };
+    const after = spare(this.withEdit(cur, p));
+    return after < -1 && after < spare(this.paymentsOf(rec.id)) ? `With the other payments, this repays ${formatInr(-after)} more principal than was given. Lower the principal part, or correct the other payment first.` : null;
+  }
+
+  /**
+   * Corrects a payment (or an amount given). The loan is saved first, then its entry in Finance is
+   * brought in line; balances follow from the payments, and a settled record with money left
+   * to pay is opened again.
+   */
+  async updatePayment(rec: LendingRecord, cur: LendingPayment, p: PaymentInput): Promise<{ saved: LendingPayment; link: LinkResult }> {
+    const today = todayIso();
+    const before = this.stateOn(rec, today).totalDue;
+    const pays = this.withEdit(cur, p);
+    const { amount, principal_part, interest_part } = pays.find((x) => x.id === cur.id)!;
+    const after = ledger(rec, pays, this.ratesOf(rec.id), p.paidOn);
+    let saved = await this.store.lendingPayments.patch(cur.id, {
+      paid_on: p.paidOn,
+      amount,
+      principal_part,
+      interest_part,
+      method: p.method,
+      reference: (p.reference ?? cur.reference ?? '').trim(),
+      notes: p.notes.trim(),
+      principal_after: after.principalOutstanding,
+      interest_pending_after: after.interestPending,
+    });
+    const link = await this.links.sync(cur, this.movement(rec, p));
+    if (link.transaction_id !== cur.transaction_id || link.bank_account_id !== cur.bank_account_id) {
+      saved = await this.store.lendingPayments.patch(cur.id, { bank_account_id: link.bank_account_id, transaction_id: link.transaction_id });
+    }
+    if (rec.closed_on && this.stateOn(rec, today).totalDue > before) await this.store.lendingRecords.patch(rec.id, { closed_on: null });
+    await this.settleIfPaid(rec);
+    await this.reschedule();
+    return { saved, link };
   }
 
   async removePayment(rec: LendingRecord, p: LendingPayment): Promise<void> {
