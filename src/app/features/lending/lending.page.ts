@@ -7,7 +7,7 @@ import { isShareCancel } from '../../core/native/file-export';
 import { ToastService } from '../../core/ui/toast.service';
 import { todayIso } from '../../shared/domain/day-math';
 import { countText, sumInterest } from '../../shared/domain/lending-interest';
-import { LendingStatus, rateLabel } from '../../shared/domain/lending';
+import { LendingStatus, personKey, PersonReport, rateLabel } from '../../shared/domain/lending';
 import { LendingKind } from '../../shared/models/domain';
 import { CustomersService } from '../customers/customers.service';
 import { PortalService } from '../portal/portal.service';
@@ -19,6 +19,15 @@ import { csvAmount, financePdf, pdfInr, saveExport } from '../money/shared/finan
 import { LendingService } from './lending.service';
 
 type Tab = LendingKind | 'people';
+/** One person, with what was lent to them and borrowed from them. */
+interface Person {
+  key: string;
+  name: string;
+  records: number;
+  overdue: number;
+  lent?: PersonReport;
+  borrowed?: PersonReport;
+}
 type Show = 'open' | 'overdue' | 'settled' | 'all';
 
 const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soon', active: 'Active' };
@@ -73,14 +82,17 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
         } @else if (tab() === 'people') {
           <div class="nx-list">
             @for (p of people(); track p.key) {
-              <a class="nx-row" [routerLink]="['/lending/person', p.key]" [queryParams]="{ kind: p.kind }">
-                <span [class]="'nx-tile ' + (p.kind === 'lent' ? 'green' : 'amber')"><b>{{ initials(p.name) }}</b></span>
+              <button type="button" class="nx-row" (click)="openPerson(p)">
+                <span [class]="'nx-tile ' + (p.lent ? 'green' : 'amber')"><b>{{ initials(p.name) }}</b></span>
                 <span class="body">
                   <span class="title">{{ p.name }}</span>
-                  <span class="sub">{{ p.kind === 'lent' ? 'Lent' : 'Borrowed' }} · {{ p.records }} {{ p.records === 1 ? 'record' : 'records' }}@if (p.overdue) { · <em class="nx-out">overdue {{ p.overdue | inr }}</em> }</span>
+                  <span class="sub">{{ p.lent && p.borrowed ? 'Lent and borrowed' : p.lent ? 'Lent' : 'Borrowed' }} · {{ p.records }} {{ p.records === 1 ? 'record' : 'records' }}@if (p.overdue) { · <em class="nx-out">overdue {{ p.overdue | inr }}</em> }</span>
                 </span>
-                <span class="trail">{{ p.principalOutstanding + p.interestPending | inr }}<small>outstanding</small></span>
-              </a>
+                <span class="trail">
+                  @if (p.lent; as x) { {{ x.principalOutstanding + x.interestPending | inr }}<small>to collect</small> }
+                  @if (p.borrowed; as x) { {{ x.principalOutstanding + x.interestPending | inr }}<small>I owe</small> }
+                </span>
+              </button>
             } @empty {
               <nx-empty-state icon="people-outline" title="No people yet" text="People appear here once you record money lent or borrowed." />
             }
@@ -113,7 +125,27 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
           </div>
         }
       </main>
-      <a slot="fixed" class="fab" routerLink="/lending/new" [queryParams]="{ kind: tab() === 'borrowed' ? 'borrowed' : 'lent' }" aria-label="Add record"><ion-icon name="add"></ion-icon></a>
+      <a slot="fixed" class="fab" [hidden]="picking() || showExport()" routerLink="/lending/new" [queryParams]="{ kind: tab() === 'borrowed' ? 'borrowed' : 'lent' }" aria-label="Add record"><ion-icon name="add"></ion-icon></a>
+
+      @if (picking(); as p) {
+        <nx-fin-sheet [title]="p.name + ': choose a record'" (closed)="picking.set(null)">
+          <div class="nx-list">
+            @for (i of choices(); track i.rec.id) {
+              <button type="button" class="nx-row" (click)="go(['/lending', i.rec.id])">
+                <span [class]="'nx-tile ' + (i.rec.kind === 'lent' ? 'green' : 'amber')"><ion-icon [name]="i.rec.kind === 'lent' ? 'arrow-up-outline' : 'arrow-down-outline'"></ion-icon></span>
+                <span class="body">
+                  <span class="title">{{ i.rec.kind === 'lent' ? 'Lent' : 'Borrowed' }} {{ i.rec.principal | inr }}</span>
+                  <span class="sub">since {{ i.rec.start_date | shortDate }} · {{ rate(i.sum.state.rate_bps, i.rec.frequency) }}</span>
+                  <span class="sub"><span [class]="'nx-pill ' + pill(i.sum.status)">{{ statusLabel[i.sum.status] }}</span></span>
+                </span>
+                <span class="trail">{{ i.sum.state.totalDue | inr }}<small>{{ i.rec.kind === 'lent' ? 'to collect' : 'I owe' }}</small></span>
+              </button>
+            }
+          </div>
+          @if (p.lent && p.lent.records > 1) { <button class="nx-btn outline" type="button" (click)="go(['/lending/person', p.key], 'lent')">All money lent, together</button> }
+          @if (p.borrowed && p.borrowed.records > 1) { <button class="nx-btn outline" type="button" (click)="go(['/lending/person', p.key], 'borrowed')">All money borrowed, together</button> }
+        </nx-fin-sheet>
+      }
 
       @if (showExport()) {
         <nx-fin-sheet title="Export lending report" (closed)="showExport.set(false)">
@@ -148,6 +180,7 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
     .trail small { display: block; font: 400 11px var(--nx-font-body); color: var(--nx-muted); }
     em { font-style: normal; }
     .hint { margin: 0; font-size: 13px; color: var(--nx-muted); }
+    .fab[hidden] { display: none; }
     .fab { position: absolute; right: 18px; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); width: 58px; height: 58px; border-radius: 18px; background: var(--nx-primary); color: var(--nx-primary-contrast); display: grid; place-items: center; font-size: 28px; box-shadow: var(--nx-shadow-hero); text-decoration: none; }
   `,
 })
@@ -195,8 +228,33 @@ export class LendingPage implements OnInit {
 
   readonly people = computed(() => {
     const q = this.query().trim().toLowerCase();
-    return this.svc.people().filter((p) => !q || p.name.toLowerCase().includes(q));
+    const byName = new Map<string, Person>();
+    for (const r of this.svc.people()) {
+      const key = personKey(r.name);
+      const p = byName.get(key) ?? { key, name: r.name, records: 0, overdue: 0 };
+      byName.set(key, { ...p, [r.kind]: r, records: p.records + r.records, overdue: p.overdue + r.overdue });
+    }
+    return [...byName.values()].filter((p) => !q || p.name.toLowerCase().includes(q));
   });
+
+  /** The person whose records are listed to choose from. */
+  readonly picking = signal<Person | null>(null);
+  readonly choices = computed(() => {
+    const p = this.picking();
+    return p ? this.svc.ofPerson(p.key).sort((a, b) => rank(a.sum.status) - rank(b.sum.status) || b.rec.start_date.localeCompare(a.rec.start_date)) : [];
+  });
+
+  /** One record opens at once; with several, the user chooses. */
+  openPerson(p: Person): void {
+    const mine = this.svc.ofPerson(p.key);
+    if (mine.length === 1) this.go(['/lending', mine[0].rec.id]);
+    else this.picking.set(p);
+  }
+
+  go(path: string[], kind?: LendingKind): void {
+    this.picking.set(null);
+    void this.router.navigate(path, { queryParams: kind ? { kind } : {} });
+  }
 
   ngOnInit(): void {
     const t = this.route.snapshot.queryParamMap.get('tab');

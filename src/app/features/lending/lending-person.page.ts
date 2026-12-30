@@ -1,6 +1,6 @@
 import { FinanceFilesService } from '../../features/money/shared/finance-files.service';
 import { ThumbComponent } from '../../shared/ui/thumb.component';
-import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { countText, sumInterest } from '../../shared/domain/lending-interest';
@@ -9,12 +9,13 @@ import { LendingKind } from '../../shared/models/domain';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
+import { LendingShareComponent } from './lending-share.component';
 import { LendingService } from './lending.service';
 
 /** Person-wise report: every record with one person, and their totals. */
 @Component({
   selector: 'nx-lending-person',
-  imports: [ThumbComponent, IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe],
+  imports: [LendingShareComponent, ThumbComponent, IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -35,6 +36,7 @@ import { LendingService } from './lending.service';
             @if (p.overdue) { <span class="warn"><ion-icon name="alert-circle-outline"></ion-icon> {{ p.overdue | inr }} overdue</span> }
           </section>
           @if (p.mobile) { <a class="nx-btn outline sm call" [href]="'tel:' + p.mobile"><ion-icon name="call-outline"></ion-icon> Call {{ p.mobile }}</a> }
+          @if (toAsk().length) { <button class="nx-btn outline sm" type="button" (click)="sharing.set(true)"><ion-icon name="logo-whatsapp"></ion-icon> Send interest details</button> }
           <div class="nx-section-head"><h2>Records</h2></div>
           <div class="nx-list">
             @for (i of items(); track i.rec.id) {
@@ -55,6 +57,7 @@ import { LendingService } from './lending.service';
           <nx-empty-state icon="people-outline" title="No records" text="Nothing is recorded for this person." />
         }
       </main>
+      @if (sharing()) { <nx-lending-share [items]="toAsk()" (closed)="sharing.set(false)" /> }
     </ion-content>
   `,
   styles: `
@@ -82,6 +85,9 @@ export class LendingPersonPage implements OnInit {
   readonly items = computed(() =>
     [...this.svc.ofPerson(this.key(), this.kind())].sort((a, b) => b.rec.start_date.localeCompare(a.rec.start_date) || b.rec.created_at.localeCompare(a.rec.created_at)),
   );
+  readonly sharing = signal(false);
+  /** Open loans given to this person, oldest first: what the interest message is about. */
+  readonly toAsk = computed(() => this.items().filter((i) => i.rec.kind === 'lent' && i.sum.status !== 'settled').reverse());
   readonly count = countText;
   /** Rates in force on the open records (all of them when everything is settled). */
   readonly rates = computed(() => {

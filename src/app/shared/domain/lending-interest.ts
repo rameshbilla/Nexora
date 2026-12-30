@@ -33,14 +33,14 @@ export interface InterestSplit {
 export interface InterestMonth {
   from: IsoDate;
   to: IsoDate;
-  /** The amount this month's interest is on; null for compound interest. */
+  /** The amounts this month's interest is on, together; null for compound interest. */
   on: Paise | null;
   interest: Paise;
   pending: Paise;
 }
 
 export interface InterestDetail extends InterestSplit {
-  /** Finished months, latest first. */
+  /** The loan's months, latest first: all amounts together, each once its own month is finished. */
   list: InterestMonth[];
   /** Interest of all finished months, before payments. */
   accrued: Paise;
@@ -78,17 +78,19 @@ export function interestDetail(rec: LedgerRecord, payments: readonly LedgerPayme
     return Math.max(0, given[i].amount - Math.max(0, paid - older));
   };
 
-  const months: (InterestMonth & { i: number })[] = [];
+  /** `month` is the loan's own month in which this amount's month began. */
+  const months: { i: number; month: number; to: IsoDate; on: Paise; interest: Paise; pending: Paise }[] = [];
   const running: { from: IsoDate; days: number }[] = [];
   let daysInterest = 0;
   given.forEach((g, i) => {
     const n = finished(g.from, asOf);
+    const first = finished(start, g.from);
     for (let k = 1; k <= n; k++) {
       const from = addMonthsIso(g.from, k - 1);
       const to = addMonthsIso(g.from, k);
       // A repayment on the month's last day comes after that month.
       const on = left(i, repaid((d) => d < to), to);
-      if (on > 0) months.push({ i, from, to, on, interest: monthInterest(rec, on, rateOn(rec.rate_bps, rates, from), from, to), pending: 0 });
+      if (on > 0) months.push({ i, month: first + k - 1, to, on, interest: monthInterest(rec, on, rateOn(rec.rate_bps, rates, from), from, to), pending: 0 });
     }
     const on = left(i, repaid(() => true), asOf);
     if (on <= 0) return;
@@ -101,20 +103,25 @@ export function interestDetail(rec: LedgerRecord, payments: readonly LedgerPayme
   months.sort((a, b) => a.to.localeCompare(b.to) || a.i - b.i);
   const accrued = months.reduce((t, m) => t + m.interest, 0);
   let paid = state.interestReceived;
-  const count = given.map(() => 0);
   for (const m of months) {
     m.pending = Math.max(0, m.interest - paid);
     paid = Math.max(0, paid - m.interest);
-    if (m.pending) count[m.i]++;
   }
+  // One row for each month of the loan, with all the amounts together.
+  const byMonth = new Map<number, InterestMonth>();
+  for (const m of months) {
+    const row = byMonth.get(m.month) ?? { from: addMonthsIso(start, m.month), to: addMonthsIso(start, m.month + 1), on: 0, interest: 0, pending: 0 };
+    byMonth.set(m.month, { ...row, on: row.on! + m.on, interest: row.interest + m.interest, pending: row.pending + m.pending });
+  }
+  const list = [...byMonth].sort(([a], [b]) => b - a).map(([, row]) => row);
   const same = running.every((r) => r.from === running[0].from);
   return {
     months: Math.max(0, accrued - state.interestReceived),
-    monthCount: Math.max(...count),
+    monthCount: list.filter((m) => m.pending > 0).length,
     days: Math.max(0, daysInterest - paid),
     dayCount: same ? (running[0]?.days ?? 0) : null,
     daysFrom: same ? (running[0]?.from ?? null) : null,
-    list: months.reverse().map(({ from, to, on, interest, pending }) => ({ from, to, on, interest, pending })),
+    list,
     accrued,
     daysInterest,
   };
@@ -246,9 +253,9 @@ export function moneyGroups(rec: Pick<LendingRecord, 'principal' | 'start_date'>
   const entry = (r: LedgerRow, amount: Paise, after: Paise): MoneyEntry => ({ id: r.id, date: r.date, amount, partOf: amount === r.amount ? null : r.amount, after });
   const group = (key: MoneyGroup['key'], list: MoneyEntry[]): MoneyGroup => ({ key, total: list.reduce((t, e) => t + e.amount, 0), rows: list.reverse() });
   return [
-    group('interest', pays.filter((r) => r.interest).map((r) => entry(r, r.interest, r.interestPendingAfter))),
-    group('principal', pays.filter((r) => r.principal).map((r) => entry(r, r.principal, r.principalAfter))),
     group('given', [{ date: rec.start_date, amount: rec.principal, partOf: null, after: rec.principal }, ...rows.filter((r) => r.kind === 'disbursement').map((r) => entry(r, r.amount, r.principalAfter))]),
+    group('principal', pays.filter((r) => r.principal).map((r) => entry(r, r.principal, r.principalAfter))),
+    group('interest', pays.filter((r) => r.interest).map((r) => entry(r, r.interest, r.interestPendingAfter))),
   ];
 }
 

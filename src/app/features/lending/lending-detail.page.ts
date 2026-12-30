@@ -1,4 +1,4 @@
-import { countText, moneyGroups } from '../../shared/domain/lending-interest';
+import { countText, MoneyGroup, moneyGroups } from '../../shared/domain/lending-interest';
 import { ThumbComponent } from '../../shared/ui/thumb.component';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -18,6 +18,7 @@ import { FinanceFilesComponent } from '../money/shared/finance-files.component';
 import { FinanceFilesService } from '../money/shared/finance-files.service';
 import { FinSheetComponent, parseRateBps, rateText, rupeesText } from '../money/shared/fin-ui';
 import { csvAmount, financePdf, pdfInr, saveExport } from '../money/shared/finance-export';
+import { LendingShareComponent } from './lending-share.component';
 import { LendingItem, LendingService, PaymentInput } from './lending.service';
 import { PaidFromComponent } from '../money/shared/paid-from.component';
 import { PAY_CASH, PAY_NONE, PaymentLinkService, PaySource } from '../money/shared/payment-link.service';
@@ -40,14 +41,14 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
 
 /** One lending or borrowing record: balances, payments, rate changes, EMI plan and change history. */
 const GROUP_WORDS = {
-  interest: { lent: 'Interest received', borrowed: 'Interest paid', tile: 'green', icon: 'trending-up-outline' },
-  principal: { lent: 'Principal received', borrowed: 'Principal repaid', tile: 'violet', icon: 'arrow-down-outline' },
-  given: { lent: 'Money lent', borrowed: 'Money borrowed', tile: 'amber', icon: 'arrow-up-outline' },
+  interest: { tab: 'Interest', tabBorrowed: 'Interest', lent: 'Interest received', borrowed: 'Interest paid', tile: 'green', icon: 'trending-up-outline' },
+  principal: { tab: 'Principal', tabBorrowed: 'Principal', lent: 'Principal received', borrowed: 'Principal repaid', tile: 'violet', icon: 'arrow-down-outline' },
+  given: { tab: 'Money lent', tabBorrowed: 'Borrowed', lent: 'Money lent', borrowed: 'Money borrowed', tile: 'amber', icon: 'arrow-up-outline' },
 } as const;
 
 @Component({
   selector: 'nx-lending-detail',
-  imports: [ThumbComponent, IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe, FinSheetComponent, FinanceFilesComponent, PaidFromComponent, ReceiptSheetComponent],
+  imports: [LendingShareComponent, ThumbComponent, IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe, FinSheetComponent, FinanceFilesComponent, PaidFromComponent, ReceiptSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -83,6 +84,9 @@ const GROUP_WORDS = {
           <div class="actions">
             @if (!r.closed_on) {
               <button class="nx-btn" type="button" (click)="openPay()"><ion-icon name="add-circle-outline"></ion-icon> {{ lent ? 'Record payment received' : 'Record repayment' }}</button>
+            }
+            @if (lent && it.sum.status !== 'settled') {
+              <button class="nx-btn outline" type="button" (click)="sharing.set(true)"><ion-icon name="logo-whatsapp"></ion-icon> Send interest details</button>
             }
             <div class="nx-grid-2">
               <button class="nx-btn outline sm" type="button" (click)="openRate()"><ion-icon name="trending-up-outline"></ion-icon> Change rate</button>
@@ -120,10 +124,14 @@ const GROUP_WORDS = {
             </section>
           }
 
-          @for (g of groups(); track g.key) {
+          <div class="nx-segment money" role="tablist" aria-label="Money lent, principal and interest">
+            @for (g of groups(); track g.key) {
+              <button type="button" role="tab" [class.active]="tab() === g.key" [attr.aria-selected]="tab() === g.key" (click)="tab.set(g.key)">{{ lent ? words[g.key].tab : words[g.key].tabBorrowed }}<small>{{ g.total | inr }}</small></button>
+            }
+          </div>
+          @if (shown(); as g) {
             @let w = words[g.key];
-            <div class="nx-section-head"><h2>{{ lent ? w.lent : w.borrowed }}</h2><b class="gsum">{{ g.total | inr }}</b></div>
-            <div class="nx-list">
+            <div class="nx-list" role="tabpanel" [attr.aria-label]="lent ? w.lent : w.borrowed">
               @for (p of g.rows; track $index) {
                 <button type="button" class="nx-row pay" (click)="openPayment(p.id)" [disabled]="!p.id">
                   <nx-thumb [src]="photos.photoOf('lending_payment', p.id)"><span [class]="'nx-tile ' + w.tile"><ion-icon [name]="w.icon"></ion-icon></span></nx-thumb>
@@ -294,6 +302,8 @@ const GROUP_WORDS = {
         </nx-fin-sheet>
       }
 
+      @if (sharing() && item(); as it) { <nx-lending-share [items]="[it]" (closed)="sharing.set(false)" /> }
+
       @if (sheet() === 'export') {
         <nx-fin-sheet title="Export statement" (closed)="sheet.set(null)">
           <button class="nx-btn" type="button" (click)="export('pdf')" [disabled]="busy()"><ion-icon name="document-text-outline"></ion-icon> PDF statement</button>
@@ -328,7 +338,8 @@ const GROUP_WORDS = {
     h2 { font: 600 15px var(--nx-font-display); margin: 0; }
     .pay { width: 100%; text-align: left; border: 0; font: inherit; color: inherit; cursor: pointer; }
     .pay:disabled { cursor: default; opacity: 1; }
-    .gsum { font: 600 14px var(--nx-font-display); }
+    .money button { min-width: 0; }
+    .money small { display: block; font: 500 11.5px var(--nx-font-body); font-variant-numeric: tabular-nums; }
     .none { padding: 4px 2px; }
     .trail small { display: flex; align-items: center; justify-content: flex-end; gap: 2px; font: 400 11px var(--nx-font-body); color: var(--nx-muted); }
     .tbl { padding: 8px 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -373,6 +384,8 @@ export class LendingDetailPage implements OnInit {
     return it ? moneyGroups(it.rec, it.sum.state.rows) : [];
   });
   readonly words = GROUP_WORDS;
+  readonly tab = signal<MoneyGroup['key']>('given');
+  readonly shown = computed(() => this.groups().find((g) => g.key === this.tab()));
   readonly emi = computed(() => {
     const r = this.item()?.rec;
     return r ? emiSchedule(r) : [];
@@ -380,6 +393,7 @@ export class LendingDetailPage implements OnInit {
   readonly personKey = computed(() => (this.item()?.rec.person_name ?? '').trim().toLowerCase().replace(/\s+/g, ' '));
 
   readonly sheet = signal<Sheet>(null);
+  readonly sharing = signal(false);
   readonly viewing = signal<LendingPayment | null>(null);
   readonly receipt = signal<string | null>(null);
   /** The payment being corrected in the sheet; null while adding a new one. */
@@ -598,6 +612,7 @@ export class LendingDetailPage implements OnInit {
     try {
       const note = await this.store(it, { kind: 'payment', paidOn: f.date, amount: amount!, principal: principal!, interest: interest!, method: f.mode, reference: f.reference, notes: f.notes, source: f.source });
       if (note === null) return;
+      this.tab.set(interest ? 'interest' : 'principal');
       this.sheet.set(null);
       const after = this.item();
       await this.toast.show((after?.rec.closed_on ? 'Payment saved · fully settled' : `Payment saved · ${formatInr(after?.sum.state.totalDue ?? 0)} left`) + note, 'success');
@@ -622,6 +637,7 @@ export class LendingDetailPage implements OnInit {
       if (it.rec.closed_on && !edit) await this.svc.close(it.rec, null);
       const note = await this.store(it, { kind: 'disbursement', paidOn: f.date, amount: amount!, principal: amount!, interest: 0, method: f.mode, notes: f.notes, source: f.source });
       if (note === null) return;
+      this.tab.set('given');
       this.sheet.set(null);
       await this.toast.show((edit ? 'Changes saved' : 'Amount added') + note, 'success');
     } catch (e) {

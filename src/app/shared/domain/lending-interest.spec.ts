@@ -47,9 +47,19 @@ describe('interest by month and by day', () => {
     const more: LedgerPayment = { kind: 'disbursement', paid_on: '2026-04-27', amount: L, principal_part: L, interest_part: 0 };
     const x = at('2026-12-30', r, [more, pay('2026-06-23', 49_500_00)]);
     expect([x.months, x.monthCount, x.accrued]).toEqual([1_08_000_00, 6, 1_57_500_00]);
-    expect(x.list.slice(0, 2).map((m) => [m.from, m.to, m.on, m.interest])).toEqual([['2026-11-27', '2026-12-27', L, 4_500_00], ['2026-11-22', '2026-12-22', 3 * L, 13_500_00]]);
+    expect(x.list.map((m) => m.interest)).toEqual([...Array(8).fill(18_000_00), 13_500_00]);
+    expect(x.list[0]).toEqual({ from: '2026-11-22', to: '2026-12-22', on: 4 * L, interest: 18_000_00, pending: 18_000_00 });
+    // The amount given on the 27th joins its row when its own month is finished.
+    expect(at('2026-12-26', r, [more]).list[0]).toMatchObject({ from: '2026-11-22', on: 3 * L, interest: 13_500_00 });
     expect([x.dayCount, x.daysFrom]).toEqual([null, null]);
     expect(at('2026-12-26', r, [more]).accrued).toBe(1_53_000_00);
+  });
+
+  it('shows one total for the month when several amounts were lent', () => {
+    const more = (paid_on: string): LedgerPayment => ({ kind: 'disbursement', paid_on, amount: L, principal_part: L, interest_part: 0 });
+    const x = at('2026-12-30', rec({ principal: 3 * L, rate_bps: 450, start_date: '2026-03-22', schedule: 'one_time' }), [more('2026-04-26'), more('2026-09-22'), pay('2026-12-29', 1_58_500_00)]);
+    expect(x.list.map((m) => m.interest)).toEqual([22_500_00, 22_500_00, 22_500_00, 18_000_00, 18_000_00, 18_000_00, 18_000_00, 18_000_00, 13_500_00]);
+    expect([x.accrued, x.months, x.monthCount, x.list[0].on, x.list[0].pending]).toEqual([1_71_000_00, 12_500_00, 1, 5 * L, 12_500_00]);
   });
 
   it('never leaves paise, whatever changes in the middle of a month', () => {
@@ -107,7 +117,7 @@ describe('the owner\'s month-by-month summary', () => {
   it('lists interest, principal and money lent apart', () => {
     const more: LedgerPayment = { kind: 'disbursement', paid_on: '2026-02-20', amount: L, principal_part: L, interest_part: 0 };
     const { sum } = summariseByMonth(loan(), [pay('2026-02-15', 1_850_00, 150_00), more, pay('2026-03-15', 2_000_00)], [], '2026-03-25');
-    const [interest, principal, given] = moneyGroups(loan(), sum.state.rows);
+    const [given, principal, interest] = moneyGroups(loan(), sum.state.rows);
     expect(interest).toMatchObject({ total: sum.state.interestReceived, rows: [{ date: '2026-03-15', amount: 2_000_00, partOf: null }, { date: '2026-02-15', amount: 1_850_00, partOf: 2_000_00, after: 150_00 }] });
     expect(principal).toMatchObject({ total: sum.state.principalReceived, rows: [{ date: '2026-02-15', amount: 150_00, partOf: 2_000_00, after: L - 150_00 }] });
     expect(given).toMatchObject({ total: sum.state.disbursed, rows: [{ date: '2026-02-20', amount: L, after: 2 * L - 150_00 }, { date: '2026-01-15', amount: L }] });
