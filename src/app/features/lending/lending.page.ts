@@ -54,7 +54,7 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
             <div><span>Interest {{ tab() === 'borrowed' ? 'paid' : 'received' }}</span><b>{{ t.interestReceived | inr }}</b></div>
             <div><span>Interest expected</span><b>{{ t.interestExpected | inr }}</b></div>
             <div><span>Interest pending (full months)</span><b>{{ pendingInt().months | inr }}</b></div>
-            <div><span>Interest of running days</span><b>{{ pendingInt().days | inr }}</b></div>
+            <div><span>Running days (not added)</span><b>{{ pendingInt().days | inr }}</b></div>
           </div>
           @if (t.overdueCount) { <span class="warn"><ion-icon name="alert-circle-outline"></ion-icon> {{ t.overdueCount }} overdue · {{ t.overdue | inr }}</span> }
         </section>
@@ -95,7 +95,7 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
                 <nx-thumb [src]="photos.photoOf('lending_record', i.rec.id)"><span [class]="'nx-tile ' + tone(i.sum.status)"><b>{{ initials(i.rec.person_name) }}</b></span></nx-thumb>
                 <span class="body">
                   <span class="title">{{ i.rec.person_name }}</span>
-                  <span class="sub">{{ i.rec.principal | inr }} · {{ rate(i.rec.rate_bps, i.rec.frequency) }} · since {{ i.rec.start_date | shortDate }}</span>
+                  <span class="sub">{{ i.rec.principal | inr }} · {{ rate(i.sum.state.rate_bps, i.rec.frequency) }} · since {{ i.rec.start_date | shortDate }}</span>
                   <span class="sub">
                     <span [class]="'nx-pill ' + pill(i.sum.status)">{{ statusLabel[i.sum.status] }}</span>
                     @if (i.sum.overdueAmount) { {{ i.sum.overdueAmount | inr }} overdue }
@@ -104,8 +104,7 @@ const STATUS_LABEL: Record<LendingStatus, string> = { settled: 'Settled', overdu
                 </span>
                 <span class="trail">{{ i.sum.state.totalDue | inr }}
                   @if (i.int.months) { <small>{{ count(i.int.monthCount, 'month') }} int. {{ i.int.months | inr }}</small> }
-                  @if (i.int.days) { <small>{{ count(i.int.dayCount, 'day') }} int. {{ i.int.days | inr }}</small> }
-                  @if (!i.sum.state.interestPending) { <small>principal</small> }
+                  @if (!i.int.months) { <small>principal</small> }
                 </span>
               </a>
             } @empty {
@@ -248,22 +247,19 @@ export class LendingPage implements OnInit {
     try {
       if (kind === 'csv') {
         await saveExport('csv', name, [
-          ['Type', 'Person', 'Mobile', 'Start', 'Due', 'Rate', 'Amount given (INR)', 'Principal received (INR)', 'Interest received (INR)', 'Principal outstanding (INR)', 'Interest pending (INR)', 'of it: full months (INR)', 'of it: running days (INR)', 'Running days', 'Overdue (INR)', 'Status'],
+          ['Type', 'Person', 'Mobile', 'Start', 'Due', 'Rate', 'Amount given (INR)', 'Principal received (INR)', 'Interest received (INR)', 'Principal outstanding (INR)', 'Interest pending, full months (INR)', 'Overdue (INR)', 'Status'],
           ...items.map((i) => [
             i.rec.kind === 'lent' ? 'Lent' : 'Borrowed',
             i.rec.person_name,
             i.rec.mobile ?? '',
             i.rec.start_date,
             i.rec.due_date ?? '',
-            rateLabel(i.rec.rate_bps, i.rec.frequency),
+            rateLabel(i.sum.state.rate_bps, i.rec.frequency),
             csvAmount(i.sum.state.disbursed),
             csvAmount(i.sum.state.principalReceived),
             csvAmount(i.sum.state.interestReceived),
             csvAmount(i.sum.state.principalOutstanding),
-            csvAmount(i.sum.state.interestPending),
             csvAmount(i.int.months),
-            csvAmount(i.int.days),
-            String(i.int.dayCount),
             csvAmount(i.sum.overdueAmount),
             STATUS_LABEL[i.sum.status],
           ]),
@@ -282,7 +278,7 @@ export class LendingPage implements OnInit {
         const rowsOf = (k: LendingKind) =>
           items
             .filter((i) => i.rec.kind === k)
-            .map((i) => [i.rec.person_name, rateLabel(i.rec.rate_bps, i.rec.frequency), pdfInr(i.sum.state.disbursed), pdfInr(i.sum.state.principalReceived + i.sum.state.interestReceived), pdfInr(i.sum.state.totalDue), STATUS_LABEL[i.sum.status]]);
+            .map((i) => [i.rec.person_name, rateLabel(i.sum.state.rate_bps, i.rec.frequency), pdfInr(i.sum.state.disbursed), pdfInr(i.sum.state.principalReceived + i.sum.state.interestReceived), pdfInr(i.sum.state.totalDue), STATUS_LABEL[i.sum.status]]);
         const blob = await financePdf('Lending & interest report', `As of ${todayIso()}`, [
           {
             title: 'Summary',

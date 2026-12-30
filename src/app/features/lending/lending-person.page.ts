@@ -25,11 +25,12 @@ import { LendingService } from './lending.service';
             <span class="lbl">{{ p.kind === 'lent' ? 'Still to collect from' : 'Still owed to' }} {{ p.name }}</span>
             <b class="big">{{ p.principalOutstanding + p.interestPending | inr }}</b>
             <div class="grid">
+              <div class="wide"><span>Rate of interest</span><b>{{ rates() }}</b></div>
               <div><span>{{ p.kind === 'lent' ? 'Total lent' : 'Total borrowed' }}</span><b>{{ p.given | inr }}</b></div>
               <div><span>Principal {{ p.kind === 'lent' ? 'received' : 'repaid' }}</span><b>{{ p.principalReceived | inr }}</b></div>
               <div><span>Interest {{ p.kind === 'lent' ? 'received' : 'paid' }}</span><b>{{ p.interestReceived | inr }}</b></div>
               <div><span>Interest pending (full months)</span><b>{{ pendingInt().months | inr }}</b></div>
-              @if (pendingInt().days) { <div class="wide"><span>Interest of running days, counted apart</span><b>{{ pendingInt().days | inr }}</b></div> }
+              @if (pendingInt().days) { <div class="wide"><span>Interest of running days (not added)</span><b>{{ pendingInt().days | inr }}</b></div> }
             </div>
             @if (p.overdue) { <span class="warn"><ion-icon name="alert-circle-outline"></ion-icon> {{ p.overdue | inr }} overdue</span> }
           </section>
@@ -41,11 +42,10 @@ import { LendingService } from './lending.service';
                 <nx-thumb [src]="photos.photoOf('lending_record', i.rec.id)"><span class="nx-tile violet"><ion-icon name="cash-outline"></ion-icon></span></nx-thumb>
                 <span class="body">
                   <span class="title">{{ i.rec.principal | inr }} · {{ i.rec.start_date | shortDate }}</span>
-                  <span class="sub">{{ rate(i.rec.rate_bps, i.rec.frequency) }}@if (i.rec.closed_on) { · settled }@else if (i.sum.nextDue) { · next {{ i.sum.nextDue | shortDate }} }</span>
+                  <span class="sub">{{ rate(i.sum.state.rate_bps, i.rec.frequency) }}@if (i.rec.closed_on) { · settled }@else if (i.sum.nextDue) { · next {{ i.sum.nextDue | shortDate }} }</span>
                 </span>
                 <span class="trail">{{ i.sum.state.totalDue | inr }}
                   @if (i.int.months) { <small>{{ count(i.int.monthCount, 'month') }} int. {{ i.int.months | inr }}</small> }
-                  @if (i.int.days) { <small>{{ count(i.int.dayCount, 'day') }} int. {{ i.int.days | inr }}</small> }
                 </span>
               </a>
             }
@@ -83,6 +83,12 @@ export class LendingPersonPage implements OnInit {
     [...this.svc.ofPerson(this.key(), this.kind())].sort((a, b) => b.rec.start_date.localeCompare(a.rec.start_date) || b.rec.created_at.localeCompare(a.rec.created_at)),
   );
   readonly count = countText;
+  /** Rates in force on the open records (all of them when everything is settled). */
+  readonly rates = computed(() => {
+    const mine = this.items().filter((i) => i.rec.kind === this.report()?.kind);
+    const open = mine.filter((i) => i.sum.status !== 'settled');
+    return [...new Set((open.length ? open : mine).map((i) => rateLabel(i.sum.state.rate_bps, i.rec.frequency)))].join(' · ');
+  });
   /** Of the records the totals are about (one kind: lent or borrowed). */
   readonly pendingInt = computed(() => sumInterest(this.items().filter((i) => i.rec.kind === this.report()?.kind).map((i) => i.int)));
   readonly report = computed(() => personReports(this.items())[0] ?? null);

@@ -3,8 +3,8 @@ import { computed, inject, Injectable } from '@angular/core';
 import { DataGateway } from '../../core/data/data-gateway';
 import { DataStore } from '../../core/state/data-store';
 import { todayIso } from '../../shared/domain/day-math';
-import { InterestDetail, interestDetail } from '../../shared/domain/lending-interest';
-import { ledger, LedgerState, LendingSummary, lendingTotals, personKey, personReports, summarise } from '../../shared/domain/lending';
+import { InterestDetail, interestDetail, summariseByMonth } from '../../shared/domain/lending-interest';
+import { ledger, LedgerPayment, LedgerState, LendingSummary, lendingTotals, personKey, personReports } from '../../shared/domain/lending';
 import { FinanceAuditEntry, IsoDate, LendingKind, LendingPayment, LendingRateChange, LendingRecord, NewRow, Paise, PayMode } from '../../shared/models/domain';
 import { CalendarService } from '../calendar/calendar.service';
 import { FinanceFilesService } from '../money/shared/finance-files.service';
@@ -12,8 +12,9 @@ import { LinkResult, PaymentLinkInput, PaymentLinkService, PaySource } from '../
 
 export interface LendingItem {
   rec: LendingRecord;
+  /** Month by month: the running month's days are in none of its amounts. */
   sum: LendingSummary;
-  /** Pending interest: finished months, and the running month's days apart. */
+  /** Pending interest by month, and the running month's days apart. */
   int: InterestDetail;
 }
 
@@ -53,8 +54,7 @@ export class LendingService {
     return this.records().map((rec) => {
       const pays = this.paymentsOf(rec.id);
       const rates = this.ratesOf(rec.id);
-      const sum = summarise(rec, pays, rates, today);
-      return { rec, sum, int: interestDetail(rec, pays, rates, sum.state) };
+      return { rec, ...summariseByMonth(rec, pays, rates, today) };
     });
   });
   readonly lentTotals = computed(() => lendingTotals(this.items(), 'lent'));
@@ -150,10 +150,10 @@ export class LendingService {
       bank_account_id: link.bank_account_id,
       transaction_id: link.transaction_id,
     };
-    const after = ledger(rec, [...this.paymentsOf(rec.id), { ...draft, created_at: new Date().toISOString() }], this.ratesOf(rec.id), p.paidOn);
+    const after = this.balanceAfter(rec, [...this.paymentsOf(rec.id), { ...draft, created_at: new Date().toISOString() }], p.paidOn);
     let saved: LendingPayment;
     try {
-      saved = await this.store.lendingPayments.add({ ...draft, principal_after: after.principalOutstanding, interest_pending_after: after.interestPending });
+      saved = await this.store.lendingPayments.add({ ...draft, ...after });
     } catch (e) {
       await this.links.unlink(link).catch(() => undefined);
       throw e;
@@ -166,6 +166,12 @@ export class LendingService {
   /** Account / card label for a payment ("HDFC Bank ••4521", "Cash"). */
   paidFrom(p: LendingPayment | null | undefined): string {
     return this.links.label(p);
+  }
+
+  /** The balance stored with a payment (and printed on its receipt): interest of finished months only. */
+  private balanceAfter(rec: LendingRecord, pays: readonly LedgerPayment[], on: IsoDate): Pick<LendingPayment, 'principal_after' | 'interest_pending_after'> {
+    const s = ledger(rec, pays, this.ratesOf(rec.id), on);
+    return { principal_after: s.principalOutstanding, interest_pending_after: interestDetail(rec, pays, this.ratesOf(rec.id), s).months };
   }
 
   /** The payments of a record as they would be with `cur` changed to `p`. */
@@ -195,7 +201,6 @@ export class LendingService {
     const before = this.stateOn(rec, today).totalDue;
     const pays = this.withEdit(cur, p);
     const { amount, principal_part, interest_part } = pays.find((x) => x.id === cur.id)!;
-    const after = ledger(rec, pays, this.ratesOf(rec.id), p.paidOn);
     let saved = await this.store.lendingPayments.patch(cur.id, {
       paid_on: p.paidOn,
       amount,
@@ -204,8 +209,7 @@ export class LendingService {
       method: p.method,
       reference: (p.reference ?? cur.reference ?? '').trim(),
       notes: p.notes.trim(),
-      principal_after: after.principalOutstanding,
-      interest_pending_after: after.interestPending,
+      ...this.balanceAfter(rec, pays, p.paidOn),
     });
     const link = await this.links.sync(cur, this.movement(rec, p));
     if (link.transaction_id !== cur.transaction_id || link.bank_account_id !== cur.bank_account_id) {

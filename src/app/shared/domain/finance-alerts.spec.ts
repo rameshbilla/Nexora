@@ -31,8 +31,8 @@ describe('finance alerts', () => {
   it('reminds to collect lent money and to repay borrowed money, per category switch', () => {
     const d = lendingReminderDrafts([loan(), loan({ id: 'l2', kind: 'borrowed', person_name: 'Anil' })], [], [], DEFAULT_FINANCE_ALERTS, [3, 0], '2026-12-15', now);
     expect(d.map((x) => x.title)).toEqual(['Collect from Ravi · due in 3 days', 'Collect from Ravi · due today', 'Repay Anil · due in 3 days', 'Repay Anil · due today']);
-    // ₹10,000 at 2% a month from 1 Nov to 20 Dec: ₹200 + ₹200 × 19/31
-    expect(d[0].amount).toBe(10_000_00 + 200_00 + Math.round((200_00 * 19) / 31));
+    // ₹10,000 at 2% a month from 1 Nov to 20 Dec: ₹200 for the finished month (running days are not added)
+    expect(d[0].amount).toBe(10_000_00 + 200_00);
     const off = lendingReminderDrafts([loan(), loan({ id: 'l2', kind: 'borrowed' })], [], [], { ...DEFAULT_FINANCE_ALERTS, repayment_due: false }, [0], '2026-12-15', now);
     expect(off.every((x) => x.entity_id === 'l1')).toBe(true);
   });

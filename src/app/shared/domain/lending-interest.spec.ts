@@ -1,4 +1,5 @@
-import { interestDetail, sumInterest } from './lending-interest';
+import { LendingRecord } from '../models/domain';
+import { interestDetail, summariseByMonth, sumInterest } from './lending-interest';
 import { ledger, LedgerPayment, LedgerRate, LedgerRecord } from './lending';
 
 const L = 100_000_00; // ₹1,00,000
@@ -43,5 +44,41 @@ describe('interest by month and by day', () => {
 
   it('adds records up', () => {
     expect(sumInterest([{ months: 1, days: 2 }, { months: 3, days: 4 }])).toEqual({ months: 4, days: 6 });
+  });
+});
+
+describe('the owner\'s month-by-month summary', () => {
+  const loan = (over: Partial<LedgerRecord> = {}) => ({ ...rec(over), closed_on: null }) as LendingRecord;
+
+  it('leaves the running days out of every amount', () => {
+    const { sum, int } = summariseByMonth(loan(), [], [], '2026-03-25');
+    expect(sum.state).toMatchObject({ interestPending: 4_000_00, interestAccrued: 4_000_00, totalDue: L + 4_000_00 });
+    expect(sum).toMatchObject({ overdueAmount: 4_000_00, expectedInterest: 4_000_00, nextDue: '2026-04-15' });
+    expect(int.days).toBeGreaterThan(0);
+  });
+
+  it('does not change from day to day within a month', () => {
+    const due = (d: string) => summariseByMonth(loan(), [], [], d).sum.state.totalDue;
+    expect([due('2026-02-14'), due('2026-02-15'), due('2026-03-01'), due('2026-03-14'), due('2026-03-15')]).toEqual([L, L + 2_000_00, L + 2_000_00, L + 2_000_00, L + 4_000_00]);
+  });
+
+  it('shows the balance after an older payment by finished months', () => {
+    const { sum } = summariseByMonth(loan(), [pay('2026-02-25', 1_500_00)], [], '2026-05-01');
+    expect(sum.state.rows[0]).toMatchObject({ interestDueBefore: 2_000_00, interestPendingAfter: 500_00, principalAfter: L });
+  });
+
+  it('keeps an early payment as interest in advance and leaves the principal alone', () => {
+    const p = [pay('2026-02-20', 4_000_00)];
+    const now = summariseByMonth(loan(), p, [], '2026-02-25').sum;
+    expect(now.state).toMatchObject({ principalOutstanding: L, interestPending: 0, interestAdvance: 2_000_00, totalDue: L });
+    expect(now.status).not.toBe('overdue');
+    expect(summariseByMonth(loan(), p, [], '2026-03-20').sum.state).toMatchObject({ interestPending: 0, interestAdvance: 0 });
+    expect(summariseByMonth(loan(), p, [], '2026-04-16').sum.state.interestPending).toBe(2_000_00);
+  });
+
+  it('counts finished months for a loan repaid at once, before and after its due date', () => {
+    const r = loan({ schedule: 'one_time', due_date: '2026-03-25' });
+    expect(summariseByMonth(r, [], [], '2026-03-20').sum.nextAmount).toBe(L + 4_000_00);
+    expect(summariseByMonth(r, [], [], '2026-04-02').sum).toMatchObject({ status: 'overdue', overdueAmount: L + 4_000_00 });
   });
 });

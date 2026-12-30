@@ -1,7 +1,8 @@
 import { IsoDate, LendingPayment, LendingRateChange, LendingRecord, Paise } from '../models/domain';
 import { DueEvent } from './calendar-events';
 import { addMonthsIso } from './day-math';
-import { emiSchedule, summarise } from './lending';
+import { emiSchedule } from './lending';
+import { summariseByMonth } from './lending-interest';
 import { formatInr } from './money';
 
 /**
@@ -43,7 +44,7 @@ export function lendingDueEvents(
       out.push({ ...base, id: `lend-closed-${r.id}`, date: r.closed_on, title: `Settled with ${name}`, subtitle: lent ? 'Lending closed' : 'Loan closed', amount: null, status: 'paid', paidOn: r.closed_on });
     }
 
-    const sum = summarise(r, mine, myRates, today);
+    const { sum } = summariseByMonth(r, mine, myRates, today);
     if (sum.status === 'settled') continue;
     const dueTitle = lent ? `Collect from ${name}` : `Repay ${name}`;
 

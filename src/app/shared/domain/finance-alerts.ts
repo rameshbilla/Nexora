@@ -1,7 +1,8 @@
 import { ChitFund, ChitInstallment, FinanceAlertPrefs, IsoDate, LendingRecord } from '../models/domain';
 import { chitSchedule } from './chit';
 import { addDaysIso } from './day-math';
-import { LedgerPayment, LedgerRate, summarise } from './lending';
+import { LedgerPayment, LedgerRate } from './lending';
+import { summariseByMonth } from './lending-interest';
 import { ReminderDraft } from './reminders';
 
 /**
@@ -109,7 +110,7 @@ export function lendingReminderDrafts(
     if (r.deleted_at || r.closed_on || !r.reminders_on) continue;
     const lent = r.kind === 'lent';
     if (lent ? !prefs.lending_collection : !prefs.repayment_due) continue;
-    const sum = summarise(
+    const { sum } = summariseByMonth(
       r,
       payments.filter((p) => p.record_id === r.id),
       rates.filter((x) => x.record_id === r.id),

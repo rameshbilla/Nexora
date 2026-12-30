@@ -31,7 +31,7 @@ import { chitSummary } from './chit';
 import { chitName } from './chit-calendar';
 import { addDaysIso, addMonthsIso, daysInMonth, diffDays } from './day-math';
 import { CATEGORY_INFO, daysAway, EVENT_CATEGORIES, eventTitle, expand, lastOccurrence, nextOccurrence, Occurrence } from './events';
-import { summarise } from './lending';
+import { summariseByMonth } from './lending-interest';
 import { formatInr } from './money';
 import { coverEnd } from './warranty';
 
@@ -352,7 +352,7 @@ function chitDocs(d: AppSearchData, today: IsoDate): Doc[] {
 
 function lendingDocs(d: AppSearchData, today: IsoDate): Doc[] {
   return live(d.lending).map((r) => {
-    const s = summarise(r, d.lendingPayments.filter((p) => p.record_id === r.id), d.lendingRates.filter((x) => x.record_id === r.id), today);
+    const { sum: s } = summariseByMonth(r, d.lendingPayments.filter((p) => p.record_id === r.id), d.lendingRates.filter((x) => x.record_id === r.id), today);
     const verb = r.kind === 'lent' ? 'Lent to' : 'Borrowed from';
     const owes = r.kind === 'lent' ? `${r.person_name} owes you` : `You owe ${r.person_name}`;
     const detail = r.closed_on
