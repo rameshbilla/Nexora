@@ -273,21 +273,6 @@ function daysUntil(iso: string): number {
           </section>
         }
 
-        @if (recent().length) {
-          <section aria-label="Recent transactions">
-            <div class="nx-section-head"><h2>Recent Transactions</h2><a routerLink="/tabs/finance">See All</a></div>
-            <div class="nx-card recent">
-              @for (t of recent(); track t.id) {
-                <a class="rt" [routerLink]="['/finance/transactions', t.id]">
-                  <nx-txn-icon [bank]="finance.describe(t).bank" [icon]="t.direction === 'credit' ? 'arrow-down-outline' : 'bag-handle-outline'" [color]="t.direction === 'credit' ? 'green' : 'violet'" [direction]="t.direction" />
-                  <span class="rb"><b>{{ finance.describe(t).label }}</b><small class="nx-muted">{{ t.txn_at | shortDate }} · {{ finance.categoryName(t.category_id) }}</small></span>
-                  <b class="ra" [class.nx-in]="t.direction === 'credit'" [class.nx-out]="t.direction === 'debit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ hidden() ? '•••' : (t.amount | inr) }}</b>
-                </a>
-              }
-            </div>
-          </section>
-        }
-
         @if (finance.suggested().length > 0) {
           <a class="nx-banner info" routerLink="/review">
             <ion-icon name="sparkles"></ion-icon>
@@ -369,6 +354,21 @@ function daysUntil(iso: string): number {
           </span>
           <ion-icon name="chevron-forward" class="nx-muted"></ion-icon>
         </a>
+
+        @if (recent().length) {
+          <section aria-label="Recent transactions">
+            <div class="nx-section-head"><h2>Recent Transactions</h2><a routerLink="/tabs/finance">See All</a></div>
+            <div class="nx-card recent">
+              @for (t of recent(); track t.id) {
+                <a class="rt" [routerLink]="['/finance/transactions', t.id]">
+                  <nx-txn-icon [bank]="finance.describe(t).bank" [icon]="t.direction === 'credit' ? 'arrow-down-outline' : 'bag-handle-outline'" [color]="t.direction === 'credit' ? 'green' : 'violet'" [direction]="t.direction" />
+                  <span class="rb"><b>{{ finance.describe(t).label }}</b><small class="nx-muted">{{ t.txn_at | shortDate }} · {{ finance.categoryName(t.category_id) }}</small></span>
+                  <b class="ra" [class.nx-in]="t.direction === 'credit'" [class.nx-out]="t.direction === 'debit'">{{ t.direction === 'credit' ? '+' : '−' }}{{ hidden() ? '•••' : (t.amount | inr) }}</b>
+                </a>
+              }
+            </div>
+          </section>
+        }
       </main>
       @if (adding()) { <nx-quick-add slot="fixed" (closed)="adding.set(false)" /> } @else if (day.popupOpen()) { <nx-today-popup slot="fixed" /> }
     </ion-content>
