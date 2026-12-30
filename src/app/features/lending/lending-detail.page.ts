@@ -1,4 +1,4 @@
-import { countText } from '../../shared/domain/lending-interest';
+import { countText, moneyGroups } from '../../shared/domain/lending-interest';
 import { ThumbComponent } from '../../shared/ui/thumb.component';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -39,6 +39,12 @@ interface PayForm {
 const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soon', active: 'Active' } as const;
 
 /** One lending or borrowing record: balances, payments, rate changes, EMI plan and change history. */
+const GROUP_WORDS = {
+  interest: { lent: 'Interest received', borrowed: 'Interest paid', tile: 'green', icon: 'trending-up-outline' },
+  principal: { lent: 'Principal received', borrowed: 'Principal repaid', tile: 'violet', icon: 'arrow-down-outline' },
+  given: { lent: 'Money lent', borrowed: 'Money borrowed', tile: 'amber', icon: 'arrow-up-outline' },
+} as const;
+
 @Component({
   selector: 'nx-lending-detail',
   imports: [ThumbComponent, IonContent, IonIcon, RouterLink, BackHeaderComponent, EmptyStateComponent, InrPipe, ShortDatePipe, FinSheetComponent, FinanceFilesComponent, PaidFromComponent, ReceiptSheetComponent],
@@ -114,25 +120,25 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
             </section>
           }
 
-          <div class="nx-section-head"><h2>Payments</h2></div>
-          <div class="nx-list">
-            @for (p of rowsDesc(); track $index) {
-              <button type="button" class="nx-row pay" (click)="openPayment(p)" [disabled]="!p.id">
-                <nx-thumb [src]="photos.photoOf('lending_payment', p.id)"><span [class]="'nx-tile ' + (p.kind === 'disbursement' ? 'amber' : 'green')"><ion-icon [name]="p.kind === 'disbursement' ? 'arrow-up-outline' : 'arrow-down-outline'"></ion-icon></span></nx-thumb>
-                <span class="body">
-                  <span class="title">{{ p.date | shortDate }} · {{ p.kind === 'disbursement' ? (lent ? 'Lent more' : 'Borrowed more') : modeOf(p.id) }}</span>
-                  <span class="sub">
-                    @if (p.kind === 'payment') { Principal {{ p.principal | inr }} · Interest {{ p.interest | inr }} }
-                    @else { Added to principal }
+          @for (g of groups(); track g.key) {
+            @let w = words[g.key];
+            <div class="nx-section-head"><h2>{{ lent ? w.lent : w.borrowed }}</h2><b class="gsum">{{ g.total | inr }}</b></div>
+            <div class="nx-list">
+              @for (p of g.rows; track $index) {
+                <button type="button" class="nx-row pay" (click)="openPayment(p.id)" [disabled]="!p.id">
+                  <nx-thumb [src]="photos.photoOf('lending_payment', p.id)"><span [class]="'nx-tile ' + w.tile"><ion-icon [name]="w.icon"></ion-icon></span></nx-thumb>
+                  <span class="body">
+                    <span class="title">{{ p.date | shortDate }} · {{ g.key !== 'given' ? modeOf(p.id) : !p.id ? 'First amount' : lent ? 'Lent more' : 'Borrowed more' }}</span>
+                    @if (p.partOf) { <span class="sub">Part of a {{ p.partOf | inr }} payment</span> }
+                    <span class="sub">{{ g.key === 'interest' ? 'Interest due' : 'Principal' }} after this: {{ p.after | inr }}</span>
                   </span>
-                  <span class="sub">After: principal {{ p.principalAfter | inr }} · interest due {{ p.interestPendingAfter | inr }}</span>
-                </span>
-                <span class="trail" [class.nx-in]="p.kind === 'payment'">{{ p.amount | inr }}@if (files(p.id)) { <small><ion-icon name="attach-outline"></ion-icon>{{ files(p.id) }}</small> }</span>
-              </button>
-            } @empty {
-              <nx-empty-state icon="receipt-outline" title="No payments yet" [text]="lent ? 'Record each amount received; it is split into interest and principal for you.' : 'Record each repayment you make.'" />
-            }
-          </div>
+                  <span class="trail" [class.nx-in]="g.key !== 'given' && lent">{{ p.amount | inr }}@if (files(p.id)) { <small><ion-icon name="attach-outline"></ion-icon>{{ files(p.id) }}</small> }</span>
+                </button>
+              } @empty {
+                <p class="hint none">{{ g.key === 'interest' ? 'No interest ' : 'No principal ' }}{{ lent ? 'received' : 'paid' }} yet.</p>
+              }
+            </div>
+          }
 
           @if (rates().length) {
             <div class="nx-section-head"><h2>Rate changes</h2></div>
@@ -273,6 +279,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
             <p class="hint">Finance shows {{ fa | inr }} for this payment, but the loan counts {{ p.amount | inr }}. <button type="button" class="link" (click)="openEdit(p, fa)">Use {{ fa | inr }} here too</button></p>
           }
           <button class="nx-btn" type="button" (click)="openEdit(p)"><ion-icon name="create-outline"></ion-icon> {{ p.kind === 'disbursement' ? 'Edit amount' : 'Edit payment' }}</button>
+          @if (p.kind === 'payment' && p.principal_part && !interestFree()) { <button class="nx-btn outline" type="button" (click)="allToInterest(p)">Count the {{ p.principal_part | inr }} principal as interest</button> }
           @if (p.kind === 'payment' && item()?.rec?.kind === 'lent') { <button class="nx-btn outline" type="button" (click)="receipt.set(p.id); viewing.set(null)"><ion-icon name="receipt-outline"></ion-icon> Payment receipt (PDF)</button> }
           <nx-finance-files type="lending_payment" [entityId]="p.id" label="Receipts" />
           @if (confirmPayDelete()) {
@@ -321,6 +328,8 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
     h2 { font: 600 15px var(--nx-font-display); margin: 0; }
     .pay { width: 100%; text-align: left; border: 0; font: inherit; color: inherit; cursor: pointer; }
     .pay:disabled { cursor: default; opacity: 1; }
+    .gsum { font: 600 14px var(--nx-font-display); }
+    .none { padding: 4px 2px; }
     .trail small { display: flex; align-items: center; justify-content: flex-end; gap: 2px; font: 400 11px var(--nx-font-body); color: var(--nx-muted); }
     .tbl { padding: 8px 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
     .tr { display: grid; grid-template-columns: 26px 1.1fr 1fr 1fr 1.1fr; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--nx-line); }
@@ -359,7 +368,11 @@ export class LendingDetailPage implements OnInit {
   readonly payments = computed(() => this.svc.paymentsOf(this.id()));
   /** Rate changes, latest first (ratesOf is oldest first for the interest calculation). */
   readonly rates = computed(() => [...this.svc.ratesOf(this.id())].reverse());
-  readonly rowsDesc = computed(() => [...(this.item()?.sum.state.rows ?? [])].reverse());
+  readonly groups = computed(() => {
+    const it = this.item();
+    return it ? moneyGroups(it.rec, it.sum.state.rows) : [];
+  });
+  readonly words = GROUP_WORDS;
   readonly emi = computed(() => {
     const r = this.item()?.rec;
     return r ? emiSchedule(r) : [];
@@ -432,7 +445,7 @@ export class LendingDetailPage implements OnInit {
   }
 
   rowOf(id: string): LedgerRow | undefined {
-    return this.rowsDesc().find((x) => x.id === id);
+    return this.item()?.sum.state.rows.find((x) => x.id === id);
   }
 
   files(id: string | undefined): number {
@@ -485,6 +498,12 @@ export class LendingDetailPage implements OnInit {
     this.sheet.set(p.kind === 'disbursement' ? 'give' : 'pay');
   }
 
+  /** Opens the payment with its principal part moved to interest, to be checked and saved. */
+  allToInterest(p: LendingPayment): void {
+    this.openEdit(p);
+    this.pf.update((f) => ({ ...f, interest: rupeesText(p.amount), principal: '' }));
+  }
+
   /** What Finance shows, when it is not the amount the loan counts. */
   financeAmount(p: LendingPayment): number | null {
     const a = this.links.enteredAmount(p);
@@ -509,8 +528,8 @@ export class LendingDetailPage implements OnInit {
     this.sheet.set('rate');
   }
 
-  openPayment(row: LedgerRow): void {
-    const p = this.payments().find((x) => x.id === row.id);
+  openPayment(id: string | undefined): void {
+    const p = this.payments().find((x) => x.id === id);
     if (!p) return;
     this.confirmPayDelete.set(false);
     this.viewing.set(p);

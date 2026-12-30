@@ -1,5 +1,5 @@
 import { LendingRecord } from '../models/domain';
-import { interestDetail, summariseByMonth, sumInterest } from './lending-interest';
+import { interestDetail, moneyGroups, summariseByMonth, sumInterest } from './lending-interest';
 import { ledger, LedgerPayment, LedgerRate, LedgerRecord } from './lending';
 
 const L = 100_000_00; // ₹1,00,000
@@ -102,6 +102,15 @@ describe('the owner\'s month-by-month summary', () => {
     expect(now.status).not.toBe('overdue');
     expect(summariseByMonth(loan(), p, [], '2026-03-20').sum.state).toMatchObject({ interestPending: 0, interestAdvance: 0 });
     expect(summariseByMonth(loan(), p, [], '2026-04-16').sum.state.interestPending).toBe(2_000_00);
+  });
+
+  it('lists interest, principal and money lent apart', () => {
+    const more: LedgerPayment = { kind: 'disbursement', paid_on: '2026-02-20', amount: L, principal_part: L, interest_part: 0 };
+    const { sum } = summariseByMonth(loan(), [pay('2026-02-15', 1_850_00, 150_00), more, pay('2026-03-15', 2_000_00)], [], '2026-03-25');
+    const [interest, principal, given] = moneyGroups(loan(), sum.state.rows);
+    expect(interest).toMatchObject({ total: sum.state.interestReceived, rows: [{ date: '2026-03-15', amount: 2_000_00, partOf: null }, { date: '2026-02-15', amount: 1_850_00, partOf: 2_000_00, after: 150_00 }] });
+    expect(principal).toMatchObject({ total: sum.state.principalReceived, rows: [{ date: '2026-02-15', amount: 150_00, partOf: 2_000_00, after: L - 150_00 }] });
+    expect(given).toMatchObject({ total: sum.state.disbursed, rows: [{ date: '2026-02-20', amount: L, after: 2 * L - 150_00 }, { date: '2026-01-15', amount: L }] });
   });
 
   it('is settled by a full settlement with its running days, and stays so', () => {

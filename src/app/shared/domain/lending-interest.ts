@@ -1,6 +1,6 @@
 import { IsoDate, LendingRecord, Paise } from '../models/domain';
 import { addMonthsIso, diffDays, maxIso } from './day-math';
-import { ledger, LedgerPayment, LedgerRate, LedgerRecord, LedgerState, LendingStatus, LendingSummary, periodsFrom, rateOn, summarise } from './lending';
+import { ledger, LedgerPayment, LedgerRate, LedgerRecord, LedgerRow, LedgerState, LendingStatus, LendingSummary, periodsFrom, rateOn, summarise } from './lending';
 
 /**
  * Interest the way people settle it: by finished months only.
@@ -219,6 +219,37 @@ export function summariseByMonth(rec: LendingRecord, payments: readonly LedgerPa
   }
   const status: LendingStatus = overdueAmount > 0 ? 'overdue' : nextDue && diffDays(today, nextDue) <= 7 ? 'due_soon' : 'active';
   return { int, sum: { state, status, nextDue, nextAmount, overdueAmount, expectedInterest } };
+}
+
+export interface MoneyEntry {
+  /** The payment to open; missing for the first amount, which belongs to the record itself. */
+  id?: string;
+  date: IsoDate;
+  /** The part of the payment that belongs to this group. */
+  amount: Paise;
+  /** The whole payment, when only a part of it is in this group. */
+  partOf: Paise | null;
+  /** Interest due (interest group) or principal outstanding (the others) right after it. */
+  after: Paise;
+}
+
+export interface MoneyGroup {
+  key: 'interest' | 'principal' | 'given';
+  total: Paise;
+  /** Latest first. */
+  rows: MoneyEntry[];
+}
+
+/** Interest, principal and the money given, apart. A payment of both is in both, with its own part in each. */
+export function moneyGroups(rec: Pick<LendingRecord, 'principal' | 'start_date'>, rows: readonly LedgerRow[]): MoneyGroup[] {
+  const pays = rows.filter((r) => r.kind === 'payment');
+  const entry = (r: LedgerRow, amount: Paise, after: Paise): MoneyEntry => ({ id: r.id, date: r.date, amount, partOf: amount === r.amount ? null : r.amount, after });
+  const group = (key: MoneyGroup['key'], list: MoneyEntry[]): MoneyGroup => ({ key, total: list.reduce((t, e) => t + e.amount, 0), rows: list.reverse() });
+  return [
+    group('interest', pays.filter((r) => r.interest).map((r) => entry(r, r.interest, r.interestPendingAfter))),
+    group('principal', pays.filter((r) => r.principal).map((r) => entry(r, r.principal, r.principalAfter))),
+    group('given', [{ date: rec.start_date, amount: rec.principal, partOf: null, after: rec.principal }, ...rows.filter((r) => r.kind === 'disbursement').map((r) => entry(r, r.amount, r.principalAfter))]),
+  ];
 }
 
 /** Adds up several records (a person, or the whole Lent tab). */
