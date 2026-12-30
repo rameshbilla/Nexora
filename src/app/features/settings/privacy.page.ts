@@ -4,6 +4,7 @@ import { IonContent, IonIcon } from '@ionic/angular';
 import { environment } from '../../../environments/environment';
 import { ConsentService } from '../../core/consent/consent.service';
 import { BiometricAvailability } from '../../core/native/biometric';
+import { AuthService } from '../../core/auth/auth.service';
 import { AppLockService, LOCK_AFTER_OPTIONS } from '../../core/security/app-lock.service';
 import { SettingsService } from '../../core/settings/settings.service';
 import { ToastService } from '../../core/ui/toast.service';
@@ -32,10 +33,14 @@ import { WidgetService } from '../finance/widget.service';
               </select>
             </div>
           }
+          @if (auth.superAdmin()) {
+          <div class="tg"><span><b>Screenshots are allowed</b><span class="nx-muted">You are signed in as super admin. They stay blocked for everyone else.</span></span></div>
+          } @else {
           <label class="tg">
             <span><b>Hide screen in app switcher</b><span class="nx-muted">Blocks screenshots and previews of financial screens</span></span>
             <input type="checkbox" role="switch" [checked]="s()?.screen_privacy" (change)="save({ screen_privacy: $any($event.target).checked })" />
           </label>
+          }
           <label class="tg">
             <span><b>Amounts on home-screen widget</b><span class="nx-muted">Show this month's spending and budget on the Nexora widget. Off shows "Amounts hidden".</span></span>
             <input type="checkbox" role="switch" [checked]="widget.showAmounts()" (change)="setWidget($any($event.target).checked)" />
@@ -77,6 +82,7 @@ import { WidgetService } from '../finance/widget.service';
 export class PrivacyPage implements OnInit {
   private readonly settings = inject(SettingsService);
   readonly lock = inject(AppLockService);
+  readonly auth = inject(AuthService);
   readonly lockOptions = LOCK_AFTER_OPTIONS;
   readonly widget = inject(WidgetService);
   private readonly consent = inject(ConsentService);

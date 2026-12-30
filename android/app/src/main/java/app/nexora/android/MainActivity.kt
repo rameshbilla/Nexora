@@ -6,6 +6,7 @@ import android.view.WindowManager
 import app.nexora.android.plugins.BiometricPlugin
 import app.nexora.android.plugins.ContactsPlugin
 import app.nexora.android.plugins.DocumentRefPlugin
+import app.nexora.android.plugins.ScreenPrivacyPlugin
 import app.nexora.android.plugins.SecureStorePlugin
 import app.nexora.android.plugins.ShareIntakePlugin
 import app.nexora.android.plugins.TextScanPlugin
@@ -26,6 +27,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(DocumentRefPlugin::class.java)
         registerPlugin(TranslatePlugin::class.java)
         registerPlugin(TextScanPlugin::class.java)
+        registerPlugin(ScreenPrivacyPlugin::class.java)
         if (BuildConfig.SMS_ENABLED) {
             // Only present in the `smsEnabled` flavour (loaded by name so `play` has no SMS code path).
             @Suppress("UNCHECKED_CAST")
@@ -39,6 +41,7 @@ class MainActivity : BridgeActivity() {
         super.onCreate(savedInstanceState)
 
         // Keep financial screens out of screenshots, screen recordings and the recent-apps preview.
+        // ScreenPrivacyPlugin lifts this while a super admin is signed in.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
     }
 
