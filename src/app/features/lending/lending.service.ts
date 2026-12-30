@@ -197,8 +197,7 @@ export class LendingService {
    * to pay is opened again.
    */
   async updatePayment(rec: LendingRecord, cur: LendingPayment, p: PaymentInput): Promise<{ saved: LendingPayment; link: LinkResult }> {
-    const today = todayIso();
-    const before = this.stateOn(rec, today).totalDue;
+    const before = this.owed(rec);
     const pays = this.withEdit(cur, p);
     const { amount, principal_part, interest_part } = pays.find((x) => x.id === cur.id)!;
     let saved = await this.store.lendingPayments.patch(cur.id, {
@@ -215,7 +214,7 @@ export class LendingService {
     if (link.transaction_id !== cur.transaction_id || link.bank_account_id !== cur.bank_account_id) {
       saved = await this.store.lendingPayments.patch(cur.id, { bank_account_id: link.bank_account_id, transaction_id: link.transaction_id });
     }
-    if (rec.closed_on && this.stateOn(rec, today).totalDue > before) await this.store.lendingRecords.patch(rec.id, { closed_on: null });
+    if (rec.closed_on && this.owed(rec) > before) await this.store.lendingRecords.patch(rec.id, { closed_on: null });
     await this.settleIfPaid(rec);
     await this.reschedule();
     return { saved, link };
@@ -257,9 +256,14 @@ export class LendingService {
     return rows.filter((r) => ids.has(r.row_id));
   }
 
-  private async settleIfPaid(rec: LendingRecord): Promise<void> {
+  /** Principal and the interest of finished months, today. */
+  private owed(rec: LendingRecord): Paise {
     const s = this.stateOn(rec, todayIso());
-    if (!rec.closed_on && s.principalOutstanding <= 0 && s.interestPending <= 0) {
+    return s.principalOutstanding + this.interestOf(rec, s).months;
+  }
+
+  private async settleIfPaid(rec: LendingRecord): Promise<void> {
+    if (!rec.closed_on && this.owed(rec) <= 0) {
       await this.store.lendingRecords.patch(rec.id, { closed_on: todayIso() }).catch(() => undefined);
     }
   }

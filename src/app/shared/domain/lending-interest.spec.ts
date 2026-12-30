@@ -10,8 +10,8 @@ const at = (d: string, r = rec(), p: LedgerPayment[] = [], c: LedgerRate[] = [])
 describe('interest by month and by day', () => {
   it('shows finished months and the running days apart', () => {
     const x = at('2026-03-25');
-    expect([x.months, x.monthCount, x.dayCount, x.daysFrom, x.daysInMonth]).toEqual([4_000_00, 2, 10, '2026-03-15', 31]);
-    expect(x.days).toBe(Math.round((2_000_00 * 10) / 31));
+    expect([x.months, x.monthCount, x.dayCount, x.daysFrom]).toEqual([4_000_00, 2, 10, '2026-03-15']);
+    expect(x.days).toBe(645_00);
     expect(x.list.map((m) => [m.from, m.to, m.interest])).toEqual([['2026-02-15', '2026-03-15', 2_000_00], ['2026-01-15', '2026-02-15', 2_000_00]]);
   });
 
@@ -29,10 +29,10 @@ describe('interest by month and by day', () => {
     expect([all.months, all.days]).toEqual([0, all.daysInterest - 100_00]);
   });
 
-  it('always adds up to the pending interest of the ledger', () => {
+  it('adds up to the pending interest of the ledger for compound interest', () => {
     const p = [pay('2026-03-02', 2_500_00, 20_000_00), pay('2026-06-30', 900_00)];
     const c = [{ effective_date: '2026-05-01', rate_bps: 250 }];
-    for (const method of ['simple', 'flat', 'compound', 'reducing'] as const) for (const [frequency, rate_bps] of [['monthly', 200], ['yearly', 2400], ['daily', 7]] as const) for (const start_date of ['2026-01-15', '2026-01-31']) for (const d of ['2026-02-28', '2026-03-31', '2026-07-09']) {
+    for (const method of ['compound'] as const) for (const [frequency, rate_bps] of [['monthly', 200], ['yearly', 2400], ['daily', 7]] as const) for (const start_date of ['2026-01-15', '2026-01-31']) for (const d of ['2026-02-28', '2026-03-31', '2026-07-09']) {
       const r = rec({ method, frequency, rate_bps, start_date });
       const s = ledger(r, p, c, d);
       const x = interestDetail(r, p, c, s);
@@ -40,6 +40,34 @@ describe('interest by month and by day', () => {
       expect(x.list.reduce((t, m) => t + m.pending, 0)).toBe(x.months);
       expect(x.list.reduce((t, m) => t + m.interest, 0) + x.daysInterest).toBe(s.interestAccrued);
     }
+  });
+
+  it('counts each amount in full months from its own date', () => {
+    const r = rec({ principal: 3 * L, rate_bps: 450, start_date: '2026-03-22', schedule: 'one_time' });
+    const more: LedgerPayment = { kind: 'disbursement', paid_on: '2026-04-27', amount: L, principal_part: L, interest_part: 0 };
+    const x = at('2026-12-30', r, [more, pay('2026-06-23', 49_500_00)]);
+    expect([x.months, x.monthCount, x.accrued]).toEqual([1_08_000_00, 6, 1_57_500_00]);
+    expect(x.list.slice(0, 2).map((m) => [m.from, m.to, m.on, m.interest])).toEqual([['2026-11-27', '2026-12-27', L, 4_500_00], ['2026-11-22', '2026-12-22', 3 * L, 13_500_00]]);
+    expect([x.dayCount, x.daysFrom]).toEqual([null, null]);
+    expect(at('2026-12-26', r, [more]).accrued).toBe(1_53_000_00);
+  });
+
+  it('never leaves paise, whatever changes in the middle of a month', () => {
+    const p: LedgerPayment[] = [{ kind: 'disbursement', paid_on: '2026-02-03', amount: 33_333_00, principal_part: 33_333_00, interest_part: 0 }, pay('2026-03-02', 500_00, 151_00)];
+    for (const method of ['simple', 'flat', 'reducing'] as const) for (const [frequency, rate_bps] of [['monthly', 175], ['yearly', 2350], ['daily', 7]] as const) for (const d of ['2026-02-28', '2026-03-31', '2026-07-09']) {
+      const x = at(d, rec({ method, frequency, rate_bps }), p, [{ effective_date: '2026-05-01', rate_bps: rate_bps + 33 }]);
+      expect([x.months % 100, x.days % 100]).toEqual([0, 0]);
+      expect(x.list.reduce((t, m) => t + m.pending, 0)).toBe(x.months);
+      expect(x.list.reduce((t, m) => t + m.interest, 0)).toBe(x.accrued);
+    }
+  });
+
+  it('uses a new rate from the next month, and principal repaid during a month is not charged for it', () => {
+    const rate = at('2026-04-15', rec(), [], [{ effective_date: '2026-02-20', rate_bps: 300 }]);
+    expect(rate.list.map((m) => m.interest)).toEqual([3_000_00, 2_000_00, 2_000_00]);
+    const part = at('2026-04-15', rec(), [pay('2026-02-20', 0, L / 2), pay('2026-04-15', 0, L / 2)]);
+    expect(part.list.map((m) => m.interest)).toEqual([1_000_00, 1_000_00, 2_000_00]);
+    expect(part.days).toBe(0);
   });
 
   it('adds records up', () => {
@@ -74,6 +102,15 @@ describe('the owner\'s month-by-month summary', () => {
     expect(now.status).not.toBe('overdue');
     expect(summariseByMonth(loan(), p, [], '2026-03-20').sum.state).toMatchObject({ interestPending: 0, interestAdvance: 0 });
     expect(summariseByMonth(loan(), p, [], '2026-04-16').sum.state.interestPending).toBe(2_000_00);
+  });
+
+  it('is settled by a full settlement with its running days, and stays so', () => {
+    const now = at('2026-03-25');
+    for (const d of ['2026-03-25', '2026-06-01']) {
+      const { sum, int } = summariseByMonth(loan(), [pay('2026-03-25', now.months + now.days, L)], [], d);
+      expect(sum).toMatchObject({ status: 'settled', overdueAmount: 0, state: { totalDue: 0, interestAdvance: 0, interestAccrued: 4_645_00 } });
+      expect(int.days).toBe(0);
+    }
   });
 
   it('counts finished months for a loan repaid at once, before and after its due date', () => {

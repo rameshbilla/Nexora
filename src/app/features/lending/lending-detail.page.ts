@@ -63,7 +63,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
               <div><span>Rate of interest</span><b>{{ rate(s.rate_bps, r.frequency) }}</b></div>
               <div><span>Principal outstanding</span><b>{{ s.principalOutstanding | inr }}</b></div>
               <div><span>Interest pending{{ it.int.monthCount ? ' · ' + count(it.int.monthCount, 'month') : ' (full months)' }}</span><b>{{ it.int.months | inr }}</b></div>
-              @if (it.int.days) { <div><span>{{ count(it.int.dayCount, 'day') }} since {{ it.int.daysFrom | shortDate }} (not added)</span><b>{{ it.int.days | inr }}</b></div> }
+              @if (it.int.days) { <div><span>{{ it.int.dayCount ? count(it.int.dayCount, 'day') + ' since ' + (it.int.daysFrom | shortDate) : 'Running days' }} (not added)</span><b>{{ it.int.days | inr }}</b></div> }
               <div><span>{{ lent ? 'Principal received' : 'Principal repaid' }}</span><b>{{ s.principalReceived | inr }}</b></div>
               <div><span>{{ lent ? 'Interest received' : 'Interest paid' }}</span><b>{{ s.interestReceived | inr }}</b></div>
             </div>
@@ -106,10 +106,10 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
           @if (it.int.list.length || it.int.daysInterest) {
             <section class="nx-card facts" aria-label="Interest calculation">
               <h2>Interest by month</h2>
-              @for (m of it.int.list.slice(0, allMonths() ? undefined : 6); track m.to) {
-                <div><span>{{ m.from | shortDate }} – {{ m.to | shortDate }}</span><b>{{ m.interest | inr }}<small [class]="m.pending ? 'nx-out' : 'nx-in'">{{ !m.pending ? (r.method === 'compound' ? 'Paid or added' : 'Paid') : m.pending < m.interest ? (m.pending | inr) + ' pending' : 'Pending' }}</small></b></div>
+              @for (m of it.int.list.slice(0, allMonths() ? undefined : 6); track $index) {
+                <div><span>{{ m.from | shortDate }} – {{ m.to | shortDate }}@if (m.on && s.disbursed !== r.principal) { <small>on {{ m.on | inr }}</small> }</span><b>{{ m.interest | inr }}<small [class]="m.pending ? 'nx-out' : 'nx-in'">{{ !m.pending ? (r.method === 'compound' ? 'Paid or added' : 'Paid') : m.pending < m.interest ? (m.pending | inr) + ' pending' : 'Pending' }}</small></b></div>
               } @empty { <p class="hint">The first month is not finished yet.</p> }
-              @if (it.int.list.length > 6) { <button type="button" class="link more" (click)="allMonths.set(!allMonths())">{{ allMonths() ? 'Show fewer' : 'Show all ' + it.int.list.length + ' months' }}</button> }
+              @if (it.int.list.length > 6) { <button type="button" class="link more" (click)="allMonths.set(!allMonths())">{{ allMonths() ? 'Show fewer' : 'Show all ' + it.int.list.length }}</button> }
               <div class="sum"><span>Pending for full months</span><b>{{ it.int.months | inr }}</b></div>
             </section>
           }
@@ -199,7 +199,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
           @if (payState(); as st) {
           <p class="hint">On {{ pf().date | shortDate }}: interest due {{ payInt()?.months ?? 0 | inr }}{{ payInt()?.monthCount ? ' for ' + count(payInt()!.monthCount, 'month') : '' }}, principal outstanding {{ st.principalOutstanding | inr }}.
             @if (payInt()?.months) { <button type="button" class="link" (click)="setPay('amount', rupee(payInt()!.months))">Interest due</button> }
-            <button type="button" class="link" (click)="settleAll()">Full settlement{{ payInt()?.days ? ' (with ' + count(payInt()!.dayCount, 'day') + ')' : '' }}</button>
+            <button type="button" class="link" (click)="settleAll()">Full settlement{{ payInt()?.days ? ' (with ' + (payInt()!.dayCount ? count(payInt()!.dayCount!, 'day') : 'running days') + ')' : '' }}</button>
           </p>
           }
           <div class="split">
@@ -224,7 +224,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
 
       @if (sheet() === 'give' && item(); as it) {
         <nx-fin-sheet [title]="editing() ? 'Edit amount added' : it.rec.kind === 'lent' ? 'Lend more' : 'Borrow more'" (closed)="sheet.set(null)">
-          <p class="hint">Adds to the principal from the date given. Interest on it starts from that date.</p>
+          <p class="hint">Adds to the principal. Its interest counts in full months from the date given.</p>
           <div class="nx-grid-2">
             <div class="nx-field"><label for="g-amt">Amount (₹)</label><input id="g-amt" inputmode="decimal" [value]="pf().amount" (input)="setPay('amount', $any($event.target).value)" /></div>
             <div class="nx-field"><label for="g-date">Date</label><input id="g-date" type="date" [max]="today" [min]="it.rec.start_date" [value]="pf().date" (change)="setPay('date', $any($event.target).value)" /></div>
@@ -243,7 +243,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
 
       @if (sheet() === 'rate' && item(); as it) {
         <nx-fin-sheet title="Change interest rate" (closed)="sheet.set(null)">
-          <p class="hint">The new rate applies from the date you choose. Interest before it, and payments already recorded, are not changed.</p>
+          <p class="hint">The new rate counts from the first month that starts on or after this date. Earlier months, and payments already recorded, are not changed.</p>
           <div class="nx-grid-2">
             <div class="nx-field"><label for="r-rate">New rate (% {{ it.rec.frequency === 'monthly' ? 'a month' : it.rec.frequency === 'yearly' ? 'a year' : 'a day' }})</label><input id="r-rate" inputmode="decimal" [value]="rateForm().rate" (input)="rateForm.set({ rate: $any($event.target).value, date: rateForm().date, note: rateForm().note })" /></div>
             <div class="nx-field"><label for="r-date">From</label><input id="r-date" type="date" [min]="it.rec.start_date" [value]="rateForm().date" (change)="rateForm.set({ rate: rateForm().rate, date: $any($event.target).value, note: rateForm().note })" /></div>
@@ -303,6 +303,7 @@ const STATUS_TEXT = { settled: 'Settled', overdue: 'Overdue', due_soon: 'Due soo
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
     .grid div { display: flex; flex-direction: column; background: rgba(255, 255, 255, .14); border-radius: 12px; padding: 8px 10px; min-width: 0; }
     .grid .wide { grid-column: 1 / -1; }
+    .facts span small { display: block; font-size: 11px; }
     .facts b small { display: block; font: 500 11px var(--nx-font-body); }
     .facts .sum { border-top: 1px solid var(--nx-line); padding-top: 8px; }
     .more { align-self: flex-start; padding: 4px 0; }
@@ -531,7 +532,10 @@ export class LendingDetailPage implements OnInit {
   /** Everything owed on the date, with the running days: the one place they are charged. */
   settleAll(): void {
     const st = this.payState();
-    if (st) this.pf.update((f) => ({ ...f, amount: rupeesText(st.totalDue), interest: rupeesText(st.interestPending), principal: rupeesText(st.principalOutstanding) }));
+    const int = this.payInt();
+    if (!st || !int) return;
+    const interest = int.months + int.days;
+    this.pf.update((f) => ({ ...f, amount: rupeesText(st.principalOutstanding + interest), interest: rupeesText(interest), principal: rupeesText(st.principalOutstanding) }));
   }
 
   extraToPrincipal(): void {
