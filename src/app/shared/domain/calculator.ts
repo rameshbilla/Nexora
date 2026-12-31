@@ -102,6 +102,49 @@ export function evaluate(src: string): number | null {
   }
 }
 
+/** The typed expression and where the cursor is in it (0 = before the first character). */
+export interface KeypadState { expr: string; at: number }
+
+const isOperator = (c: string): boolean => c !== '' && '+−×÷'.includes(c);
+const openBrackets = (s: string): number => (s.match(/\(/g) ?? []).length - (s.match(/\)/g) ?? []).length;
+
+/** Types one keypad key (a digit, an operator, ".", "%", "( )" or "⌫") at the cursor. Keys that make no sense there do nothing. */
+export function typeKey(state: KeypadState, k: string): KeypadState {
+  const before = state.expr.slice(0, state.at);
+  const after = state.expr.slice(state.at);
+  const last = before.slice(-1);
+  const next = after.slice(0, 1);
+  const put = (left: string, right = after): KeypadState => ({ expr: left + right, at: left.length });
+
+  if (k === '⌫') return put(before.slice(0, -1));
+  if (k === '( )') {
+    const operand = /[0-9.)%]/.test(last);
+    if (operand && openBrackets(before) > 0 && openBrackets(state.expr) > 0) return put(before + ')', (/[0-9.(]/.test(next) ? '×' : '') + after);
+    return put(before + (operand ? '×(' : '('));
+  }
+  if (k === '.') {
+    const left = /[0-9.]*$/.exec(before)![0];
+    const right = /^[0-9.]*/.exec(after)![0];
+    if ((left + right).includes('.')) return state;
+    return put(before + (left === '' ? '0.' : '.'));
+  }
+  if (k === '%') return /[0-9)]/.test(last) && !/[0-9.]/.test(next) ? put(before + '%') : state;
+  if (isOperator(k)) {
+    if ((!before || last === '(') && (k !== '−' || next === '−')) return state;
+    if (isOperator(last)) {
+      // Replace the operator before the cursor (but allow "×−" for a negative number).
+      if (k === '−' && (last === '×' || last === '÷')) return next === '−' ? state : put(before + k);
+      const kept = before.replace(/[+−×÷]+$/, '');
+      return kept && !kept.endsWith('(') ? put(kept + k) : state;
+    }
+    // Just before an operator: change that one instead of adding a second.
+    return put(before + k, before && last !== '(' && isOperator(next) ? after.slice(1) : after);
+  }
+  // Digits; a digit right after ")" or "%", or right before "(", multiplies.
+  if (state.expr.length > 60) return state;
+  return put(before + (last === ')' || last === '%' ? '×' : '') + k, (next === '(' ? '×' : '') + after);
+}
+
 /** Indian digit grouping for calculator output (12,34,567.89), up to `maxDecimals` places. */
 export function formatNumber(n: number, maxDecimals = 8): string {
   if (!isFinite(n)) return 'Error';

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, input, signal } from '@angular/core';
 import { IonContent, IonIcon } from '@ionic/angular';
 import { ToastService } from '../../core/ui/toast.service';
-import { emiCalc, evaluate, fdCalc, formatNumber, GrowthResult, GST_RATES, gstCalc, lumpsumCalc, rdCalc, sipCalc } from '../../shared/domain/calculator';
+import { emiCalc, evaluate, fdCalc, formatNumber, GrowthResult, GST_RATES, gstCalc, lumpsumCalc, rdCalc, sipCalc, typeKey } from '../../shared/domain/calculator';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { DonutChartComponent } from '../../shared/ui/donut-chart.component';
 
@@ -39,7 +39,7 @@ const num = (s: string): number => parseFloat(s.replace(/,/g, '')) || 0;
         @switch (tab()) {
           @case ('basic') {
             <section class="screen" aria-label="Calculator display" data-no-count>
-              <div class="expr" [class.dim]="!expr()">{{ expr() || '0' }}</div>
+              <div class="expr" role="img" [class.dim]="!expr()" [attr.aria-label]="expr() || '0'" (click)="placeCursor($event)">@if (expr()) {@for (c of chars(); track $index) {@if (at() === $index) {<i class="cur"></i>}<span>{{ c }}</span>}@if (at() === chars().length) {<i class="cur"></i>}} @else {0}</div>
               <div class="res" aria-live="polite">
                 @if (preview(); as p) { <span>= {{ p }}</span> }
                 @if (expr() && preview()) {
@@ -61,7 +61,7 @@ const num = (s: string): number => parseFloat(s.replace(/,/g, '')) || 0;
               <div class="nx-section-head"><h2>History</h2><button type="button" class="link" (click)="clearHistory()">Clear</button></div>
               <div class="nx-list hist" data-no-count>
                 @for (h of history(); track $index) {
-                  <button type="button" class="nx-row" (click)="expr.set(h.result)">
+                  <button type="button" class="nx-row" (click)="setExpr(h.result)">
                     <span class="body"><span class="sub">{{ h.expr }}</span><span class="title">= {{ show(h.result) }}</span></span>
                   </button>
                 }
@@ -193,6 +193,10 @@ const num = (s: string): number => parseFloat(s.replace(/,/g, '')) || 0;
     .screen { background: var(--nx-hero-gradient); color: #fff; border-radius: var(--nx-radius-hero); padding: 18px 18px 14px; box-shadow: var(--nx-shadow-hero); min-height: 118px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
     .expr { font: 600 34px var(--nx-font-display); text-align: right; word-break: break-all; line-height: 1.15; letter-spacing: .01em; }
     .expr.dim { opacity: .6; }
+    .expr { cursor: text; padding: 6px 0; }
+    .cur { display: inline-block; width: 2px; height: 1em; margin: 0 -1px; vertical-align: -.12em; border-radius: 1px; background: #fff; animation: cur 1.1s steps(1) infinite; }
+    @keyframes cur { 50% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .cur { animation: none; } }
     .res { display: flex; justify-content: flex-end; align-items: center; gap: 10px; min-height: 26px; font: 500 19px var(--nx-font-display); opacity: .9; }
     .copy { background: rgba(255,255,255,.18); border: 0; color: #fff; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
     .pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
@@ -248,6 +252,9 @@ export class CalculatorPage {
 
   // Basic
   protected readonly expr = signal('');
+  protected readonly chars = computed(() => [...this.expr()]);
+  /** Cursor position in the expression; tap the display to move it. */
+  protected readonly at = signal(0);
   protected readonly history = signal<{ expr: string; result: string }[]>(this.loadHistory());
   protected readonly preview = computed(() => {
     const e = this.expr();
@@ -316,44 +323,30 @@ export class CalculatorPage {
   }
 
   protected press(k: string): void {
-    const e = this.expr();
-    const last = e.slice(-1);
-    switch (k) {
-      case 'AC': this.expr.set(''); return;
-      case '⌫': this.expr.set(e.slice(0, -1)); return;
-      case '=': return this.equals();
-      case '( )': {
-        const open = (e.match(/\(/g) ?? []).length - (e.match(/\)/g) ?? []).length;
-        const close = open > 0 && /[0-9.)%]/.test(last);
-        this.expr.set(e + (close ? ')' : /[0-9.)%]/.test(last) ? '×(' : '('));
-        return;
+    if (k === 'AC') return this.setExpr('');
+    if (k === '=') return this.equals();
+    const next = typeKey({ expr: this.expr(), at: this.at() }, k);
+    this.setExpr(next.expr, next.at);
+  }
+
+  /** Shows an expression, with the cursor at the end unless a position is given. */
+  protected setExpr(expr: string, at = expr.length): void {
+    this.expr.set(expr);
+    this.at.set(at);
+  }
+
+  /** Moves the cursor to the gap between characters nearest to the tap. */
+  protected placeCursor(ev: MouseEvent): void {
+    let best = Infinity;
+    Array.from((ev.currentTarget as HTMLElement).querySelectorAll('span')).forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      // The tapped line first (long sums wrap), then the nearest side of a character.
+      const row = Math.max(r.top - ev.clientY, ev.clientY - r.bottom, 0) * 1000;
+      for (const [x, at] of [[r.left, i], [r.right, i + 1]]) {
+        const d = row + Math.abs(ev.clientX - x);
+        if (d < best) { best = d; this.at.set(at); }
       }
-      case '.': {
-        const lastNum = e.split(/[+−×÷()%]/).pop() ?? '';
-        if (lastNum.includes('.')) return;
-        this.expr.set(e + (lastNum === '' ? '0.' : '.'));
-        return;
-      }
-      case '%':
-        if (/[0-9)]/.test(last)) this.expr.set(e + '%');
-        return;
-      default:
-        if (this.isOp(k)) {
-          if (!e) { if (k === '−') this.expr.set('−'); return; }
-          if (last === '(' && k !== '−') return;
-          // Replace a trailing operator (allow "×−" for a negative number).
-          if (this.isOp(last)) {
-            if (k === '−' && (last === '×' || last === '÷')) { this.expr.set(e + k); return; }
-            this.expr.set(e.replace(/[+−×÷]+$/, '') + k);
-            return;
-          }
-          this.expr.set(e + k);
-          return;
-        }
-        // Digits; a digit right after ")" or "%" multiplies.
-        if (e.length > 60) return;
-        this.expr.set(e + (last === ')' || last === '%' ? '×' : '') + k);
-    }
+    });
   }
 
   private equals(): void {
@@ -368,7 +361,7 @@ export class CalculatorPage {
       this.history.update(h => [{ expr: e, result }, ...h].slice(0, 20));
       localStorage.setItem(HISTORY_KEY, JSON.stringify(this.history()));
     }
-    this.expr.set(result.replace('-', '−'));
+    this.setExpr(result.replace('-', '−'));
   }
 
   protected show(result: string): string { return formatNumber(parseFloat(result)); }
@@ -397,6 +390,13 @@ export class CalculatorPage {
   @HostListener('document:keydown', ['$event'])
   protected onKey(ev: KeyboardEvent): void {
     if (this.tab() !== 'basic' || (ev.target as HTMLElement)?.tagName === 'INPUT') return;
+    const end = this.expr().length;
+    const move: Record<string, number> = { ArrowLeft: Math.max(0, this.at() - 1), ArrowRight: Math.min(end, this.at() + 1), Home: 0, End: end };
+    if (end && ev.key in move && !(ev.target as HTMLElement)?.closest?.('[role="tablist"]')) {
+      ev.preventDefault();
+      this.at.set(move[ev.key]);
+      return;
+    }
     const map: Record<string, string> = { '*': '×', x: '×', '/': '÷', '-': '−', '+': '+', Enter: '=', '=': '=', Backspace: '⌫', Escape: 'AC', '%': '%', '.': '.', '(': '( )', ')': '( )' };
     const k = /^[0-9]$/.test(ev.key) ? ev.key : map[ev.key];
     if (!k) return;

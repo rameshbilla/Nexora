@@ -1,4 +1,4 @@
-import { emiCalc, evaluate, fdCalc, formatNumber, gstCalc, lumpsumCalc, rdCalc, sipCalc } from './calculator';
+import { emiCalc, evaluate, fdCalc, formatNumber, gstCalc, lumpsumCalc, rdCalc, sipCalc, typeKey } from './calculator';
 
 describe('calculator keypad', () => {
   it('follows operator precedence and brackets', () => {
@@ -68,5 +68,45 @@ describe('money calculators', () => {
   it('GST add and remove', () => {
     expect(gstCalc(1000, 18, 'add')).toEqual({ base: 1000, gst: 180, total: 1180, half: 90 });
     expect(gstCalc(1180, 18, 'remove')).toEqual({ base: 1000, gst: 180, total: 1180, half: 90 });
+  });
+});
+
+describe('typeKey', () => {
+  /** "|" marks the cursor. */
+  const type = (from: string, ...keys: string[]) => {
+    let s = { expr: from.replace('|', ''), at: from.indexOf('|') };
+    for (const k of keys) s = typeKey(s, k);
+    return s.expr.slice(0, s.at) + '|' + s.expr.slice(s.at);
+  };
+
+  it('types at the end as before', () => {
+    expect(type('|', '1', '2', '+', '×', '3', '.', '5', '.', '%')).toBe('12×3.5%|');
+    expect(type('|', '( )', '1', '+', '2', '( )', '4')).toBe('(1+2)×4|');
+    expect(type('|', '+', '−', '5')).toBe('−5|');
+    expect(type('5×|', '−', '3')).toBe('5×−3|');
+  });
+
+  it('inserts and deletes in the middle of a number', () => {
+    expect(type('9|56', '1')).toBe('91|56');
+    expect(type('95|6', '⌫', '7')).toBe('97|6');
+    expect(type('|956', '⌫')).toBe('|956');
+    expect(type('9|56', '.')).toBe('9.|56');
+    expect(type('9|5.6', '.')).toBe('9|5.6');
+    expect(type('9|56', '+')).toBe('9+|56');
+  });
+
+  it('changes an operator next to the cursor and keeps minus signs', () => {
+    expect(type('12|+3', '×')).toBe('12×|3');
+    expect(type('12+|3', '×')).toBe('12×|3');
+    expect(type('12×|−3', '+')).toBe('12+|−3');
+    expect(type('|−3', '−')).toBe('|−3');
+    expect(type('−|3', '×')).toBe('−|3');
+  });
+
+  it('keeps brackets and percent valid', () => {
+    expect(type('(1|2', '( )')).toBe('(1)|×2');
+    expect(type('(1+2|+3)', '( )')).toBe('(1+2×(|+3)');
+    expect(type('|(1+2)', '5')).toBe('5|×(1+2)');
+    expect(type('1|2', '%')).toBe('1|2');
   });
 });

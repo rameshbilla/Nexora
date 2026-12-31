@@ -29,6 +29,7 @@ import { formatInr } from '../../shared/domain/money';
 import { BankLogoComponent } from '../../shared/ui/bank-logo.component';
 import { MiniTrendComponent } from '../../shared/ui/mini-trend.component';
 import { AmountComponent } from '../../shared/ui/amount.component';
+import { AutoSlideDirective } from '../../shared/ui/auto-slide.directive';
 import { FitTextDirective } from '../../shared/ui/fit-text.directive';
 import { MoneyArtComponent } from '../../shared/ui/money-art.component';
 import { monthSeries } from '../../shared/domain/analytics';
@@ -68,7 +69,7 @@ function daysUntil(iso: string): number {
 
 @Component({
   selector: 'nx-home',
-  imports: [AmountComponent, FitTextDirective, CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent, EventBannerComponent, TodayPopupComponent, PortalDashboardComponent],
+  imports: [AutoSlideDirective, AmountComponent, FitTextDirective, CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent, EventBannerComponent, TodayPopupComponent, PortalDashboardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -89,7 +90,6 @@ function daysUntil(iso: string): number {
               <ion-icon name="notifications-outline"></ion-icon>
               @if (dash.unreadNotifications() > 0) { <span class="badge">{{ dash.unreadNotifications() > 99 ? '99+' : dash.unreadNotifications() }}</span> }
             </a>
-            <a class="nx-icon-btn hb" routerLink="/settings/app" aria-label="Settings"><ion-icon name="settings-outline"></ion-icon></a>
           </div>
         </div>
         <div class="hello">
@@ -204,7 +204,7 @@ function daysUntil(iso: string): number {
         <section aria-label="Bank accounts">
           <div class="nx-section-head"><h2>Bank Accounts</h2>@if (bankCards().length) { <a routerLink="/finance/accounts">View All <ion-icon name="arrow-forward" aria-hidden="true"></ion-icon></a> }</div>
           @if (bankCards().length) {
-            <div class="banks" role="list" aria-label="Your banks and cards">
+            <div class="banks" nxAutoSlide data-no-tab-swipe role="list" aria-label="Your banks and cards">
               @for (b of bankCards(); track b.tile.key) {
                 <a class="bank" role="listitem" [class.cc]="b.tile.kind === 'credit'" [routerLink]="b.tile.link" [attr.aria-label]="bankLabel(b.tile)">
                   <span class="bh"><nx-bank-logo [brand]="b.tile.brand" [name]="b.tile.name" [size]="32" variant="wide" /></span>
