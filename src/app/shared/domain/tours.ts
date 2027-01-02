@@ -9,6 +9,8 @@ export interface TourStep {
   target?: string;
   title: string;
   text: string;
+  /** The same in Telugu. Button and tab names stay as they are on screen. */
+  te?: { title: string; text: string };
 }
 
 export interface Tour {
@@ -28,6 +30,9 @@ const isLinkDetail = (p: string) => {
   const m = /^\/links\/([^/]+)$/.exec(p);
   return !!m && !LINK_PAGES.has(m[1]);
 };
+
+/** One chit group: /chit-groups/<id>, not its sub-pages. */
+const isChitGroup = (p: string) => /^\/chit-groups\/[^/]+$/.test(p) && !['new', 'requests', 'reports'].includes(p.slice('/chit-groups/'.length));
 
 /** Where Messages and AI chat are since 0.4.2. */
 const BAR_STEPS: TourStep[] = [
@@ -185,6 +190,103 @@ export const TOURS: Tour[] = [
       { title: 'Medicine Manager 💊', text: 'Keep medicine details, your cabinet and expiry dates in one place. It stores and finds information; it never tells you what to take.' },
       { target: '[aria-label="Quick actions"]', title: 'Quick actions', text: 'Add a medicine, read a label with the camera, or ask in English or Telugu. Photos and questions about medicines are read on your phone.' },
       { title: 'Check the source', text: 'What you type is marked "Unverified" until you check it against the label or an official source. Ask a doctor or pharmacist before taking any medicine.' },
+    ],
+  },
+  {
+    key: 'chits',
+    match: (p) => p === '/chits',
+    steps: [
+      { title: 'Chit Funds 🤝', text: 'Keep track of the chits you pay into: instalments, due dates and your payout.', te: { title: 'చిట్ ఫండ్స్ 🤝', text: 'మీరు కట్టే చిట్‌ల వాయిదాలు, గడువు తేదీలు, మీకు వచ్చిన మొత్తం ఇక్కడ చూసుకోండి.' } },
+      { target: '[aria-label="Add chit"]', title: 'Add a chit you joined', text: 'Enter the chit value, months, instalment and due day. Nexora works out the dates and can remind you.', te: { title: 'మీరు చేరిన చిట్‌ను చేర్చండి', text: 'చిట్ విలువ, నెలలు, వాయిదా, కట్టాల్సిన రోజు ఇవ్వండి. తేదీలను Nexora లెక్కిస్తుంది, కావాలంటే గుర్తు చేస్తుంది.' } },
+      { target: 'nx-chits a.run', title: 'Do you run a chit?', text: 'If you are the foreman, open "Chit groups you run" to manage members, collections, lifting requests and results.', te: { title: 'మీరు చిట్ నడుపుతున్నారా?', text: 'మీరు ఫోర్‌మన్ అయితే "Chit groups you run" తెరవండి. సభ్యులు, వసూళ్లు, అభ్యర్థనలు, ఫలితాలు అక్కడ ఉంటాయి.' } },
+    ],
+  },
+  {
+    key: 'chit-groups',
+    match: (p) => p === '/chit-groups',
+    needsTarget: true,
+    steps: [
+      { title: 'Chit groups you run 👥', text: 'In short: 1) create a draft, 2) add all members, 3) activate, 4) collect instalments each month, 5) record and publish who lifted.', te: { title: 'మీరు నడిపే చిట్ గ్రూపులు 👥', text: 'క్లుప్తంగా: 1) డ్రాఫ్ట్ చేయండి, 2) సభ్యులందరినీ చేర్చండి, 3) యాక్టివేట్ చేయండి, 4) ప్రతి నెలా వాయిదాలు వసూలు చేయండి, 5) ఎవరు ఎత్తుకున్నారో నమోదు చేసి ప్రచురించండి.' } },
+      { target: 'nx-chit-groups a[href="/chit-groups/new"]', title: 'Start here', text: 'Create a group. It stays a draft, and members cannot see it, until you activate it.', te: { title: 'ఇక్కడ మొదలుపెట్టండి', text: 'కొత్త గ్రూప్ చేయండి. మీరు యాక్టివేట్ చేసే వరకు అది డ్రాఫ్ట్‌గా ఉంటుంది, సభ్యులకు కనిపించదు.' } },
+      { target: 'nx-chit-groups a[href="/chit-groups/requests"]', title: 'Requests', text: 'Members ask for a coming month here. You review, approve, waitlist or reject.', te: { title: 'అభ్యర్థనలు', text: 'రాబోయే నెల కోసం సభ్యులు ఇక్కడ అడుగుతారు. మీరు పరిశీలించి అంగీకరించవచ్చు, వెయిటింగ్‌లో ఉంచవచ్చు లేదా తిరస్కరించవచ్చు.' } },
+      { target: 'nx-chit-groups a[href="/chit-groups/reports"]', title: 'Reports', text: 'Collected, pending, overdue and payouts for any dates, as PDF or Excel.', te: { title: 'రిపోర్టులు', text: 'ఏ తేదీలకైనా వసూలైనవి, పెండింగ్, గడువు దాటినవి, చెల్లింపులు PDF లేదా Excel లో తీసుకోండి.' } },
+    ],
+  },
+  {
+    key: 'chit-group-form',
+    match: (p) => p === '/chit-groups/new',
+    steps: [
+      { target: '#g-name', title: 'Name and code', text: 'The group name members will see, and a short code such as LC-10.', te: { title: 'పేరు, కోడ్', text: 'సభ్యులకు కనిపించే గ్రూప్ పేరు, LC-10 లాంటి చిన్న కోడ్ ఇవ్వండి.' } },
+      { target: '#g-val', title: 'Amounts', text: 'Members × monthly instalment should equal the chit value. Example: 10 members × ₹10,000 = ₹1,00,000, for 10 months.', te: { title: 'మొత్తాలు', text: 'సభ్యులు × నెల వాయిదా = చిట్ విలువ కావాలి. ఉదా: 10 మంది × ₹10,000 = ₹1,00,000, 10 నెలలు.' } },
+      { target: '#g-due', title: 'Two days each month', text: 'The day instalments are due, and the day of the auction or lifting.', te: { title: 'నెలలో రెండు రోజులు', text: 'వాయిదా కట్టాల్సిన రోజు, వేలం లేదా చిట్ ఎత్తే రోజు.' } },
+      { target: '#r-scheme_type', title: 'Money rules', text: 'How the member is chosen, discount, commission, dividend and payout. Choose each one exactly as in your chit agreement.', te: { title: 'డబ్బు నియమాలు', text: 'సభ్యుడి ఎంపిక, డిస్కౌంట్, కమిషన్, డివిడెండ్, చెల్లింపు. ప్రతిదీ మీ చిట్ ఒప్పందంలో ఉన్నట్టే ఎంచుకోండి.' } },
+      { target: '#g-min', title: 'Who may ask to lift', text: 'For example: 2 instalments paid first, and requests close 3 days before lifting.', te: { title: 'ఎవరు అడగవచ్చు', text: 'ఉదా: ముందుగా 2 వాయిదాలు కట్టి ఉండాలి, చిట్ ఎత్తే తేదీకి 3 రోజుల ముందు అభ్యర్థనలు ముగుస్తాయి.' } },
+      { target: '#g-terms', title: 'Terms', text: 'Write the conditions. Members must accept them when they ask to lift.', te: { title: 'షరతులు', text: 'షరతులు రాయండి. చిట్ కోసం అడిగేటప్పుడు సభ్యులు వీటిని అంగీకరించాలి.' } },
+      { target: '#g-reg', title: 'Registration', text: 'Record the sanction or registration details. Nexora keeps the record only: it does not register the chit.', te: { title: 'రిజిస్ట్రేషన్', text: 'అనుమతి లేదా రిజిస్ట్రేషన్ వివరాలు ఇవ్వండి. Nexora వివరాలు మాత్రమే ఉంచుతుంది, చిట్‌ను రిజిస్టర్ చేయదు.' } },
+      { target: 'nx-chit-group-form button[type=submit]', title: 'Save as draft', text: 'You can still change everything. The rules are fixed only when you activate.', te: { title: 'డ్రాఫ్ట్‌గా సేవ్ చేయండి', text: 'ఇంకా అన్నీ మార్చుకోవచ్చు. యాక్టివేట్ చేశాకే నియమాలు స్థిరమవుతాయి.' } },
+    ],
+  },
+  {
+    key: 'chit-group-draft',
+    match: isChitGroup,
+    needsTarget: true,
+    steps: [
+      { target: 'nx-chit-group main[data-status=draft] [role=tablist]', title: 'Next: add members', text: 'Open Members and add them one by one, or import a list. Every seat must be filled.', te: { title: 'తర్వాత: సభ్యులను చేర్చండి', text: 'Members తెరిచి ఒక్కొక్కరిని చేర్చండి, లేదా జాబితాను ఇంపోర్ట్ చేయండి. అన్ని స్థానాలూ నిండాలి.' } },
+      { target: 'nx-chit-group [aria-label="Before you activate"]', title: 'Then activate', text: 'This card lists what is still missing. When nothing is left, tick the confirmation and activate. After that the amounts, rules and members cannot change.', te: { title: 'ఆ తర్వాత యాక్టివేట్ చేయండి', text: 'ఇంకా ఏమి కావాలో ఈ కార్డు చూపిస్తుంది. అన్నీ పూర్తయ్యాక బాక్స్ టిక్ చేసి యాక్టివేట్ చేయండి. తర్వాత మొత్తాలు, నియమాలు, సభ్యులను మార్చలేరు.' } },
+    ],
+  },
+  {
+    key: 'chit-group-active',
+    match: isChitGroup,
+    needsTarget: true,
+    steps: [
+      { target: 'nx-chit-group main[data-status=active] [role=tablist]', title: 'Every month', text: 'Payments: tap a member to record the instalment. Lifting: record the result after the auction, then publish it. History: every change, with who made it.', te: { title: 'ప్రతి నెలా', text: 'Payments: సభ్యుడి పేరు నొక్కి వాయిదా నమోదు చేయండి. Lifting: వేలం తర్వాత ఫలితం నమోదు చేసి ప్రచురించండి. History: ప్రతి మార్పు, ఎవరు చేశారో.' } },
+      { target: 'nx-chit-group main[data-status=active] .nx-hero', title: 'The group so far', text: 'Collected, overdue and how many months have a published result.', te: { title: 'ఇప్పటివరకు గ్రూప్', text: 'వసూలైనది, గడువు దాటినది, ఎన్ని నెలల ఫలితాలు ప్రచురించారో ఇక్కడ ఉంటుంది.' } },
+    ],
+  },
+  {
+    key: 'chit-member-form',
+    match: (p) => /^\/chit-groups\/[^/]+\/members\/new$/.test(p),
+    steps: [
+      { target: '#m-name', title: 'Member details', text: 'Name and mobile number. The member number and ID are filled in for you if you leave them empty.', te: { title: 'సభ్యుడి వివరాలు', text: 'పేరు, మొబైల్ నంబర్ ఇవ్వండి. సభ్యుడి నంబర్, ID ఖాళీగా వదిలేస్తే యాప్ నింపుతుంది.' } },
+      { target: 'nx-chit-member-form [role=radiogroup]', title: 'Customer login', text: 'Choose Yes to let this member see their own chit. They set their own password, and you never see it.', te: { title: 'కస్టమర్ లాగిన్', text: 'సభ్యుడు తన చిట్‌ను చూడాలంటే Yes ఎంచుకోండి. పాస్‌వర్డ్ వాళ్లే పెట్టుకుంటారు, అది మీకు కనిపించదు.' } },
+    ],
+  },
+  {
+    key: 'chit-result',
+    match: (p) => /^\/chit-groups\/[^/]+\/result\/[^/]+$/.test(p),
+    needsTarget: true,
+    steps: [
+      { target: '#rs-mem', title: 'Who lifted', text: 'Choose the member, the date and how they were chosen. Enter the winning bid if there was one.', te: { title: 'ఎవరు ఎత్తుకున్నారు', text: 'సభ్యుడు, తేదీ, ఎంపిక విధానం ఇవ్వండి. వేలం అయితే గెలిచిన పాట మొత్తం ఇవ్వండి.' } },
+      { target: 'nx-chit-result button[type=submit]', title: 'Draft, then publish', text: 'Check the dividend and payout worked out from your rules and save the draft. Members see nothing until you publish.', te: { title: 'ముందు డ్రాఫ్ట్, తర్వాత ప్రచురణ', text: 'మీ నియమాల ప్రకారం వచ్చిన డివిడెండ్, చెల్లింపు సరిచూసి డ్రాఫ్ట్ సేవ్ చేయండి. మీరు ప్రచురించే వరకు సభ్యులకు ఏమీ కనిపించదు.' } },
+    ],
+  },
+  {
+    key: 'chit-requests',
+    match: (p) => p === '/chit-groups/requests',
+    steps: [
+      { title: 'Lifting requests ✋', text: 'Open a request to see the member’s payments and whether they meet your rules, then decide. Your remarks are shown to the member.', te: { title: 'చిట్ అభ్యర్థనలు ✋', text: 'అభ్యర్థన తెరిస్తే సభ్యుడి చెల్లింపులు, మీ నియమాలకు సరిపోతారో లేదో కనిపిస్తుంది. చూసి నిర్ణయించండి. మీ వ్యాఖ్యలు సభ్యుడికి కనిపిస్తాయి.' } },
+      { title: 'Approved is not the result', text: 'Approving does not give the month to the member. After the auction or draw, record and publish the official result in the group.', te: { title: 'అంగీకారం అంటే ఫలితం కాదు', text: 'అంగీకరిస్తే ఆ నెల సభ్యుడికి వచ్చినట్లు కాదు. వేలం లేదా డ్రా తర్వాత, గ్రూప్‌లో అధికారిక ఫలితాన్ని నమోదు చేసి ప్రచురించండి.' } },
+    ],
+  },
+  {
+    key: 'my-chits',
+    match: (p) => p === '/portal/chits',
+    needsTarget: true,
+    steps: [
+      { target: 'nx-portal-chits .nx-hero', title: 'My chits', text: 'What you need to pay now in all your groups, and what you have paid.', te: { title: 'నా చిట్‌లు', text: 'మీ అన్ని గ్రూపుల్లో ఇప్పుడు కట్టాల్సినది, ఇప్పటివరకు కట్టినది.' } },
+      { target: 'nx-portal-chits a.gr', title: 'Your group', text: 'Tap it for instalments and receipts, past lifting results, and the coming months.', te: { title: 'మీ గ్రూప్', text: 'వాయిదాలు, రసీదులు, పాత ఫలితాలు, రాబోయే నెలల కోసం దీన్ని నొక్కండి.' } },
+      { target: 'nx-portal-chits a[href="/portal/chit-requests"]', title: 'My requests', text: 'The months you asked for and the foreman’s answer.', te: { title: 'నా అభ్యర్థనలు', text: 'మీరు అడిగిన నెలలు, ఫోర్‌మన్ ఇచ్చిన సమాధానం.' } },
+    ],
+  },
+  {
+    key: 'my-chit-request',
+    match: (p) => /^\/portal\/chits\/[^/]+\/request$/.test(p),
+    needsTarget: true,
+    steps: [
+      { target: 'nx-portal-chit-request .months label:not(.off)', title: 'Choose a month', text: 'Months you cannot ask for show the reason.', te: { title: 'నెల ఎంచుకోండి', text: 'అడగడానికి వీలులేని నెలల దగ్గర కారణం కనిపిస్తుంది.' } },
+      { target: '#lr-why', title: 'Give the reason', text: 'The foreman reads this. Then accept the terms and submit.', te: { title: 'కారణం రాయండి', text: 'దీన్ని ఫోర్‌మన్ చదువుతారు. తర్వాత షరతులు అంగీకరించి పంపండి.' } },
+      { title: 'A request is not a confirmation', text: 'The final result follows your chit agreement and appears in Lifting history once it is published.', te: { title: 'అభ్యర్థన అంటే నిర్ధారణ కాదు', text: 'తుది ఫలితం మీ చిట్ ఒప్పందం ప్రకారం ఉంటుంది. ప్రచురించాక Lifting history లో కనిపిస్తుంది.' } },
     ],
   },
   {

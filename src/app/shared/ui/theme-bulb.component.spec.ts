@@ -59,6 +59,16 @@ describe('ThemeBulbComponent', () => {
     expect(fixture.componentInstance.drop()).toBe(0);
   });
 
+  it('swings once when the screen opens, without switching the light', () => {
+    const rig = fixture.nativeElement.querySelector('.rig') as HTMLElement;
+    let played = 0;
+    rig.animate = () => { played++; return { playState: 'running', cancel: () => undefined } as unknown as Animation; };
+    fixture.componentInstance.greet();
+    fixture.componentInstance.greet(); // still swinging
+    expect(played).toBe(1);
+    expect(modes).toEqual([]);
+  });
+
   it('a tap or the keyboard switches too', () => {
     (fixture.nativeElement.querySelector('button') as HTMLElement).click();
     fixture.detectChanges();

@@ -1,6 +1,6 @@
 import { CountUpComponent } from '../../shared/ui/count-up.component';
 import { TxnIconComponent } from '../../shared/ui/txn-icon.component';
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonRefresher, IonRefresherContent } from '@ionic/angular';
 import { AuthService } from '../../core/auth/auth.service';
@@ -662,8 +662,15 @@ export class HomePage implements OnInit {
     void this.insights.loadDismissed();
   }
 
+  private readonly bulb = viewChild(ThemeBulbComponent);
+
   ionViewWillEnter(): void {
     this.day.checkDay();
+  }
+
+  /** Once the screen is visible, so the whole swing is seen. */
+  ionViewDidEnter(): void {
+    this.bulb()?.greet();
   }
 
   async load(force = false): Promise<void> {

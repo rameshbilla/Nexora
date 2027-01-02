@@ -73,6 +73,44 @@ describe('TourService', () => {
     expect(t.maybeStart('/tabs/home', all)).toBe(false);
   });
 
+  it('guides a chit group from draft to active, one tour each', () => {
+    expect(tourFor('/chits')?.key).toBe('chits');
+    expect(tourFor('/chit-groups')?.key).toBe('chit-groups');
+    expect(tourFor('/chit-groups/new')?.key).toBe('chit-group-form');
+    expect(tourFor('/chit-groups/requests')?.key).toBe('chit-requests');
+    expect(tourFor('/chit-groups/reports')).toBeNull();
+    expect(tourFor('/chit-groups/g1/members/new')?.key).toBe('chit-member-form');
+    expect(tourFor('/chit-groups/g1/result/c1')?.key).toBe('chit-result');
+    expect(tourFor('/portal/chits/g1')).toBeNull();
+    const t = new TourService();
+    const draft = (sel: string) => !sel.includes('=active]');
+    const active = (sel: string) => !sel.includes('=draft]') && !sel.includes('Before you activate');
+    expect(t.maybeStart('/chit-groups/g1', () => false)).toBe(false); // still loading
+    expect(t.maybeStart('/chit-groups/g1', draft)).toBe(true);
+    expect(t.active()!.tour.key).toBe('chit-group-draft');
+    t.finish();
+    expect(t.maybeStart('/chit-groups/g1', draft)).toBe(false); // the draft again: nothing new
+    expect(t.maybeStart('/chit-groups/g1', active)).toBe(true);
+    expect(t.active()!.tour.key).toBe('chit-group-active');
+  });
+
+  it('offers the chit tours in Telugu and remembers the choice', () => {
+    for (const p of ['/chits', '/chit-groups', '/chit-groups/new', '/chit-groups/g1', '/chit-groups/requests', '/portal/chits', '/portal/chits/g1/request'])
+      for (const tour of toursFor(p)) for (const s of tour.steps) expect(s.te?.text, s.title).toBeTruthy();
+    const t = new TourService();
+    t.maybeStart('/chits', all);
+    expect(t.telugu()).toBe(false);
+    t.setTelugu(true);
+    expect(t.telugu()).toBe(true);
+    t.finish();
+    const later = new TourService();
+    later.maybeStart('/chit-groups', all);
+    expect(later.telugu()).toBe(true);
+    later.finish();
+    later.maybeStart('/tabs/home', all); // English only
+    expect(later.telugu()).toBe(false);
+  });
+
   it('matches the Smart Links and bank screens', () => {
     expect(tourFor('/links')?.key).toBe('smart-links');
     expect(tourFor('/links/new?source=sms')?.key).toBe('link-form');

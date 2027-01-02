@@ -31,29 +31,32 @@ export function visibleElement(selector: string): HTMLElement | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (tour.step(); as s) {
+      @let te = tour.telugu();
+      @let words = te ? s.te! : s;
       <div class="catch" (click)="$event.stopPropagation()" aria-hidden="true"></div>
       @if (hole(); as h) {
         <div class="hole" [style.top.px]="h.top" [style.left.px]="h.left" [style.width.px]="h.width" [style.height.px]="h.height"></div>
       } @else {
         <div class="dim"></div>
       }
-      <section #card class="card" role="dialog" aria-modal="true" [attr.aria-label]="s.title" tabindex="-1"
+      <section #card class="card" role="dialog" aria-modal="true" [attr.aria-label]="words.title" [attr.lang]="te ? 'te' : null" tabindex="-1"
         [class.center]="!hole()" [style.top.px]="cardTop()" [style.left.px]="cardLeft()" (keydown.escape)="tour.finish()">
         <div class="head">
           <span class="count">{{ tour.index() + 1 }} / {{ tour.total() }}</span>
-          <button type="button" class="skip" (click)="tour.finish()">Skip</button>
+          @if (s.te) { <button type="button" class="lang" [attr.lang]="te ? 'en' : 'te'" (click)="setTelugu(!te)">{{ te ? 'English' : 'తెలుగు' }}</button> }
+          <button type="button" class="skip" (click)="tour.finish()">{{ te ? 'దాటవేయి' : 'Skip' }}</button>
         </div>
-        <h2>{{ s.title }}</h2>
-        <p>{{ s.text }}</p>
+        <h2>{{ words.title }}</h2>
+        <p>{{ words.text }}</p>
         <div class="dots" aria-hidden="true">
           @for (d of dots(); track $index) { <i [class.on]="$index === tour.index()"></i> }
         </div>
         <div class="acts">
-          @if (tour.index() > 0) { <button type="button" class="ghost" (click)="tour.back()">Back</button> }
-          <button type="button" class="next" (click)="tour.next()">{{ tour.isLast() ? 'Got it' : 'Next' }}</button>
+          @if (tour.index() > 0) { <button type="button" class="ghost" (click)="tour.back()">{{ te ? 'వెనుకకు' : 'Back' }}</button> }
+          <button type="button" class="next" (click)="tour.next()">{{ tour.isLast() ? (te ? 'అర్థమైంది' : 'Got it') : te ? 'తర్వాత' : 'Next' }}</button>
         </div>
         @if (tour.index() === 0) {
-          <button type="button" class="off" (click)="tour.turnOff()">Don't show tips again</button>
+          <button type="button" class="off" (click)="tour.turnOff()">{{ te ? 'ఈ చిట్కాలు మళ్లీ చూపవద్దు' : "Don't show tips again" }}</button>
         }
       </section>
     }
@@ -69,6 +72,7 @@ export function visibleElement(selector: string): HTMLElement | null {
     .count { font-size: 11.5px; color: var(--nx-muted); font-weight: 600; }
     .skip, .off { background: none; border: 0; color: var(--nx-muted); font: 500 13px var(--nx-font-body); cursor: pointer; padding: 4px 2px; }
     .off { display: block; margin: 6px auto 0; font-size: 12px; text-decoration: underline; }
+    .lang { margin-left: auto; margin-right: 14px; min-height: 30px; padding: 3px 12px; border: 1px solid var(--nx-line); border-radius: 99px; background: none; color: var(--nx-primary); font: 600 12.5px var(--nx-font-body); cursor: pointer; }
     h2 { font: 600 16px var(--nx-font-display); margin: 4px 0 6px; }
     p { margin: 0; font-size: 13.5px; line-height: 1.5; }
     .dots { display: flex; gap: 5px; justify-content: center; margin: 12px 0 10px; }
@@ -111,6 +115,12 @@ export class TourComponent {
       this.hole.set(null);
       if (s) setTimeout(() => this.focusStep(), 0);
     });
+  }
+
+  /** The card changes height with the language, so it is placed again. */
+  setTelugu(on: boolean): void {
+    this.tour.setTelugu(on);
+    setTimeout(() => this.place(), 50);
   }
 
   /** Waits for the new screen to render (and its data to load) before starting its tour. */

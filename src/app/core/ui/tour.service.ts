@@ -3,6 +3,7 @@ import { Tour, TourStep, toursFor, TOURS } from '../../shared/domain/tours';
 
 const SEEN_KEY = 'nx.tours.seen';
 const OFF_KEY = 'nx.tours.off';
+const LANG_KEY = 'nx.tours.lang';
 
 /**
  * First-visit tours: shows a screen's tour once, remembers it (on this phone), and lets the
@@ -15,6 +16,9 @@ export class TourService {
   readonly active = this._active.asReadonly();
   readonly index = this._index.asReadonly();
   readonly step = computed(() => this._active()?.steps[this._index()] ?? null);
+  private readonly _telugu = signal(this.read(LANG_KEY) === 'te');
+  /** Telugu is chosen and this step has it. */
+  readonly telugu = computed(() => this._telugu() && !!this.step()?.te);
   readonly total = computed(() => this._active()?.steps.length ?? 0);
   readonly isLast = computed(() => this._index() >= this.total() - 1);
 
@@ -70,6 +74,12 @@ export class TourService {
       return true;
     }
     return false;
+  }
+
+  /** Remembered on this phone for every tour that has both languages. */
+  setTelugu(on: boolean): void {
+    this._telugu.set(on);
+    this.write(LANG_KEY, on ? 'te' : null);
   }
 
   next(): void {

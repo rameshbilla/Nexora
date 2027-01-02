@@ -13,6 +13,8 @@ export function bulbDrop(dy: number): number {
   return dy <= PULL_TO_SWITCH ? dy : Math.min(MAX_DROP, PULL_TO_SWITCH + (dy - PULL_TO_SWITCH) * 0.5);
 }
 
+const sway = (deg: number, y = 0): Keyframe => ({ transform: `rotate(${deg}deg) translateY(${y}px)` });
+
 /**
  * A bulb hanging on a wire from the top of the screen. Pull it down and let go (or tap it) to switch
  * between light (bulb on) and dark (bulb off). Place it in the top row of a screen: the wire
@@ -83,6 +85,7 @@ export class ThemeBulbComponent {
   private start = { x: 0, y: 0 };
   private pulled = 0;
   private dragged = false;
+  private swinging?: Animation;
 
   down(e: PointerEvent): void {
     if (!e.isPrimary || e.button !== 0) return;
@@ -91,6 +94,7 @@ export class ThemeBulbComponent {
     this.pulled = 0;
     this.dragged = false;
     this.held.set(true);
+    this.swinging?.cancel();
   }
 
   move(e: PointerEvent): void {
@@ -127,11 +131,22 @@ export class ThemeBulbComponent {
     if (this.dragged) this.swing(false);
   }
 
+  /** One gentle swing that dies out, for when the screen opens. Never switches the light. */
+  greet(): void {
+    if (this.held() || this.swinging?.playState === 'running') return;
+    this.play([0, 12, -9, 6, -4, 2, 0].map((deg) => sway(deg)), 2200);
+  }
+
   /** The bulb swings a little and settles; a tap also tugs the wire first. */
   private swing(tug: boolean): void {
+    this.play([sway(0), sway(tug ? 2 : 7, tug ? 16 : 0), sway(-6), sway(4), sway(-2), sway(0)], 1300);
+  }
+
+  private play(frames: Keyframe[], duration: number): void {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const at = (deg: number, y = 0) => ({ transform: `rotate(${deg}deg) translateY(${y}px)` });
-    this.rig().nativeElement.animate?.([at(0), at(tug ? 2 : 7, tug ? 16 : 0), at(-6), at(4), at(-2), at(0)], { duration: 1300, easing: 'ease-in-out' });
+    this.swinging?.cancel();
+    // Eased between frames, so the bulb slows at each end of the swing like a pendulum.
+    this.swinging = this.rig().nativeElement.animate?.(frames.map((f) => ({ ...f, easing: 'ease-in-out' })), { duration });
   }
 
   private async toggle(): Promise<void> {

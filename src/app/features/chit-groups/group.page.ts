@@ -26,7 +26,7 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
       <nx-back-header [title]="g()?.name ?? 'Chit group'" fallback="/chit-groups">
         @if (g() && (g()!.status === 'draft' || g()!.status === 'active')) { <a class="nx-icon-btn" [routerLink]="['/chit-groups', id(), 'edit']" aria-label="Edit group"><ion-icon name="create-outline"></ion-icon></a> }
       </nx-back-header>
-      <main class="nx-page">
+      <main class="nx-page" [attr.data-status]="g()?.status">
         @if (svc.error(); as e) { <nx-error-state [message]="e"><button class="nx-btn sm" type="button" (click)="svc.load()">Retry</button></nx-error-state> }
         @if (g(); as x) {
           <section class="nx-hero" aria-label="Summary">
@@ -83,7 +83,13 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
             }
             @case ('money') {
               @if (x.cycles.length) {
-                <div class="nx-field"><label for="gp-month">Month</label><select id="gp-month" (change)="cycleId.set(val($event))">@for (c of x.cycles; track c.id) { <option [value]="c.id" [selected]="c.id === cycleId()">{{ c.month_no }}. {{ month(c.month) }}, due {{ c.due_date | shortDate }}</option> }</select></div>
+                @if (cycle(); as c) {
+                  <div class="months" role="group" aria-label="Month">
+                    <button type="button" class="nx-icon-btn" aria-label="Previous month" [disabled]="c.month_no === x.cycles[0].month_no" (click)="move(-1)"><ion-icon name="chevron-back"></ion-icon></button>
+                    <span aria-live="polite"><b>{{ month(c.month) }}</b><small>Month {{ c.month_no }} of {{ x.cycles.length }} · due {{ c.due_date | shortDate }}</small></span>
+                    <button type="button" class="nx-icon-btn" aria-label="Next month" [disabled]="c.month_no === x.cycles.at(-1)?.month_no" (click)="move(1)"><ion-icon name="chevron-forward"></ion-icon></button>
+                  </div>
+                }
                 <section class="pt-grid"><div class="nx-card"><small>Collected</small><b class="paid">{{ sum().paid | inr }}</b></div><div class="nx-card"><small>Left</small><b [class.late]="sum().late" [class.due]="!sum().late && sum().left > 0">{{ sum().left | inr }}</b></div></section>
                 <div class="nx-list">
                   @for (d of due(); track d.member.id) {
@@ -148,6 +154,7 @@ const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
     }
   `,
   styles: `
+    .months { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .months span { text-align: center; min-width: 0; } .months b { display: block; font: 600 17px var(--nx-font-display); } .months small { font-size: 12.5px; color: var(--nx-muted); } .months button:disabled { opacity: .35; }
     .rowbtn { width: 100%; border: 0; font: inherit; color: inherit; text-align: left; } .rowbtn:disabled { cursor: default; }
     .cap { text-transform: capitalize; } .t { margin: 0; font-size: 14px; line-height: 1.5; } .small { font-size: 12.5px; color: var(--nx-muted); } .bad { margin: 0; color: var(--nx-danger); font-size: 13.5px; } .tall { height: 44px; font-size: 15px; }
     .lift { align-items: flex-start; }
@@ -183,6 +190,7 @@ export class ChitGroupPage extends ChitScreen {
     source: () => this.g()?.cycles,
     computation: (l, prev) => (l?.some((c) => c.id === prev?.value) ? prev!.value : (l?.find((c) => c.month.slice(0, 7) === this.today.slice(0, 7)) ?? (l?.[0] && l[0].month > this.today ? l[0] : l?.at(-1)))?.id ?? ''),
   });
+  readonly cycle = computed(() => this.g()?.cycles.find((c) => c.id === this.cycleId()));
   readonly due = computed(() => (this.g() ? dueRows(this.g()!, this.today).filter((d) => d.cycle.id === this.cycleId()) : []));
   readonly sum = computed(() => this.due().reduce((s, d) => ({ paid: s.paid + d.paid, left: s.left + d.left, late: s.late || d.state === 'overdue' }), { paid: 0, left: 0, late: false }));
   readonly canPay = computed(() => this.g()?.status === 'active' || this.g()?.status === 'completed');
@@ -222,6 +230,11 @@ export class ChitGroupPage extends ChitScreen {
     if (!(await this.act(() => this.svc.deleteGroup(this.id()), 'Draft deleted'))) return;
     this.close();
     await this.back('/chit-groups');
+  }
+  move(by: number): void {
+    const all = this.g()?.cycles ?? [];
+    const to = all[all.findIndex((c) => c.id === this.cycleId()) + by];
+    if (to) this.cycleId.set(to.id);
   }
   editCycle(c: ChitCycle): void {
     this.error.set(null);
