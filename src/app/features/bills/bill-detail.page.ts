@@ -11,18 +11,16 @@ import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, LongDatePipe, ShortDatePipe } from '../../shared/ui/pipes';
 import { errorText, rupeeAmount } from '../../shared/validators/validators';
-import { refLast4 } from '../../shared/domain/utility-bill';
 import { BillsService } from './bills.service';
-import { ConsumerNumbersService, seriesKey } from './consumer-numbers.service';
-import { UtilityBillsService } from './utility-bills.service';
 
+/** A credit card statement. Household bills are in Bills Manager. */
 @Component({
   selector: 'nx-bill-detail',
   imports: [IonContent, IonIcon, ReactiveFormsModule, BackHeaderComponent, EmptyStateComponent, InrPipe, LongDatePipe, ShortDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
-      <nx-back-header title="Bill" fallback="/finance/bills" />
+      <nx-back-header title="Card bill" fallback="/finance/cards" />
       <main class="nx-page">
         @if (view(); as v) {
           <section class="nx-hero head">
@@ -32,31 +30,6 @@ import { UtilityBillsService } from './utility-bills.service';
             <span>{{ v.status === 'paid' ? 'Paid' : due(v.bill.due_date) }} · {{ v.bill.due_date | longDate }}</span>
             <span class="status">{{ statusLabel(v.status) }}</span>
           </section>
-
-          @if (v.bill.bill_type !== 'credit_card') {
-            <section class="nx-card biller">
-              <div class="brow">
-                <span class="bl">
-                  <small class="nx-muted">Consumer / account number</small>
-                  @if (editingRef()) {
-                    <input class="refin" [value]="refDraft()" (input)="refDraft.set($any($event.target).value)" maxlength="30" autocapitalize="characters" placeholder="As printed on your bill" aria-label="Consumer number" />
-                  } @else {
-                    <b>{{ fullRef() || (v.bill.consumer_ref_last4 ? '••••' + v.bill.consumer_ref_last4 : 'Not added') }}</b>
-                  }
-                </span>
-                @if (editingRef()) {
-                  <button class="nx-btn sm" type="button" (click)="saveRef()" [disabled]="busy()">Save</button>
-                  <button class="nx-btn sm ghost" type="button" (click)="editingRef.set(false)">Cancel</button>
-                } @else {
-                  <button class="nx-btn sm ghost" type="button" (click)="startRef()"><ion-icon name="create-outline"></ion-icon> {{ fullRef() || v.bill.consumer_ref_last4 ? 'Edit' : 'Add' }}</button>
-                }
-              </div>
-              <button class="nx-btn outline fetch" type="button" (click)="fetch()" [disabled]="utility.fetching() === v.bill.id">
-                <ion-icon name="refresh-outline"></ion-icon> {{ utility.fetching() === v.bill.id ? 'Checking your messages…' : 'Fetch latest bill' }}
-              </button>
-              <p class="nx-muted small">Reads your biller's SMS and emails for this number. New bills update the amount and due date here and in the calendar; payments from your bank, card or the biller's receipt mark it paid.</p>
-            </section>
-          }
 
           @if (v.status !== 'paid') {
             <section class="nx-card">
@@ -109,7 +82,7 @@ import { UtilityBillsService } from './utility-bills.service';
           } @else {
             <button class="nx-btn danger" type="button" (click)="confirmDelete.set(true)"><ion-icon name="trash-outline"></ion-icon> Delete bill</button>
           }
-        } @else {
+        } @else if (ready()) {
           <nx-empty-state icon="receipt-outline" title="Bill not found" />
         }
       </main>
@@ -125,12 +98,6 @@ import { UtilityBillsService } from './utility-bills.service';
     .small { font-size: 12.5px; margin: 0 0 12px; }
     .cand { box-shadow: none; border: 1px solid var(--nx-line); }
     .rec { margin-top: 12px; }
-    .biller .brow { display: flex; align-items: center; gap: 8px; }
-    .biller .bl { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .biller .bl b { font-size: 16px; letter-spacing: .02em; overflow-wrap: anywhere; }
-    .refin { font: inherit; font-size: 15px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--nx-line); background: var(--nx-surface); color: inherit; }
-    .fetch { width: 100%; margin: 12px 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-    .biller .small { margin: 0; }
     .hist { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--nx-line); font-size: 14px; }
   `,
 })
@@ -138,17 +105,12 @@ export class BillDetailPage implements OnInit {
   private readonly svc = inject(BillsService);
   private readonly toast = inject(ToastService);
   private readonly nav = inject(NavController);
-  readonly utility = inject(UtilityBillsService);
-  private readonly numbers = inject(ConsumerNumbersService);
-  readonly editingRef = signal(false);
-  readonly refDraft = signal('');
-  /** Full consumer number saved on this phone. */
-  readonly fullRef = computed(() => {
-    const v = this.view();
-    return v ? this.numbers.get(v.bill) : null;
-  });
   readonly id = input.required<string>();
-  readonly view = computed(() => this.svc.view(this.id()));
+  readonly ready = signal(false);
+  readonly view = computed(() => {
+    const v = this.svc.view(this.id());
+    return v?.bill.bill_type === 'credit_card' ? v : undefined;
+  });
   readonly meta = computed(() => BILL_TYPES[this.view()?.bill.bill_type ?? 'other']);
   readonly candidates = computed(() => {
     const v = this.view();
@@ -165,62 +127,12 @@ export class BillDetailPage implements OnInit {
     reference: [''],
   });
 
-  ngOnInit(): void {
-    void this.svc.load();
-    void this.numbers.load();
-  }
-
-  startRef(): void {
-    const v = this.view();
-    this.refDraft.set(this.fullRef() ?? '');
-    if (v) this.editingRef.set(true);
-  }
-
-  /** Saves the number on the phone; its last 4 digits go on every bill of this biller. */
-  async saveRef(): Promise<void> {
-    const v = this.view();
-    if (!v) return;
-    const ref = this.refDraft().trim();
-    if (ref && !/^[A-Za-z0-9][A-Za-z0-9 /-]{2,29}$/.test(ref)) {
-      await this.toast.show('Enter the number as printed on your bill (letters and digits).', 'error');
-      return;
-    }
-    this.busy.set(true);
-    try {
-      const last4 = refLast4(ref);
-      const oldKey = seriesKey(v.bill);
-      if (last4 !== v.bill.consumer_ref_last4) {
-        const rows = this.svc.views().filter((x) => seriesKey(x.bill) === oldKey);
-        for (const r of rows) await this.svc.update(r.bill.id, { consumer_ref_last4: last4 });
-        await this.numbers.set(v.bill, null);
-      }
-      await this.numbers.set({ ...v.bill, consumer_ref_last4: last4 }, ref || null);
-      this.editingRef.set(false);
-      await this.toast.show(ref ? 'Consumer number saved' : 'Consumer number removed', 'success');
-    } catch (e) {
-      await this.toast.error(e);
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  /** Looks through saved messages for this biller's latest bill and payments. */
-  async fetch(): Promise<void> {
-    const v = this.view();
-    if (!v) return;
-    try {
-      const r = await this.utility.fetchFor(v.bill);
-      if (r.kind === 'updated' || r.kind === 'added') {
-        await this.toast.show(`Latest bill: ${formatInr(r.bill.expected_amount)} due ${relativeDue(r.bill.due_date)}`, 'success');
-        if (r.bill.id !== v.bill.id) await this.nav.navigateForward(['/finance/bills', r.bill.id]);
-      } else if (r.kind === 'paid') {
-        await this.toast.show('Payment found: bill marked paid', 'success');
-      } else {
-        await this.toast.show(this.fullRef() || v.bill.consumer_ref_last4 ? 'No new bill in your messages yet. It updates automatically when the SMS arrives.' : 'Add your consumer number so Nexora can find this biller\'s messages.', 'info');
-      }
-    } catch (e) {
-      await this.toast.error(e);
-    }
+  async ngOnInit(): Promise<void> {
+    await this.svc.load();
+    // Household bills open in Bills Manager (older notifications and links point here).
+    const v = this.svc.view(this.id());
+    if (v && v.bill.bill_type !== 'credit_card') await this.nav.navigateForward(['/bills', this.id()], { replaceUrl: true, animated: false });
+    else this.ready.set(true);
   }
 
   due(iso: string) {
@@ -274,7 +186,7 @@ export class BillDetailPage implements OnInit {
     try {
       await this.svc.remove(this.id());
       await this.toast.show('Bill deleted', 'success');
-      await this.nav.navigateBack('/finance/bills');
+      await this.nav.navigateBack('/finance/cards');
     } catch (e) {
       await this.toast.error(e);
     }

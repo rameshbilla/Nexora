@@ -8,7 +8,7 @@ import { PaymentRowComponent } from './payment-row.component';
 import { PortalService } from './portal.service';
 import { ReceiptSheetComponent } from './receipt-sheet.component';
 
-/** Every rent and loan payment with its receipt, and the receipts that are no longer valid. */
+/** Every rent, loan and chit payment with its receipt, and the receipts that are no longer valid. */
 @Component({
   selector: 'nx-portal-receipts',
   imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, BackHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, InrPipe, ShortDatePipe, PaymentRowComponent, ReceiptSheetComponent],
@@ -20,9 +20,9 @@ import { ReceiptSheetComponent } from './receipt-sheet.component';
       <nx-back-header title="Payments & receipts" fallback="/portal" />
       <main class="nx-page">
         @if (svc.error(); as e) { <nx-error-state [message]="e"><button class="nx-btn sm" type="button" (click)="svc.load()">Retry</button></nx-error-state> }
-        @if (svc.overview().tenant && svc.overview().borrower) {
+        @if (tabs().length > 2) {
           <div class="nx-segment" role="tablist">
-            @for (t of tabs; track t.key) { <button type="button" role="tab" [class.active]="show() === t.key" [attr.aria-selected]="show() === t.key" (click)="show.set(t.key)">{{ t.label }}</button> }
+            @for (t of tabs(); track t.key) { <button type="button" role="tab" [class.active]="show() === t.key" [attr.aria-selected]="show() === t.key" (click)="show.set(t.key)">{{ t.label }}</button> }
           </div>
         }
         @if (!svc.loaded() && svc.loading()) { <nx-skeleton-list /> } @else {
@@ -57,9 +57,12 @@ export class PortalReceiptsPage {
   /** Set by links from the dashboard and notifications: opens this payment's receipt. */
   readonly kind = input<string>();
   readonly open = input<string>();
-  readonly sheet = linkedSignal<{ kind: ReceiptKind; id: string } | null>(() => (this.open() && (this.kind() === 'rent' || this.kind() === 'loan') ? { kind: this.kind() as ReceiptKind, id: this.open()! } : null));
+  readonly sheet = linkedSignal<{ kind: ReceiptKind; id: string } | null>(() => (this.open() && (this.kind() === 'rent' || this.kind() === 'loan' || this.kind() === 'chit') ? { kind: this.kind() as ReceiptKind, id: this.open()! } : null));
   readonly show = signal<'all' | ReceiptKind>('all');
-  readonly tabs = [{ key: 'all', label: 'All' }, { key: 'rent', label: 'Rent' }, { key: 'loan', label: 'Loan' }] as const;
+  readonly tabs = computed((): { key: 'all' | ReceiptKind; label: string }[] => {
+    const o = this.svc.overview();
+    return [{ key: 'all', label: 'All' }, ...(o.tenant ? [{ key: 'rent' as const, label: 'Rent' }] : []), ...(o.borrower ? [{ key: 'loan' as const, label: 'Loan' }] : []), ...(o.chitMember ? [{ key: 'chit' as const, label: 'Chit' }] : [])];
+  });
   readonly payments = computed(() => this.svc.overview().recent.filter((p) => this.show() === 'all' || p.kind === this.show()));
   readonly old = computed(() => this.svc.receipts().filter((r) => r.status !== 'valid' && (this.show() === 'all' || r.kind === this.show())));
 

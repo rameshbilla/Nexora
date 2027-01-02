@@ -47,16 +47,22 @@ export function buildReminderDrafts(
 
   for (const v of input.bills) {
     if (!isOpen(v.status) || v.bill.status === 'rejected') continue;
+    if (v.bill.remind_on === false) continue;
     const card = v.bill.bill_type === 'credit_card';
+    const own = v.bill.remind_days;
     const minDue = card && v.bill.min_due && v.paidAmount < v.bill.min_due ? v.bill.min_due - v.paidAmount : null;
     sources.push({
       entity_type: 'bill',
       entity_id: v.bill.id,
-      title: card ? `${v.bill.provider} payment due` : `${v.bill.provider} bill`,
-      subtitle: card ? (minDue ? `Total due · minimum ${formatInr(minDue)} to avoid late fee` : 'Credit card bill') : 'Bill payment',
+      title: card ? `${v.bill.provider} payment due` : v.bill.name || `${v.bill.provider} bill`,
+      subtitle: card ? (minDue ? `Total due · minimum ${formatInr(minDue)} to avoid late fee` : 'Credit card bill') : v.bill.amount_estimated ? 'Estimated amount · bill payment' : 'Bill payment',
       amount: v.bill.expected_amount - v.paidAmount,
       due: v.bill.due_date,
       extraLeads: card ? [1] : undefined,
+      // "After due date" reminds on the 1st, 3rd and 7th day after it while the bill is unpaid.
+      leads: own ? own.flatMap((d) => (d < 0 ? [-1, -3, -7] : [d])) : undefined,
+      // A changed amount is a new reminder, so the phone never shows the old one.
+      keyId: v.bill.category_id ? `${v.bill.id}:${v.bill.expected_amount - v.paidAmount}` : undefined,
     });
   }
   for (const l of input.loans) {
@@ -103,7 +109,7 @@ export function buildReminderDrafts(
       drafts.push({
         entity_type: s.entity_type,
         entity_id: s.entity_id,
-        title: s.title,
+        title: lead < 0 ? `${s.title} is overdue` : s.title,
         subtitle: s.subtitle,
         amount: s.amount,
         remind_at: remindDate.toISOString(),

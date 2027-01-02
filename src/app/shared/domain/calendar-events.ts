@@ -3,8 +3,9 @@
  * overdue / upcoming from the payments linked to it. The calendar shows these; nothing here
  * is stored, so the calendar always reflects the latest bills, loans, policies and payments.
  */
-import { Bill, BillPayment, EmiPayment, InsurancePolicy, IsoDate, Loan, Paise, Reminder, Subscription, TileColor, Transaction, WarrantyCoverage, WarrantyProduct } from '../models/domain';
+import { Bill, BillCategory, BillPayment, BillTemplate, EmiPayment, InsurancePolicy, IsoDate, Loan, Paise, Reminder, Subscription, TileColor, Transaction, WarrantyCoverage, WarrantyProduct } from '../models/domain';
 import { computeBillStatus, nextDueDate } from './bill-status';
+import { billTitle, categoryOf, cyclesBetween } from './bills-manager';
 import { BILL_TYPES } from './catalog';
 import { addDays, addMonths, daysBetween, fromIsoDate, toIsoDate } from './dates';
 import { firstEmiDate } from './loan-math';
@@ -35,6 +36,8 @@ export interface DueEvent {
 export interface CalendarInput {
   bills: readonly Bill[];
   billPayments: readonly BillPayment[];
+  billCategories?: readonly BillCategory[];
+  billTemplates?: readonly BillTemplate[];
   loans: readonly Loan[];
   policies: readonly InsurancePolicy[];
   subscriptions: readonly Subscription[];
@@ -94,22 +97,25 @@ export function buildDueEvents(input: CalendarInput, from: Date, to: Date, today
   // Bills: the current due date with its payment status, plus projected future dates for recurring bills.
   // A paid recurring bill is rolled forward into a new bill row. Only the latest row per
   // provider projects future dates, so next month is never listed twice (once unpaid).
+  const bills = live(input.bills).filter((b) => !b.cancelled_at);
   const billKey = (b: Bill) => `${b.bill_type}|${(b.provider ?? '').toLowerCase()}|${b.consumer_ref_last4 ?? ''}`;
   const latestDue = new Map<string, IsoDate>();
-  for (const b of live(input.bills)) if ((latestDue.get(billKey(b)) ?? '') < b.due_date) latestDue.set(billKey(b), b.due_date);
-  for (const b of live(input.bills)) {
+  for (const b of bills) if ((latestDue.get(billKey(b)) ?? '') < b.due_date) latestDue.set(billKey(b), b.due_date);
+  for (const b of bills) {
     const view = computeBillStatus(b, input.billPayments, today);
     const meta = BILL_TYPES[b.bill_type];
     const color: TileColor = b.bill_type === 'electricity' ? 'red' : meta.color;
-    const base = { kind: 'bill' as const, entityId: b.id, title: `${b.provider || meta.label} bill`, icon: meta.icon, color, link: `/finance/bills/${b.id}` };
+    const cat = b.category_id ? categoryOf(b, input.billCategories ?? []) : null;
+    const base = { kind: 'bill' as const, entityId: b.id, title: b.name ? billTitle(b) : `${b.provider || meta.label} bill`, icon: cat?.icon ?? meta.icon, color: cat?.color ?? color, link: b.bill_type === 'credit_card' ? `/finance/bills/${b.id}` : `/bills/${b.id}` };
+    const what = cat ? `${cat.name} · ` : '';
     if (inRange(b.due_date)) {
       const paid = view.status === 'paid';
       out.push({
         ...base,
         id: `b-${b.id}-${b.due_date}`,
         date: b.due_date,
-        subtitle: paid ? 'Paid' : view.status === 'partially_paid' ? 'Partly paid' : 'Bill due',
-        amount: paid ? b.expected_amount : b.expected_amount - view.paidAmount,
+        subtitle: what + (paid ? 'Paid' : view.status === 'partially_paid' ? 'Partly paid' : 'Bill due'),
+        amount: paid ? b.expected_amount : Math.max(0, b.expected_amount - view.paidAmount),
         status: paid ? 'paid' : openStatus(b.due_date, todayIso, true),
         paidOn: null,
       });
@@ -117,6 +123,16 @@ export function buildDueEvents(input: CalendarInput, from: Date, to: Date, today
     let next = latestDue.get(billKey(b)) === b.due_date ? nextDueDate(b.due_date, b.recurrence) : null;
     for (let i = 0; next && next <= toIso && i < 60; i++, next = nextDueDate(next, b.recurrence)) {
       if (inRange(next)) out.push({ ...base, id: `b-${b.id}-${next}`, date: next, subtitle: 'Expected bill', amount: b.expected_amount, status: openStatus(next, todayIso, false), paidOn: null });
+    }
+  }
+
+  // Recurring templates: the cycles whose bills are not created yet.
+  for (const t of (input.billTemplates ?? []).filter((x) => !x.deleted_at && x.status === 'active')) {
+    const cat = (input.billCategories ?? []).find((c) => c.id === t.category_id);
+    const near = bills.filter((b) => b.template_id === t.id).map((b) => b.due_date);
+    for (const c of cyclesBetween(t, t.generated_until, toIso)) {
+      if (!inRange(c.due) || c.due < todayIso || near.includes(c.due)) continue;
+      out.push({ id: `bt-${t.id}-${c.due}`, date: c.due, kind: 'bill', entityId: t.id, title: t.name, subtitle: `${cat ? `${cat.name} · ` : ''}Expected bill`, amount: t.amount || null, status: openStatus(c.due, todayIso, false), paidOn: null, icon: cat?.icon ?? 'receipt-outline', color: cat?.color ?? 'blue', link: '/bills/recurring' });
     }
   }
 

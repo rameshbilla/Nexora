@@ -8,7 +8,7 @@ import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { phoneDigits } from '../rentals/rental-labels';
 import { PortalService } from './portal.service';
 
-type Pref = 'rent' | 'loan' | 'payments';
+type Pref = 'rent' | 'loan' | 'payments' | 'chit';
 
 /** The customer's reminder choices, their details as the owner has them, and the owner's contact. */
 @Component({
@@ -25,6 +25,7 @@ type Pref = 'rent' | 'loan' | 'payments';
             <h2>Reminders</h2>
             @if (svc.overview().tenant) { <label class="rn-check"><input type="checkbox" [checked]="p.rent" [disabled]="busy()" (change)="set('rent', $any($event.target).checked)" /> Rent due and overdue</label> }
             @if (svc.overview().borrower) { <label class="rn-check"><input type="checkbox" [checked]="p.loan" [disabled]="busy()" (change)="set('loan', $any($event.target).checked)" /> Loan repayments due and overdue</label> }
+            @if (svc.overview().chitMember) { <label class="rn-check"><input type="checkbox" [checked]="p.chit !== false" [disabled]="busy()" (change)="set('chit', $any($event.target).checked)" /> Chit instalments and lifting dates</label> }
             <label class="rn-check"><input type="checkbox" [checked]="p.payments" [disabled]="busy()" (change)="set('payments', $any($event.target).checked)" /> When a payment is recorded</label>
             <p class="nx-muted">Reminders appear in Nexora and as phone notifications. They never show amounts.</p>
           </section>
@@ -42,6 +43,7 @@ type Pref = 'rent' | 'loan' | 'payments';
                 <dt>Customer ID</dt><dd>{{ c.code }}</dd>
                 <dt>Mobile</dt><dd>{{ phone(c.mobile) }}</dd>
                 <dt>Username</dt><dd>{{ c.username }}</dd>
+                @for (x of c.chits ?? []; track x.member.id) { <dt>{{ x.group.name }}</dt><dd>{{ x.member.member_code }}, member no. {{ x.member.member_no }}@if (x.member.nominee_name) { <br />Nominee: {{ x.member.nominee_name }}@if (x.member.nominee_relation) { ({{ x.member.nominee_relation }}) } }</dd> }
               </dl>
               <p class="nx-muted">To correct your name or mobile number here, ask {{ c.owner.name || 'your owner' }}.</p>
             </section>

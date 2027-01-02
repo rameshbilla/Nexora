@@ -1,5 +1,5 @@
 /**
- * Customer portal rules: what a tenant or borrower sees, their statements and their reminders.
+ * Customer portal rules: what a tenant, borrower or chit member sees, their statements and their reminders.
  * Pure, and built on the same rent and interest rules the owner's screens use, so both sides
  * always show the same balance. The reminder job runs this file too (see
  * scripts/build-portal-rules.mjs), so it must not import anything from Angular or Capacitor.
@@ -8,12 +8,13 @@ import {
   IsoDate, LendingPayment, LendingRateChange, LendingRecord, Paise, RentalAgreement, RentalPropertyType, RentDue, RentPayment, RentRevision,
 } from '../models/domain';
 import { emiSchedule, ledger, LedgerRow, LendingSummary, periodsFrom, summarise } from './lending';
+import { ChitView, chitView, PortalChit } from './chit-group';
 import { addMonthsIso } from './day-math';
 import { dayDiff, DueState, dueState, dueTotal, missingPeriods, periodsFor, plusDays, rentOn, RentPeriod, splitShares } from './rentals';
 
-export type CustomerRole = 'tenant' | 'borrower';
+export type CustomerRole = 'tenant' | 'borrower' | 'chit';
 export type CustomerStatus = 'invited' | 'active' | 'suspended' | 'deactivated';
-export type ReceiptKind = 'rent' | 'loan';
+export type ReceiptKind = 'rent' | 'loan' | 'chit';
 export type ReceiptStatus = 'valid' | 'void' | 'replaced';
 
 export interface OwnerContact { name: string; phone: string; address: string; signature: string }
@@ -54,10 +55,12 @@ export interface PortalReceiptRow {
 export interface PortalCustomer {
   id: string; code: string; name: string; mobile: string; email: string; username: string;
   roles: CustomerRole[]; status: CustomerStatus;
-  prefs: { rent: boolean; loan: boolean; payments: boolean };
+  prefs: { rent: boolean; loan: boolean; payments: boolean; chit?: boolean };
   owner: OwnerContact;
   agreements: PortalAgreement[];
   loans: PortalLoan[];
+  /** Missing from a server that does not have chit groups yet. */
+  chits?: PortalChit[];
   receipts: PortalReceiptRow[];
 }
 
@@ -165,8 +168,10 @@ export interface RecentPayment { kind: ReceiptKind; id: string; title: string; d
 export interface PortalOverview {
   tenant: boolean;
   borrower: boolean;
+  chitMember: boolean;
   rents: RentView[];
   loans: LoanView[];
+  chits: ChitView[];
   monthlyRent: Paise;
   pendingRent: Paise;
   overdueRent: Paise;
@@ -189,19 +194,22 @@ export function paymentStatus(p: Pick<RentPayment, 'status' | 'verification'>): 
 export function portalOverview(customers: readonly PortalCustomer[], today: IsoDate): PortalOverview {
   const rents = customers.flatMap((c) => c.agreements).map((a) => rentView(a, today));
   const loans = customers.flatMap((c) => c.loans).map((l) => loanView(l, today));
+  const chits = customers.flatMap((c) => c.chits ?? []).map((c) => chitView(c, today));
   const current = rents.filter((r) => r.ag.agreement.status === 'active' && (!r.ag.stay.to || r.ag.stay.to >= today));
   const open = loans.filter((l) => l.sum.status !== 'settled');
   const upcoming: Upcoming[] = [
     ...current.filter((r) => r.next).map((r) => ({ kind: 'rent' as const, title: `Rent · ${r.place}`, date: r.next!.date, amount: r.next!.amount, link: `/portal/rent/${r.ag.agreement.id}` })),
     ...open.filter((l) => l.sum.nextDue && l.sum.nextDue >= today).map((l) => ({ kind: 'loan' as const, title: 'Loan repayment', date: l.sum.nextDue!, amount: l.sum.nextAmount, link: `/portal/loans/${l.loan.record.id}` })),
+    ...chits.filter((v) => v.next).map((v) => ({ kind: 'chit' as const, title: `Chit · ${v.chit.group.name}`, date: v.next!.date, amount: v.next!.amount, link: `/portal/chits/${v.chit.group.id}` })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const recent: RecentPayment[] = [
     ...rents.flatMap((r) => r.ag.payments.map((p) => ({ kind: 'rent' as const, id: p.id, title: r.place, date: p.payment_date, amount: p.amount, counts: paymentStatus(p) === 'paid', status: paymentStatus(p) }))),
     ...loans.flatMap((l) => l.loan.payments.filter((p) => p.kind === 'payment').map((p) => ({ kind: 'loan' as const, id: p.id, title: 'Loan repayment', date: p.paid_on, amount: p.amount, counts: true, status: 'paid' as const }))),
+    ...chits.flatMap((v) => v.chit.payments.map((p) => ({ kind: 'chit' as const, id: p.id, title: v.chit.group.name, date: p.paid_on, amount: p.amount, counts: p.status === 'active', status: p.status === 'active' ? ('paid' as const) : ('reversed' as const) }))),
   ].sort((a, b) => b.date.localeCompare(a.date));
   const first = (k: ReceiptKind) => upcoming.find((u) => u.kind === k) ?? null;
   return {
-    tenant: customers.some((c) => c.roles.includes('tenant')), borrower: customers.some((c) => c.roles.includes('borrower')), rents, loans,
+    tenant: customers.some((c) => c.roles.includes('tenant')), borrower: customers.some((c) => c.roles.includes('borrower')), chitMember: customers.some((c) => c.roles.includes('chit')), rents, loans, chits,
     monthlyRent: sum(current, (r) => r.rent), pendingRent: sum(rents, (r) => r.pending), overdueRent: sum(rents, (r) => r.overdue), rentPaid: sum(rents, (r) => r.paid), nextRent: first('rent'),
     originalLoan: sum(open, (l) => l.sum.state.disbursed), outstandingLoan: sum(open, (l) => l.sum.state.principalOutstanding), pendingInterest: sum(open, (l) => l.sum.state.interestPending),
     overdueLoan: sum(open, (l) => l.sum.overdueAmount), nextLoan: first('loan'), upcoming, recent,
@@ -265,7 +273,7 @@ export function loanStatement(loan: PortalLoan, from: IsoDate, to: IsoDate): Loa
 // ------------------------------------------------------------------ reminders
 
 export interface ReminderSettings { days_before: number[]; on_due_day: boolean; overdue_every: number }
-export interface PlannedNotice { kind: 'rent_upcoming' | 'rent_due' | 'rent_overdue' | 'loan_upcoming' | 'loan_due' | 'loan_overdue'; key: string; title: string; body: string; link: string }
+export interface PlannedNotice { kind: 'rent_upcoming' | 'rent_due' | 'rent_overdue' | 'loan_upcoming' | 'loan_due' | 'loan_overdue' | 'chit_upcoming' | 'chit_due' | 'chit_overdue' | 'chit_lifting'; key: string; title: string; body: string; link: string }
 
 /** Overdue reminders stop after this many. */
 export const MAX_OVERDUE_NOTICES = 10;
@@ -277,12 +285,12 @@ const dayLabel = (d: IsoDate) => DAY.format(new Date(`${d}T00:00:00Z`));
  * running again (an hour later, or twice at once) adds nothing, and a missed day is caught up.
  * Texts carry no amounts: they appear on lock screens.
  */
-export function remindersFor(c: Pick<PortalCustomer, 'id' | 'agreements' | 'loans'>, s: ReminderSettings, today: IsoDate): PlannedNotice[] {
+export function remindersFor(c: Pick<PortalCustomer, 'id' | 'agreements' | 'loans' | 'chits'>, s: ReminderSettings, today: IsoDate): PlannedNotice[] {
   const out: PlannedNotice[] = [];
-  const add = (kind: 'rent' | 'loan', ref: string, due: IsoDate, graceDays: number, partly: boolean, what: string, link: string) => {
+  const add = (kind: ReceiptKind, ref: string, due: IsoDate, graceDays: number, partly: boolean, what: string, link: string) => {
     const days = dayDiff(today, due);
     const tail = `${partly ? 'Part of it is paid; the rest is due' : 'Due'} ${dayLabel(due)}. Open Nexora to see the amount.`;
-    const name = kind === 'rent' ? 'Rent' : 'Loan repayment';
+    const name = kind === 'rent' ? 'Rent' : kind === 'chit' ? 'Chit instalment' : 'Loan repayment';
     if (days > 0) {
       const stage = [...s.days_before].sort((a, b) => a - b).find((n) => n >= days);
       if (stage) out.push({ kind: `${kind}_upcoming`, key: `${c.id}:${ref}:before:${stage}`, title: `${name} due ${days === 1 ? 'tomorrow' : `in ${days} days`}`, body: `${what}. ${tail}`, link });
@@ -313,6 +321,18 @@ export function remindersFor(c: Pick<PortalCustomer, 'id' | 'agreements' | 'loan
     const last = lastLoanDue(loan.record, today);
     if (last && (sm.overdueAmount > 0 || sm.nextDue === last)) add('loan', `loan:${loan.record.id}:${last}`, last, 0, false, 'Your loan', link);
     if (sm.nextDue && sm.nextDue > today) add('loan', `loan:${loan.record.id}:${sm.nextDue}`, sm.nextDue, 0, false, 'Your loan', link);
+  }
+  for (const chit of c.chits ?? []) {
+    if (chit.group.status !== 'active' && chit.group.status !== 'completed') continue;
+    const v = chitView(chit, today);
+    const link = `/portal/chits/${chit.group.id}`;
+    const unpaid = v.months.filter((m) => m.left > 0);
+    const late = unpaid.filter((m) => m.state === 'overdue').at(-1);
+    for (const m of unpaid) if (m.state !== 'overdue' || m === late) add('chit', `chit:${chit.member.id}:${m.c.id}`, m.c.due_date, chit.group.rules.grace_days, m.c.paid > 0, chit.group.name, `${link}?tab=payments`);
+    const l = v.nextLifting;
+    const days = l ? dayDiff(today, l.auction_date) : 0;
+    const stage = l && [0, ...s.days_before].sort((a, b) => a - b).find((n) => n >= days);
+    if (l && stage !== undefined) out.push({ kind: 'chit_lifting', key: `${c.id}:chitlift:${l.id}:${stage}`, title: `Lifting date ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}`, body: `${chit.group.name}, ${dayLabel(l.auction_date)}. Open Nexora for the schedule.`, link: `${link}?tab=upcoming` });
   }
   return out;
 }

@@ -3,6 +3,7 @@ import { Directory, Filesystem } from '@capacitor/filesystem';
 import { blobToBase64, deliverFile, isShareCancel, shareFile } from '../../core/native/file-export';
 import { isNative } from '../../core/native/platform';
 import { ToastService } from '../../core/ui/toast.service';
+import { ChitView } from '../../shared/domain/chit-group';
 import { LoanStatement, PortalAgreement, PortalCustomer, PortalLoan, RentStatement } from '../../shared/domain/portal';
 import type { IssuedReceipt, PdfLang } from './portal-pdf';
 
@@ -35,6 +36,10 @@ export class PortalFilesService {
 
   loanStatement(c: PortalCustomer, loan: PortalLoan, s: LoanStatement, how: FileAction): Promise<void> {
     return this.make(how, `Nexora-Loan-${loan.record.id.slice(0, 8)}-${s.from}-to-${s.to}`, async () => (await import('./portal-pdf')).loanStatementPdf(c, loan, s));
+  }
+
+  chitStatement(v: ChitView, owner: string, how: FileAction): Promise<void> {
+    return this.make(how, `Nexora-Chit-${v.chit.group.code}`, async () => (await import('./portal-pdf')).chitStatementPdf(v, owner));
   }
 
   private async make(how: FileAction, name: string, build: () => Promise<Blob>): Promise<void> {

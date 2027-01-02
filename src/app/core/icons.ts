@@ -1,5 +1,8 @@
 import { addIcons } from 'ionicons';
 import {
+  // Chit groups
+  handLeftOutline,
+  trophyOutline,
   // Calculator
   backspaceOutline,
   trendingUp,
@@ -503,5 +506,7 @@ export function registerAppIcons(): void {
     bagHandle,
     moonOutline,
     ellipsisHorizontal,
+    handLeftOutline,
+    trophyOutline,
   });
 }

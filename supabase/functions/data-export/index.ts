@@ -10,7 +10,7 @@ import { adminClient, audit, handler, HttpError } from '../_shared/http.ts';
 
 const TABLES = [
   'profiles', 'user_settings', 'consents', 'connected_accounts', 'messages', 'bank_accounts', 'transactions',
-  'bills', 'bill_payments', 'insurance_policies', 'loans', 'emi_payments', 'subscriptions', 'expenses',
+  'bills', 'bill_payments', 'bill_categories', 'recurring_bill_templates', 'bill_daily_entries', 'chit_groups', 'chit_group_members', 'chit_group_cycles', 'chit_group_payments', 'chit_lifting_requests', 'chit_lifting_results', 'insurance_policies', 'loans', 'emi_payments', 'subscriptions', 'expenses',
   'budgets', 'savings_goals', 'reminders', 'notifications', 'documents', 'ai_processing_logs',
   'warranty_products', 'warranty_coverages', 'warranty_documents', 'warranty_service_history', 'warranty_claims',
   'vault_persons', 'vault_categories', 'vault_tags', 'vault_entities', 'vault_documents', 'vault_document_sources', 'vault_document_tags',

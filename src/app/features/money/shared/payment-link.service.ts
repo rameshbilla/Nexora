@@ -4,7 +4,7 @@ import { transactionDedupeKey } from '../../../shared/domain/dedupe';
 import { atNowOn } from '../../../shared/domain/dates';
 import { addDaysIso } from '../../../shared/domain/day-math';
 import { channelFor } from '../../../shared/domain/money-manager';
-import { BankAccount, IsoDate, LendingPayment, LendingRecord, NewRow, Paise, PayMode, Transaction, TxnDirection, Uuid } from '../../../shared/models/domain';
+import { BankAccount, Bill, BillPayment, IsoDate, LendingPayment, LendingRecord, NewRow, Paise, PayMode, Transaction, TxnDirection, Uuid } from '../../../shared/models/domain';
 import { FinanceService } from '../../finance/finance.service';
 import { formatInr } from '../../../shared/domain/money';
 
@@ -155,15 +155,27 @@ export class PaymentLinkService {
     return payment && rec ? { payment, rec } : null;
   }
 
+  loadBillPayments(): Promise<unknown> {
+    return Promise.all([this.store.billPayments.load(), this.store.bills.load()]).catch(() => undefined);
+  }
+
+  /** The bill payment a Finance transaction belongs to (null once the bill is deleted). */
+  billPaymentOf(txnId: Uuid): { payment: BillPayment; bill: Bill } | null {
+    const payment = this.store.billPayments.items().find((p) => p.transaction_id === txnId && !p.deleted_at);
+    const bill = payment && this.store.bills.items().find((b) => b.id === payment.bill_id && !b.deleted_at);
+    return payment && bill ? { payment, bill } : null;
+  }
+
   private ours(t: Transaction): boolean {
     return t.source === 'manual' && !!t.reference?.startsWith(OUR_REF);
   }
 
-  /** Transactions already linked to a chit instalment or lending payment (other than `except`). */
+  /** Transactions already linked to a chit instalment, lending payment or bill payment (other than `except`). */
   private linkedIds(except: Uuid | null): Set<Uuid> {
     const ids = new Set<Uuid>();
     for (const r of this.store.chitInstallments.items()) if (!r.deleted_at && r.transaction_id) ids.add(r.transaction_id);
     for (const p of this.store.lendingPayments.items()) if (!p.deleted_at && p.transaction_id) ids.add(p.transaction_id);
+    for (const p of this.store.billPayments.items()) if (!p.deleted_at && p.transaction_id) ids.add(p.transaction_id);
     if (except) ids.delete(except);
     return ids;
   }

@@ -23,6 +23,7 @@ export const routes: Routes = [
   { path: 'tabs', canActivate: [...secure, permissionsOnboardedGuard], loadChildren: () => import('./features/tabs/tabs.routes').then((m) => m.TABS_ROUTES) },
   { path: 'messages', canActivate: secure, loadChildren: () => import('./features/messages/messages.routes').then((m) => m.MESSAGES_ROUTES) },
   { path: 'finance', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/finance/finance.routes').then((m) => m.FINANCE_ROUTES) },
+  { path: 'bills', canActivate: secure, canActivateChild: [featureGuard], loadChildren: () => import('./features/bills/manager/bills.routes').then((m) => m.BILLS_ROUTES) },
   { path: 'trips', canActivate: secure, loadChildren: () => import('./features/trips/trips.routes').then((m) => m.TRIPS_ROUTES) },
   { path: 'assistant', canActivate: secure, loadComponent: () => import('./features/assistant/assistant.page').then((m) => m.AssistantPage) },
   { path: 'review', canActivate: secure, loadComponent: () => import('./features/review/review.page').then((m) => m.ReviewPage) },
@@ -51,6 +52,7 @@ export const routes: Routes = [
   { path: 'documents', canActivate: secure, loadComponent: () => import('./features/documents/documents.page').then((m) => m.DocumentsPage) },
   // Tenants and borrowers: their own rent, loans and receipts. Customers: only for owners. The server checks both again.
   { path: 'portal', canActivate: secure, loadChildren: () => import('./features/portal/portal.routes').then((m) => m.PORTAL_ROUTES) },
+  { path: 'chit-groups', canActivate: [...secure, portalOwnerGuard], loadChildren: () => import('./features/chit-groups/chit-groups.routes').then((m) => m.CHIT_GROUPS_ROUTES) },
   { path: 'customers', canActivate: [...secure, portalOwnerGuard], loadChildren: () => import('./features/customers/customers.routes').then((m) => m.CUSTOMERS_ROUTES) },
   { path: 'admin', canActivate: [...secure, superAdminGuard], loadComponent: () => import('./features/admin/user-admin.page').then((m) => m.UserAdminPage) },
   { path: 'admin/support/:id', canActivate: [...secure, superAdminGuard], loadComponent: () => import('./features/admin/admin-ticket.page').then((m) => m.AdminTicketPage) },

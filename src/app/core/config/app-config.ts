@@ -45,7 +45,8 @@ export function compareVersions(a: string, b: string): number {
 
 /** The feature whose route is the longest prefix of `url` ("/finance/bills/x" → bills, not finance). */
 export function featureForUrl(features: FeatureConfig[], url: string): FeatureConfig | null {
-  const path = url.split(/[?#]/)[0];
+  // Bills Manager (/bills) follows the same admin switch as the bills screens it grew from.
+  const path = url.split(/[?#]/)[0].replace(/^\/bills(?=\/|$)/, '/finance/bills');
   let best: FeatureConfig | null = null;
   for (const f of features) {
     if (!f.route) continue;

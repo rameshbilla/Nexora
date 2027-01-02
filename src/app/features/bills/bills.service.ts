@@ -121,8 +121,13 @@ export class BillsService {
       match_method: input.transactionId ? 'deterministic' : 'user',
       confirmed: true,
     });
-    const v = this.view(bill.id);
-    if (v?.status === 'paid') await this.rollForward(bill);
+    await this.rollForwardIfPaid(bill.id);
+  }
+
+  /** A paid bill that repeats on its own gets its next cycle. Template bills get theirs from the template. */
+  async rollForwardIfPaid(id: string): Promise<void> {
+    const v = this.view(id);
+    if (v?.status === 'paid' && !v.bill.template_id) await this.rollForward(v.bill);
   }
 
   /**
@@ -133,6 +138,8 @@ export class BillsService {
     await this.numbers.load();
     let matched = 0;
     for (const v of this.upcoming()) {
+      // Bills Manager bills are never marked paid on their own: the match is offered on the bill instead.
+      if (v.bill.category_id) continue;
       const best = this.candidates(v.bill)[0];
       if (best && canAutoMatch(v.bill, best)) {
         await this.recordPayment(v.bill, {
@@ -161,6 +168,12 @@ export class BillsService {
       recurrence: bill.recurrence,
       autopay: bill.autopay,
       status: 'confirmed',
+      ...carryOver(bill),
     });
   }
+}
+
+/** What a biller's next bill keeps from the last one (nothing extra for bills without these). */
+export function carryOver(b: Bill): Partial<NewRow<'bills'>> {
+  return b.category_id ? { name: b.name ?? '', category_id: b.category_id, payment_method: b.payment_method ?? null, remind_on: b.remind_on ?? true, remind_days: b.remind_days ?? null, notes: '' } : {};
 }

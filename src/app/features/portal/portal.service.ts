@@ -6,7 +6,7 @@ import { PortalCustomer, portalOverview, ReceiptKind } from '../../shared/domain
 import { IssuedReceipt } from './portal-pdf';
 
 /**
- * A signed-in tenant's or borrower's own rent, loans and receipts. The server works out who is
+ * A signed-in tenant's, borrower's or chit member's own records. The server works out who is
  * asking from the session (portal_data); nothing here says which customer to load.
  */
 @Injectable({ providedIn: 'root' })
@@ -58,9 +58,24 @@ export class PortalService {
     return this.overview().loans.find((l) => l.loan.record.id === id);
   }
 
+  chit(group: string) {
+    return this.overview().chits.find((v) => v.chit.group.id === group);
+  }
+
+  /** The server checks membership, the month and the rules again; the request is only a request. */
+  async requestLifting(r: { group: string; cycle: string; alt: string | null; reason: string; remarks: string; accepted: boolean }): Promise<void> {
+    await this.gw.rpc('chit_request_submit', { p_group: r.group, p_cycle: r.cycle, p_alt: r.alt, p_reason: r.reason, p_remarks: r.remarks, p_accepted: r.accepted });
+    await this.load();
+  }
+
+  async withdrawRequest(id: string): Promise<void> {
+    await this.gw.rpc('chit_request_withdraw', { p_request: id });
+    await this.load();
+  }
+
   /** The customer profile (and owner) an agreement or loan belongs to. */
   customerOf(id: string): PortalCustomer | undefined {
-    return this.customers().find((c) => c.agreements.some((a) => a.agreement.id === id) || c.loans.some((l) => l.record.id === id));
+    return this.customers().find((c) => c.agreements.some((a) => a.agreement.id === id) || c.loans.some((l) => l.record.id === id) || (c.chits ?? []).some((x) => x.group.id === id));
   }
 
   /** The payment's receipt; the server gives it a number the first time. */
@@ -70,8 +85,8 @@ export class PortalService {
     return r;
   }
 
-  async setPrefs(p: { rent: boolean; loan: boolean; payments: boolean }): Promise<void> {
-    await this.gw.rpc('portal_set_prefs', { p_rent: p.rent, p_loan: p.loan, p_payments: p.payments });
+  async setPrefs(p: { rent: boolean; loan: boolean; payments: boolean; chit?: boolean }): Promise<void> {
+    await this.gw.rpc('portal_set_prefs', { p_rent: p.rent, p_loan: p.loan, p_payments: p.payments, ...(p.chit === undefined ? {} : { p_chit: p.chit }) });
     this.state.update((s) => (s ? { ...s, list: s.list.map((c) => ({ ...c, prefs: { ...p } })) } : s));
   }
 

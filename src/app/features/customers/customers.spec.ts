@@ -10,7 +10,7 @@ const LIST = [row({}), row({ id: '2', full_name: 'Ravi', username: 'ravi', mobil
 
 describe('customer list', () => {
   it('counts each customer in one role group', () => {
-    expect(customerTotals(LIST)).toEqual({ total: 3, active: 1, inactive: 2, tenants: 1, borrowers: 1, combined: 1 });
+    expect(customerTotals(LIST)).toEqual({ total: 3, active: 1, inactive: 2, tenants: 1, borrowers: 1, chit: 0, combined: 1 });
   });
   it('searches name, ID, username and mobile, with the filter', () => {
     const ids = (q: string, f: Parameters<typeof filterCustomers>[2] = 'all') => filterCustomers(LIST, q, f).map((c) => c.id);

@@ -23,12 +23,13 @@ import { CustomersService } from './customers.service';
       <main class="nx-page">
         <form class="nx-form" (submit)="$event.preventDefault(); save()" novalidate>
           <fieldset class="rn-group"><legend>This customer is a</legend>
-            <div class="rn-chips wrap" role="radiogroup" aria-label="Role">
-              @for (r of roleChoices; track r.label) { <button type="button" role="radio" [class.on]="role() === r.key" [attr.aria-checked]="role() === r.key" (click)="role.set(r.key)">{{ r.label }}</button> }
+            <div class="rn-chips wrap" role="group" aria-label="Roles">
+              @for (r of roleChoices; track r.key) { <button type="button" [class.on]="roles().includes(r.key)" [attr.aria-pressed]="roles().includes(r.key)" (click)="toggleRole(r.key)">{{ r.label }}</button> }
             </div>
+            @if (roles().includes('chit')) { <p class="nx-muted small">Link them to a chit group from the member's page in that group.</p> }
           </fieldset>
 
-          @if (role() !== 'borrower') {
+          @if (roles().includes('tenant')) {
             <div class="nx-field"><label for="cf-tenant">Tenant record</label>
               <select id="cf-tenant" (change)="pickTenant($any($event.target).value)">
                 <option value="" [selected]="!tenantId()">Not linked yet</option>
@@ -39,7 +40,7 @@ import { CustomersService } from './customers.service';
             <a class="link" routerLink="/rentals/tenant/new">+ Add a new tenant record first</a>
           }
 
-          @if (role() !== 'tenant') {
+          @if (roles().includes('borrower')) {
             <fieldset class="rn-group"><legend>Loans you gave them</legend>
               @for (l of loans(); track l.id) {
                 <label class="rn-check"><input type="checkbox" [checked]="loanIds().includes(l.id)" [disabled]="!!l.takenBy" (change)="toggleLoan(l.id)" />
@@ -81,8 +82,8 @@ export class CustomerFormPage {
   private readonly toast = inject(ToastService);
   readonly id = input<string>();
 
-  readonly roleChoices = [{ key: 'tenant', label: 'Tenant' }, { key: 'borrower', label: 'Borrower' }, { key: 'both', label: 'Tenant and borrower' }] as const;
-  readonly role = signal<CustomerRole | 'both'>('tenant');
+  readonly roleChoices: { key: CustomerRole; label: string }[] = [{ key: 'tenant', label: 'Tenant' }, { key: 'borrower', label: 'Borrower' }, { key: 'chit', label: 'Chit member' }];
+  readonly roles = signal<CustomerRole[]>(['tenant']);
   readonly tenantId = signal('');
   readonly loanIds = signal<string[]>([]);
   readonly name = signal('');
@@ -112,7 +113,7 @@ export class CustomerFormPage {
       const c = this.existing();
       if (!c || this.filled) return;
       this.filled = this.userTyped = true;
-      this.role.set(c.roles.length === 2 ? 'both' : c.roles[0]);
+      this.roles.set(c.roles);
       this.tenantId.set(c.tenant_id ?? '');
       this.loanIds.set(c.loan_ids);
       this.name.set(c.full_name);
@@ -122,6 +123,10 @@ export class CustomerFormPage {
       this.code.set(c.customer_code);
       this.notes.set(c.notes);
     });
+  }
+
+  toggleRole(r: CustomerRole): void {
+    this.roles.update((l) => (l.includes(r) ? l.filter((x) => x !== r) : [...l, r]));
   }
 
   setName(v: string): void {
@@ -157,13 +162,14 @@ export class CustomerFormPage {
     if (!mobile) return this.error.set('Enter a valid mobile number.');
     if (email === null) return this.error.set('Check the email address.');
     if (!username) return this.error.set('The username needs 3 to 30 letters, numbers, dots or underscores.');
+    if (!this.roles().length) return this.error.set('Choose at least one: tenant, borrower or chit member.');
     this.error.set(null);
     this.busy.set(true);
     try {
-      const role = this.role();
+      const roles = this.roles();
       const id = await this.svc.save({
         ...(this.id() ? { id: this.id()! } : {}), full_name: this.name().trim(), mobile, email, username, customer_code: this.code().trim(), notes: this.notes().trim(),
-        roles: role === 'both' ? ['tenant', 'borrower'] : [role], tenant_id: role === 'borrower' ? null : this.tenantId() || null, loan_ids: role === 'tenant' ? [] : this.loanIds(),
+        roles, tenant_id: roles.includes('tenant') ? this.tenantId() || null : null, loan_ids: roles.includes('borrower') ? this.loanIds() : [],
       });
       await this.toast.show(this.id() ? 'Customer saved' : 'Customer added', 'success');
       if (this.id()) await this.nav.navigateBack(['/customers', id]);

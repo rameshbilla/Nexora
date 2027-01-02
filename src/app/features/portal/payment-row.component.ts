@@ -15,7 +15,7 @@ export const PAY_STATUS: Record<RecentPayment['status'], { label: string; tone: 
   template: `
     @let p = payment();
     <button type="button" class="nx-row pt-pay" [disabled]="!p.counts" (click)="receipt.emit(p)" [attr.aria-label]="p.title + (p.counts ? ', open receipt' : '')">
-      <span [class]="'nx-tile ' + (p.counts ? 'green' : p.status === 'checking' ? 'amber' : 'red')"><ion-icon [name]="p.kind === 'rent' ? 'home-outline' : 'cash-outline'" aria-hidden="true"></ion-icon></span>
+      <span [class]="'nx-tile ' + (p.counts ? 'green' : p.status === 'checking' ? 'amber' : 'red')"><ion-icon [name]="p.kind === 'rent' ? 'home-outline' : p.kind === 'chit' ? 'people-outline' : 'cash-outline'" aria-hidden="true"></ion-icon></span>
       <span class="body">
         <span class="title">{{ p.title }}</span>
         <span class="sub">{{ p.date | shortDate }}@if (ref()) { · Ref {{ ref() }} }</span>

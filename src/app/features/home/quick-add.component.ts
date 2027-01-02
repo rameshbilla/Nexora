@@ -16,6 +16,7 @@ interface QuickAction {
 export const QUICK_ACTIONS: readonly QuickAction[] = [
   { label: 'Expense', icon: 'arrow-up-circle-outline', color: 'red', link: '/money/new' },
   { label: 'Income', icon: 'arrow-down-circle-outline', color: 'green', link: '/money/new', query: { type: 'income' } },
+  { label: 'Bill', icon: 'receipt-outline', color: 'orange', link: '/bills/new' },
   { label: 'Task', icon: 'checkbox-outline', color: 'blue', link: '/tasks/new' },
   { label: 'Note', icon: 'create-outline', color: 'amber', link: '/notes/new' },
   { label: 'Event', icon: 'calendar-outline', color: 'violet', link: '/events/new' },

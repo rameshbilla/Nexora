@@ -65,9 +65,10 @@ interface Item {
           }
           @if (customers.isOwner()) {
             <a routerLink="/customers"><ion-icon class="lead-icon" name="person-add-outline"></ion-icon><span>Customers</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
+            <a routerLink="/chit-groups"><ion-icon class="lead-icon" name="people-outline"></ion-icon><span>Chit groups</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
           }
           @if (portal.isCustomer()) {
-            <a routerLink="/portal"><ion-icon class="lead-icon" name="home-outline"></ion-icon><span>My rent &amp; loans</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
+            <a routerLink="/portal"><ion-icon class="lead-icon" name="home-outline"></ion-icon><span>{{ portal.overview().chitMember ? 'My account with my owner' : 'My rent &amp; loans' }}</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
           } @else if (!customers.isOwner()) {
             <a routerLink="/portal/join"><ion-icon class="lead-icon" name="home-outline"></ion-icon><span>Use an owner's invitation</span><ion-icon class="chev" name="chevron-forward"></ion-icon></a>
           }

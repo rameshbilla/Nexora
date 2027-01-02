@@ -194,6 +194,13 @@ export class MoneyFormPage implements OnInit {
       await this.nav.navigateForward(['/lending', loan.rec.id], { replaceUrl: true, animated: false });
       return;
     }
+    // The same for a bill payment.
+    await this.links.loadBillPayments();
+    const paid = t.source === 'manual' ? this.links.billPaymentOf(t.id) : null;
+    if (paid) {
+      await this.nav.navigateForward(paid.bill.bill_type === 'credit_card' ? ['/finance/bills', paid.bill.id] : ['/bills', paid.bill.id], { replaceUrl: true, animated: false });
+      return;
+    }
     this.original = t;
     this.id.set(t.id);
     const partner = this.svc.partner(t);

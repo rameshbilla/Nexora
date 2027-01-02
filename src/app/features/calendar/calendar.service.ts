@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, Injector, signal } from '@angular/core';
 import { ReminderSchedulerService } from '../../core/notifications/reminder-scheduler.service';
 import { SettingsService } from '../../core/settings/settings.service';
 import { DataStore } from '../../core/state/data-store';
@@ -58,6 +58,7 @@ export class CalendarService {
   private readonly scheduler = inject(ReminderSchedulerService);
   private readonly financeAlerts = inject(FinanceAlertsService);
   private readonly summaries = inject(DailySummaryService);
+  private readonly injector = inject(Injector);
 
   readonly month = signal(startOfMonth(new Date()));
   readonly selected = signal<IsoDate>(toIsoDate(new Date()));
@@ -91,6 +92,8 @@ export class CalendarService {
       {
         bills: this.store.bills.items(),
         billPayments: this.store.billPayments.items(),
+        billCategories: this.store.billCategories.items(),
+        billTemplates: this.store.billTemplates.items(),
         loans: this.store.loans.items(),
         policies: this.store.policies.items(),
         subscriptions: this.store.subscriptions.items(),
@@ -178,6 +181,14 @@ export class CalendarService {
     if (e.kind === 'bill') {
       const bill = this.store.bills.items().find((b) => b.id === e.entityId);
       if (bill && bill.due_date === e.date) {
+        if (bill.bill_type !== 'credit_card') {
+          // Bills Manager also records the expense (loaded here: it uses this service itself).
+          const { BillsManagerService } = await import('../bills/manager/bills-manager.service');
+          const manager = this.injector.get(BillsManagerService);
+          await manager.load();
+          await manager.payInFull(bill.id);
+          return;
+        }
         await this.bills.recordPayment(bill, { amount: e.amount ?? bill.expected_amount, paidAt: new Date().toISOString(), reference: null, transactionId: null });
         return;
       }
@@ -332,7 +343,7 @@ export class CalendarService {
   });
 
   load(force = false) {
-    return Promise.all([this.store.loadCore(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.store.lendingRecords.load(force), this.store.lendingPayments.load(force), this.store.lendingRates.load(force), this.store.chitFunds.load(force), this.store.chitInstallments.load(force), this.store.smartLinks.load(force), this.store.medicines.load(), this.store.medicineStock.load(), this.loadPrefs()]);
+    return Promise.all([this.store.loadCore(force), this.store.billCategories.load(force), this.store.billTemplates.load(force), this.store.reminders.load(force), this.store.emiPayments.load(force), this.store.messages.load(), this.store.warranties.load(force), this.store.warrantyCoverages.load(force), this.store.vaultDocuments.load(force), this.store.vaultEntities.load(force), this.store.lendingRecords.load(force), this.store.lendingPayments.load(force), this.store.lendingRates.load(force), this.store.chitFunds.load(force), this.store.chitInstallments.load(force), this.store.smartLinks.load(force), this.store.medicines.load(), this.store.medicineStock.load(), this.loadPrefs()]);
   }
 
 

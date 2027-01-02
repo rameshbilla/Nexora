@@ -7,6 +7,7 @@ import { INSTALLMENT_STATUS_LABEL } from '../../shared/domain/chit';
 import { BackHeaderComponent } from '../../shared/ui/back-header.component';
 import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
+import { CustomersService } from '../customers/customers.service';
 import { ChitsService } from './chits.service';
 
 type Show = 'active' | 'completed' | 'all';
@@ -32,6 +33,10 @@ type Show = 'active' | 'completed' | 'all';
           </div>
           <span class="foot">{{ d().completed }} completed {{ d().completed === 1 ? 'chit' : 'chits' }}</span>
         </section>
+
+        @if (customers.isOwner()) {
+          <a class="nx-card run" routerLink="/chit-groups"><span class="nx-tile blue"><ion-icon name="people-outline" aria-hidden="true"></ion-icon></span><span class="grow"><b>Chit groups you run</b><small>Members, collections, lifting requests and results</small></span><ion-icon name="chevron-forward" aria-hidden="true"></ion-icon></a>
+        }
 
         @if (svc.error(); as e) {
           <nx-error-state [message]="e"><button class="nx-btn sm" type="button" (click)="load(true)">Retry</button></nx-error-state>
@@ -86,6 +91,7 @@ type Show = 'active' | 'completed' | 'all';
   `,
   styles: `
     main { padding-bottom: 96px; }
+    .run { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; } .run .grow { flex: 1; min-width: 0; } .run b { font: 600 15px var(--nx-font-display); } .run small { display: block; font-size: 12.5px; color: var(--nx-muted); }
     .hero { display: flex; flex-direction: column; gap: 4px; }
     .lbl { font-size: 13px; opacity: .85; }
     .big { font: 700 28px var(--nx-font-display); }
@@ -114,6 +120,8 @@ type Show = 'active' | 'completed' | 'all';
 export class ChitsPage implements OnInit {
   readonly photos = inject(FinanceFilesService);
   readonly svc = inject(ChitsService);
+  /** Only owners with customers run groups; the server decides who they are. */
+  readonly customers = inject(CustomersService);
   readonly statusLabel = INSTALLMENT_STATUS_LABEL;
   readonly shows: { key: Show; label: string }[] = [
     { key: 'active', label: 'Active' },

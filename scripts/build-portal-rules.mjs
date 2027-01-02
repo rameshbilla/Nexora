@@ -1,6 +1,6 @@
 // Bundles the app's rent, interest and reminder rules for the portal-reminders Edge Function, so
 // the job and the app use one source. Run after changing src/app/shared/domain/{portal,rentals,
-// lending,day-math}.ts; portal-rules.spec.ts fails while the bundle is out of date.
+// lending,day-math,chit-group}.ts; portal-rules.spec.ts fails while the bundle is out of date.
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 function checksum() {
   const read = (f) => readFileSync(new URL(`../src/app/shared/domain/${f}.ts`, import.meta.url), 'utf8');
   let h = 5381;
-  for (const c of ['portal', 'rentals', 'lending', 'day-math'].map(read).join('').replace(/\r/g, '')) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
+  for (const c of ['portal', 'rentals', 'lending', 'day-math', 'chit-group'].map(read).join('').replace(/\r/g, '')) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
   return h.toString(16);
 }
 

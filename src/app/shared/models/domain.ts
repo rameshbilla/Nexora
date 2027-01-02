@@ -200,7 +200,7 @@ export type BillType =
   | 'other';
 
 export type BillRecurrence = 'monthly' | 'bimonthly' | 'quarterly' | 'yearly' | 'none';
-export type BillStatus = 'upcoming' | 'due_soon' | 'overdue' | 'paid' | 'partially_paid' | 'unconfirmed';
+export type BillStatus = 'upcoming' | 'due_soon' | 'overdue' | 'paid' | 'partially_paid' | 'unconfirmed' | 'cancelled';
 
 export interface Bill extends Owned {
   provider: string;
@@ -213,6 +213,79 @@ export interface Bill extends Owned {
   status: RecordStatus;
   /** Credit card statements: minimum amount due. */
   min_due?: Paise | null;
+  // Bills Manager (absent on bills saved before it).
+  name?: string;
+  category_id?: Uuid | null;
+  /** The recurring template that created this cycle. */
+  template_id?: Uuid | null;
+  dedupe_key?: string | null;
+  billing_date?: IsoDate | null;
+  /** Amount carried over from the last bill; waits for the real one. */
+  amount_estimated?: boolean;
+  payment_method?: BillPayMethod | null;
+  notes?: string;
+  /** Days before the due date (0 = on the day, -1 = after it); null = the general setting. */
+  remind_days?: number[] | null;
+  remind_on?: boolean;
+  cancelled_at?: IsoDateTime | null;
+}
+
+export type BillPayMethod = 'cash' | 'upi' | 'bank_transfer' | 'debit_card' | 'credit_card' | 'net_banking' | 'other';
+export type BillFrequency = 'daily' | 'weekly' | 'monthly' | 'bimonthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom';
+
+export interface BillCategory extends Owned {
+  /** Built-in categories have a slug; the user's own do not. */
+  slug: string | null;
+  name: string;
+  icon: string;
+  color: TileColor;
+  description: string;
+  active: boolean;
+  sort_order: number;
+}
+
+/** What repeats: each cycle becomes its own bill, so changing this never changes past bills. */
+export interface BillTemplate extends Owned {
+  name: string;
+  category_id: Uuid | null;
+  bill_type: BillType;
+  provider: string;
+  consumer_ref_last4: string | null;
+  frequency: BillFrequency;
+  interval_count: number;
+  interval_unit: 'day' | 'week' | 'month';
+  start_date: IsoDate;
+  first_due_date: IsoDate;
+  end_date: IsoDate | null;
+  amount_type: 'fixed' | 'variable';
+  amount: Paise;
+  payment_method: BillPayMethod | null;
+  autopay: boolean;
+  notes: string;
+  status: 'active' | 'paused' | 'stopped';
+  remind_on: boolean;
+  remind_days: number[];
+  /** Daily items only. */
+  unit: string;
+  default_qty: number | null;
+  unit_price: Paise | null;
+  auto_entries: boolean;
+  /** Daily items: the month's bill is due this many days after the month ends. */
+  due_after_days: number;
+  generated_until: IsoDate | null;
+}
+
+/** One day of a daily item ("1.5 litres of milk"). The month's entries add up to one bill. */
+export interface BillDailyEntry extends Owned {
+  template_id: Uuid;
+  bill_id: Uuid | null;
+  entry_date: IsoDate;
+  quantity: number;
+  unit_price: Paise;
+  amount: Paise;
+  vendor: string;
+  notes: string;
+  dedupe_key: string | null;
 }
 
 export interface BillPayment extends Owned {
@@ -223,6 +296,12 @@ export interface BillPayment extends Owned {
   reference: string | null;
   match_method: 'user' | 'deterministic' | 'ai_suggested';
   confirmed: boolean;
+  /** Paid from (null = cash or not given); `transaction_id` is the expense in Daily Money. */
+  bank_account_id?: Uuid | null;
+  method?: BillPayMethod | null;
+  notes?: string;
+  /** A single day's payment of a daily item. */
+  daily_entry_id?: Uuid | null;
 }
 
 export type PolicyType = 'health' | 'life' | 'term' | 'vehicle' | 'lic' | 'general';
@@ -1055,7 +1134,7 @@ export interface BankInterestEntry extends Owned {
   notes: string;
 }
 
-export type FinanceEntity = 'transaction' | 'chit_fund' | 'chit_installment' | 'lending_record' | 'lending_payment' | 'interest_entry' | 'calendar_event';
+export type FinanceEntity = 'transaction' | 'chit_fund' | 'chit_installment' | 'lending_record' | 'lending_payment' | 'interest_entry' | 'calendar_event' | 'bill' | 'bill_payment' | 'chit_group' | 'chit_result';
 
 export interface FinanceAttachment extends Owned {
   entity_type: FinanceEntity;
@@ -1151,6 +1230,9 @@ export interface Tables {
   transactions: Transaction;
   bills: Bill;
   bill_payments: BillPayment;
+  bill_categories: BillCategory;
+  recurring_bill_templates: BillTemplate;
+  bill_daily_entries: BillDailyEntry;
   insurance_policies: InsurancePolicy;
   loans: Loan;
   emi_payments: EmiPayment;

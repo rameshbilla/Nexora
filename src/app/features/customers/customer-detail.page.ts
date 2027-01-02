@@ -77,7 +77,7 @@ const LOGIN: Record<string, string> = { signed_in: 'Signed in', signed_out: 'Sig
               @if (asking(); as a) {
                 <section class="nx-card rn-confirm" role="alertdialog" [attr.aria-label]="a === 'suspended' ? 'Suspend account' : 'Close account'">
                   <b>{{ a === 'suspended' ? 'Suspend this account?' : 'Close this account for good?' }}</b>
-                  <span class="small">{{ a === 'suspended' ? 'They are signed out and cannot sign in until you activate the account again.' : 'They can never use this account again, and it cannot be reopened.' }} All rent, loan, payment and receipt records are kept.</span>
+                  <span class="small">{{ a === 'suspended' ? 'They are signed out and cannot sign in until you activate the account again.' : 'They can never use this account again, and it cannot be reopened.' }} All rent, loan, chit, payment and receipt records are kept.</span>
                   <div class="nx-field"><label for="cd-why">Reason (the customer sees it)</label><input id="cd-why" maxlength="300" [value]="reason()" (input)="reason.set($any($event.target).value)" /></div>
                   <div class="btns"><button class="nx-btn danger" type="button" (click)="setStatus(a)" [disabled]="busy() || reason().trim().length < 3">{{ busy() ? 'Working…' : a === 'suspended' ? 'Suspend' : 'Close account' }}</button><button class="nx-btn outline" type="button" (click)="asking.set(null)">Cancel</button></div>
                 </section>
@@ -96,8 +96,10 @@ const LOGIN: Record<string, string> = { signed_in: 'Signed in', signed_out: 'Sig
                 <section class="pt-grid">
                   @if (o.tenant) { <div class="nx-card"><small>Pending rent</small><b [class.late]="o.overdueRent > 0">{{ o.pendingRent | inr }}</b></div><div class="nx-card"><small>Rent paid</small><b>{{ o.rentPaid | inr }}</b></div> }
                   @if (o.borrower) { <div class="nx-card"><small>Outstanding loan</small><b>{{ o.outstandingLoan | inr }}</b></div><div class="nx-card"><small>Pending interest</small><b>{{ o.pendingInterest | inr }}</b></div> }
+                  @if (o.chitMember) { <div class="nx-card"><small>Chits to pay now</small><b [class.late]="chit().overdue > 0">{{ chit().pending | inr }}</b></div><div class="nx-card"><small>Chits paid</small><b>{{ chit().paid | inr }}</b></div> }
                 </section>
                 <div class="rn-chips wrap">
+                  @for (v of o.chits; track v.chit.member.id) { <a class="go" [routerLink]="['/chit-groups', v.chit.group.id, 'members', v.chit.member.id]"><ion-icon name="people-outline"></ion-icon> {{ v.chit.group.name }}</a> }
                   @for (r of o.rents; track r.ag.agreement.id) { <a class="go" [routerLink]="['/rentals/agreement', r.ag.agreement.id]"><ion-icon name="home-outline"></ion-icon> {{ r.place }}</a> }
                   @for (l of o.loans; track l.loan.record.id) { <a class="go" [routerLink]="['/lending', l.loan.record.id]"><ion-icon name="cash-outline"></ion-icon> Loan {{ l.loan.record.principal | inr }}</a> }
                 </div>
@@ -107,7 +109,7 @@ const LOGIN: Record<string, string> = { signed_in: 'Signed in', signed_out: 'Sig
                 </div>
                 @if (o.recent.length > limit()) { <button class="nx-btn ghost" type="button" (click)="limit.set(limit() + 20)">Show more</button> }
                 <div class="nx-section-head"><h2>Statement</h2></div>
-                <nx-statement [customers]="[view()!]" />
+                @if (o.tenant || o.borrower) { <nx-statement [customers]="[view()!]" /> } @else { <p class="nx-muted small">Chit statements are in the member's own screens.</p> }
               } @else { <nx-skeleton-list [count]="3" /> }
             }
 
@@ -167,6 +169,7 @@ export class CustomerDetailPage {
   readonly status = STATUS;
   readonly login = LOGIN;
   readonly roles = rolesText;
+  readonly chit = computed(() => (this.overview()?.chits ?? []).reduce((s, v) => ({ pending: s.pending + v.pending, overdue: s.overdue + v.overdue, paid: s.paid + v.totalPaid }), { pending: 0, overdue: 0, paid: 0 }));
   readonly notice = noticeStatus;
   readonly phone = formatPhone;
   readonly digits = phoneDigits;

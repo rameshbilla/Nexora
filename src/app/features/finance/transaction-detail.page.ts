@@ -142,6 +142,8 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
           <section class="nx-card">
             @if (loan(); as l) {
               <p class="loan">This is a payment in the loan {{ l.rec.kind === 'lent' ? 'to' : 'from' }} <b>{{ l.rec.person_name }}</b>. Change its amount, date or account in the loan, and it is updated here too.</p>
+            } @else if (bill(); as b) {
+              <p class="loan">This is the payment of your bill <b>{{ b.bill.name || b.bill.provider }}</b>. {{ t.source === 'manual' ? 'Change its amount, date or account in the bill, and it is updated here too.' : '' }} <a [routerLink]="[billLink(b.bill), b.bill.id]">Open bill</a></p>
             } @else if (t.source === 'manual') {
               <div class="nx-field when"><label for="td-date">Date</label><input id="td-date" type="date" [value]="dateOf(t.txn_at)" [max]="today" (change)="setDate($any($event.target).value, timeOf(t.txn_at))" [disabled]="busy()" /></div>
             }
@@ -154,7 +156,7 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
             </div>
             <div class="nx-field acc">
               <label for="td-acc">Account or card</label>
-              <select id="td-acc" [disabled]="!!loan()" (change)="setAccount($any($event.target).value)">
+              <select id="td-acc" [disabled]="!!loan() || (!!bill() && t.source === 'manual')" (change)="setAccount($any($event.target).value)">
                 <option value="" [selected]="!t.bank_account_id">Cash / not linked</option>
                 @for (a of svc.accounts(); track a.id) { <option [value]="a.id" [selected]="a.id === t.bank_account_id">{{ a.bank_name }} ••{{ a.last4 }}</option> }
               </select>
@@ -186,6 +188,8 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
           } @else {
             @if (loan(); as l) {
               <a class="nx-btn outline edit" [routerLink]="['/lending', l.rec.id]" (click)="links.toEdit.set(l.payment.id)"><ion-icon name="create-outline"></ion-icon> Edit in the loan</a>
+            } @else if (bill(); as b) {
+              <a class="nx-btn outline edit" [routerLink]="[billLink(b.bill), b.bill.id]"><ion-icon name="receipt-outline"></ion-icon> Open the bill</a>
             } @else if (t.source === 'manual') {
               <a class="nx-btn outline edit" [routerLink]="['/money', t.id]"><ion-icon name="create-outline"></ion-icon> Edit details</a>
             }
@@ -200,6 +204,7 @@ import { TranslateComponent } from '../../shared/ui/translate.component';
   styles: `
     .edit { margin-bottom: 10px; }
     .loan { margin: 0 0 14px; font-size: 13.5px; }
+    .loan a { color: var(--nx-primary); }
     .catlbl { display: flex; justify-content: space-between; align-items: baseline; }
     .catlbl a { color: var(--nx-primary); font: 500 12.5px var(--nx-font-body); text-decoration: none; }
     .head { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
@@ -258,6 +263,11 @@ export class TransactionDetailPage implements OnInit {
   });
   /** The lending payment this entry was made for (not for the bank's own records). */
   readonly loan = computed(() => (this.txn()?.source === 'manual' ? this.links.loanPaymentOf(this.id()) : null));
+  /** The bill this entry paid. */
+  readonly bill = computed(() => this.links.billPaymentOf(this.id()));
+  billLink(b: { bill_type: string }): string {
+    return b.bill_type === 'credit_card' ? '/finance/bills' : '/bills';
+  }
   readonly busy = signal(false);
   readonly confirmDelete = signal(false);
 
@@ -416,6 +426,7 @@ export class TransactionDetailPage implements OnInit {
     void this.svc.load();
     void this.svc.loadMessages();
     void this.links.loadLoanPayments();
+    void this.links.loadBillPayments();
     void this.pol.load();
   }
 

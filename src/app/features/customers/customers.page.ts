@@ -9,7 +9,7 @@ import { EmptyStateComponent, ErrorStateComponent, SkeletonListComponent } from 
 import { CustomerFilter, customerTotals, filterCustomers, INVITE, rolesText, STATUS } from './customer-labels';
 import { CustomerRow, CustomersService } from './customers.service';
 
-/** Owner only: every tenant and borrower who has, or can get, a login. */
+/** Owner only: every tenant, borrower and chit member who has, or can get, a login. */
 @Component({
   selector: 'nx-customers',
   imports: [IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, AvatarComponent, BackHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent],
@@ -43,7 +43,7 @@ import { CustomerRow, CustomersService } from './customers.service';
             } @empty {
               @if (!svc.error()) {
                 @if (svc.customers().length) { <nx-empty-state icon="search-outline" title="No match" text="Try another name or filter." /> }
-                @else { <nx-empty-state icon="people-outline" title="No customers yet" text="Give your tenants and borrowers their own login. They see only their own rent, loan, payments and receipts." /> }
+                @else { <nx-empty-state icon="people-outline" title="No customers yet" text="Give your tenants and borrowers their own login. They see only their own rent, loan, chits, payments and receipts." /> }
               }
             }
           </div>
@@ -69,8 +69,8 @@ export class CustomersPage {
     const t = customerTotals(this.svc.customers());
     return [
       { key: 'all', label: 'Total', n: t.total }, { key: 'active', label: 'Active', n: t.active }, { key: 'inactive', label: 'Inactive', n: t.inactive },
-      { key: 'tenant', label: 'Tenants', n: t.tenants }, { key: 'borrower', label: 'Borrowers', n: t.borrowers }, { key: 'both', label: 'Combined', n: t.combined },
-    ] as const;
+      { key: 'tenant', label: 'Tenants', n: t.tenants }, { key: 'borrower', label: 'Borrowers', n: t.borrowers }, ...(t.chit ? [{ key: 'chit', label: 'Chit', n: t.chit } as const] : []), { key: 'both', label: 'Combined', n: t.combined },
+    ] satisfies { key: CustomerFilter; label: string; n: number }[];
   });
   readonly shown = computed(() => filterCustomers(this.svc.customers(), this.q(), this.filter()));
   readonly status = STATUS;

@@ -5,8 +5,11 @@ import { isOpen } from '../../shared/domain/bill-status';
 import { providerTokens } from '../../shared/domain/payment-matching';
 import { normalizeRef, parseUtilityMessage, refLast4, UtilityBillNotice, UtilityNotice, UtilityPaymentNotice } from '../../shared/domain/utility-bill';
 import { Bill, Message } from '../../shared/models/domain';
-import { BillsService } from './bills.service';
+import { BillsService, carryOver } from './bills.service';
 import { ConsumerNumbersService, seriesKey } from './consumer-numbers.service';
+
+/** The biller's message carries the real amount: it is no longer an estimate. */
+const known = (b: Bill) => (b.amount_estimated ? { amount_estimated: false } : {});
 
 /** Bump when the bill / payment message rules change so saved messages are read again once. */
 export const UTILITY_RULES_VERSION = '1';
@@ -132,8 +135,8 @@ export class UtilityBillsService {
       // Already recorded with this due date (paid or not): nothing new.
       const same = rows.find((b) => b.due_date === due);
       if (same) {
-        if (same.expected_amount !== n.amount && open.includes(same)) {
-          await this.bills.update(same.id, { expected_amount: n.amount });
+        if ((same.expected_amount !== n.amount || same.amount_estimated) && open.includes(same)) {
+          await this.bills.update(same.id, { expected_amount: n.amount, ...known(same) });
           return { kind: 'updated', bill: { ...same, expected_amount: n.amount } };
         }
         return { kind: 'none' };
@@ -144,7 +147,7 @@ export class UtilityBillsService {
         .filter((x) => x.gap <= 25)
         .sort((a, b) => a.gap - b.gap)[0]?.b;
       if (near) {
-        await this.bills.update(near.id, { expected_amount: n.amount, due_date: due });
+        await this.bills.update(near.id, { expected_amount: n.amount, due_date: due, ...known(near) });
         return { kind: 'updated', bill: { ...near, expected_amount: n.amount, due_date: due } };
       }
       // Old bills that were never tracked are not added afterwards.
@@ -158,6 +161,8 @@ export class UtilityBillsService {
         recurrence: series.recurrence,
         autopay: series.autopay,
         status: 'confirmed',
+        ...carryOver(series),
+        ...(series.template_id ? { template_id: series.template_id } : {}),
       });
       return { kind: 'added', bill: added };
     }
@@ -168,8 +173,8 @@ export class UtilityBillsService {
         return days >= -5 && days <= 45;
       })
       .sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
-    if (current && current.expected_amount !== n.amount) {
-      await this.bills.update(current.id, { expected_amount: n.amount });
+    if (current && (current.expected_amount !== n.amount || current.amount_estimated)) {
+      await this.bills.update(current.id, { expected_amount: n.amount, ...known(current) });
       return { kind: 'updated', bill: { ...current, expected_amount: n.amount } };
     }
     return { kind: 'none' };
@@ -188,7 +193,8 @@ export class UtilityBillsService {
         return days >= -40 && days <= 45;
       })
       .sort((a, b) => a.bill.due_date.localeCompare(b.bill.due_date))[0];
-    if (!target) return { kind: 'none' };
+    // Bills Manager bills are marked paid by the user only.
+    if (!target || target.bill.category_id) return { kind: 'none' };
     // The same payment already linked from the bank / card debit (same amount within 3 days).
     const dup = payments.some((p) => p.bill_id === target.bill.id && p.paid_amount === n.amount && Math.abs(new Date(p.paid_at).getTime() - t) <= 3 * 86_400_000);
     if (dup) return { kind: 'none' };

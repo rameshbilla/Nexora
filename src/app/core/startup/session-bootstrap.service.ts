@@ -7,6 +7,7 @@ import { UtilityBillsService } from '../../features/bills/utility-bills.service'
 import { BudgetAlertService } from '../../features/finance/budget-alert.service';
 import { InsightsService } from '../../features/finance/insights.service';
 import { WidgetService } from '../../features/finance/widget.service';
+import { BillsManagerService } from '../../features/bills/manager/bills-manager.service';
 import { CalendarService } from '../../features/calendar/calendar.service';
 import { FinanceService } from '../../features/finance/finance.service';
 import { CustomersService } from '../../features/customers/customers.service';
@@ -37,6 +38,7 @@ export class SessionBootstrapService {
   private readonly local = inject(LocalDbService);
   private readonly lock = inject(AppLockService);
   private readonly calendar = inject(CalendarService);
+  private readonly billsManager = inject(BillsManagerService);
   private readonly router = inject(Router);
   private readonly zone = inject(NgZone);
   private readonly push = inject(PushRegistrationService);
@@ -107,6 +109,8 @@ export class SessionBootstrapService {
     }
 
     await this.calendar.load();
+    // Recurring bills and daily items that became due since the app was last open.
+    await this.billsManager.run().catch(() => 0);
     await this.calendar.scheduleNotifications().catch(() => 0);
   }
 

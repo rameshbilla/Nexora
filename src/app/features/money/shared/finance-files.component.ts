@@ -23,7 +23,7 @@ import { FinanceFile, FinanceFilesService, RECEIPT_MAX_MB, RECEIPT_TYPES } from 
       }
     </div>
     @if (!files().length) {
-      <p class="none">{{ readonly() ? 'No receipts.' : 'Attach a photo or PDF of the receipt (up to ' + maxMb + ' MB). Stored privately.' }}</p>
+      <p class="none">{{ readonly() ? 'No receipts.' : hint() + ' (up to ' + maxMb + ' MB). Stored privately.' }}</p>
     }
     @for (f of files(); track f.link.id) {
       <div class="file">
@@ -38,6 +38,10 @@ import { FinanceFile, FinanceFilesService, RECEIPT_MAX_MB, RECEIPT_TYPES } from 
               <button type="button" class="danger" (click)="remove(f)" [disabled]="busy()">Yes</button>
               <button type="button" (click)="confirmId.set(null)">No</button></span>
           } @else {
+            @if (replaceable()) {
+              <label class="ic" [attr.aria-label]="'Replace ' + f.doc.file_name" title="Replace"><ion-icon name="sync-outline"></ion-icon>
+                <input type="file" hidden [attr.accept]="accept" (change)="replace(f, $event)" [disabled]="busy()" /></label>
+            }
             <button class="ic" type="button" (click)="confirmId.set(f.link.id)" [attr.aria-label]="'Remove ' + f.doc.file_name"><ion-icon name="trash-outline"></ion-icon></button>
           }
         }
@@ -74,6 +78,9 @@ export class FinanceFilesComponent implements OnInit {
   readonly ensure = input<(() => Promise<string | null>) | null>(null);
   readonly readonly = input(false);
   readonly label = input('Receipts');
+  readonly hint = input('Attach a photo or PDF of the receipt');
+  /** Offers to swap a file for another one. */
+  readonly replaceable = input(false);
 
   readonly accept = RECEIPT_TYPES.join(',');
   readonly maxMb = RECEIPT_MAX_MB;
@@ -106,6 +113,25 @@ export class FinanceFilesComponent implements OnInit {
       await this.toast.error(e, e instanceof Error && e.message.startsWith('Save') ? e.message : 'Could not attach the file. Check your connection and try again.');
     } finally {
       this.uploading.set(false);
+    }
+  }
+
+  /** The new file is saved before the old one goes, so a failed upload loses nothing. */
+  async replace(f: FinanceFile, ev: Event): Promise<void> {
+    const el = ev.target as HTMLInputElement;
+    const file = el.files?.[0];
+    el.value = '';
+    if (!file) return;
+    this.busy.set(true);
+    try {
+      if (await this.svc.attach(this.type(), f.link.entity_id, [file])) {
+        await this.svc.remove(f);
+        await this.toast.show('File replaced', 'success');
+      } else await this.toast.show('That file is already attached.', 'info');
+    } catch (e) {
+      await this.toast.error(e, 'Could not replace the file. Check your connection and try again.');
+    } finally {
+      this.busy.set(false);
     }
   }
 

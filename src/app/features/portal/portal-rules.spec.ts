@@ -8,7 +8,7 @@ describe('reminder job rules', () => {
     const out = readFileSync('supabase/functions/_shared/portal-rules.js', 'utf8');
     const want = out.match(/portal-rules-source: ([0-9a-f]+)/)?.[1];
     let h = 5381;
-    for (const c of ['portal', 'rentals', 'lending', 'day-math'].map(src).join('').replace(/\r/g, '')) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
+    for (const c of ['portal', 'rentals', 'lending', 'day-math', 'chit-group'].map(src).join('').replace(/\r/g, '')) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
     expect(want).toBe(h.toString(16));
   });
 });

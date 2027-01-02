@@ -31,7 +31,7 @@ const HOURS = Array.from({ length: 15 }, (_, i) => i + 7);
             </section>
             <section class="nx-card col">
               <h2>Reminders</h2>
-              <label class="rn-check"><input type="checkbox" [checked]="v.reminders_on" (change)="set({ reminders_on: $any($event.target).checked })" /> Remind customers about rent and loans</label>
+              <label class="rn-check"><input type="checkbox" [checked]="v.reminders_on" (change)="set({ reminders_on: $any($event.target).checked })" /> Remind customers about rent, loans and chits</label>
               @if (v.reminders_on) {
                 <fieldset class="rn-group"><legend>Before the due date</legend>
                   <div class="rn-chips wrap">@for (d of days; track d) { <button type="button" [class.on]="v.days_before.includes(d)" [attr.aria-pressed]="v.days_before.includes(d)" (click)="toggle(d)">{{ d }} day{{ d === 1 ? '' : 's' }}</button> }</div></fieldset>

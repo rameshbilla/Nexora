@@ -1,5 +1,5 @@
 // src/app/shared/domain/portal.ts. Do not edit.
-// portal-rules-source: 3098dc03
+// portal-rules-source: bedce5fb
 
 // src/app/shared/domain/day-math.ts
 var MS_DAY = 864e5;
@@ -9,6 +9,9 @@ function dayNo(iso) {
 }
 function fromDayNo(n) {
   return new Date(n * MS_DAY).toISOString().slice(0, 10);
+}
+function addDaysIso(iso, days) {
+  return fromDayNo(dayNo(iso) + days);
 }
 function diffDays(a, b) {
   return dayNo(b) - dayNo(a);
@@ -240,6 +243,37 @@ function summarise(rec, payments, rates, today) {
   return { state, status, nextDue, nextAmount, overdueAmount, expectedInterest };
 }
 
+// src/app/shared/domain/chit-group.ts
+var MONTH = new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
+function dueStateOf(due, paid, dueDate, today, grace) {
+  if (paid >= due) return "paid";
+  if (addDaysIso(dueDate, grace) < today) return "overdue";
+  if (paid > 0) return "partly";
+  return dueDate.slice(0, 7) <= today.slice(0, 7) ? "pending" : "upcoming";
+}
+function chitView(chit, today) {
+  const live = chit.group.status === "active" || chit.group.status === "completed";
+  const months = chit.cycles.map((c) => ({ c, left: live ? Math.max(0, c.due - c.paid) : 0, state: dueStateOf(c.due, c.paid, c.due_date, today, chit.group.rules.grace_days) }));
+  const unpaid = months.filter((m) => m.left > 0);
+  const now = unpaid.filter((m) => m.state !== "upcoming" && !(m.state === "partly" && m.c.due_date.slice(0, 7) > today.slice(0, 7)));
+  const next = unpaid.find((m) => m.c.due_date >= today) ?? null;
+  const sum2 = (l) => l.reduce((s, m) => s + m.left, 0);
+  return {
+    chit,
+    months,
+    paidCount: months.filter((m) => m.state === "paid").length,
+    pendingCount: unpaid.length,
+    totalPaid: chit.cycles.reduce((s, c) => s + c.paid, 0),
+    pending: sum2(now),
+    overdue: sum2(unpaid.filter((m) => m.state === "overdue")),
+    next: next ? { date: next.c.due_date, amount: next.left, month_no: next.c.month_no } : null,
+    remaining: sum2(unpaid),
+    lifted: chit.cycles.find((c) => c.result?.mine) ?? null,
+    nextLifting: chit.group.status === "active" ? chit.cycles.find((c) => !c.result && c.auction_date >= today) ?? null : null,
+    open: chit.cycles.filter((c) => !c.block)
+  };
+}
+
 // src/app/shared/domain/rentals.ts
 var DUE_HORIZON_DAYS = 10;
 var MAX_PERIODS = 600;
@@ -435,22 +469,27 @@ function paymentStatus(p) {
 function portalOverview(customers, today) {
   const rents = customers.flatMap((c) => c.agreements).map((a) => rentView(a, today));
   const loans = customers.flatMap((c) => c.loans).map((l) => loanView(l, today));
+  const chits = customers.flatMap((c) => c.chits ?? []).map((c) => chitView(c, today));
   const current = rents.filter((r) => r.ag.agreement.status === "active" && (!r.ag.stay.to || r.ag.stay.to >= today));
   const open = loans.filter((l) => l.sum.status !== "settled");
   const upcoming = [
     ...current.filter((r) => r.next).map((r) => ({ kind: "rent", title: `Rent · ${r.place}`, date: r.next.date, amount: r.next.amount, link: `/portal/rent/${r.ag.agreement.id}` })),
-    ...open.filter((l) => l.sum.nextDue && l.sum.nextDue >= today).map((l) => ({ kind: "loan", title: "Loan repayment", date: l.sum.nextDue, amount: l.sum.nextAmount, link: `/portal/loans/${l.loan.record.id}` }))
+    ...open.filter((l) => l.sum.nextDue && l.sum.nextDue >= today).map((l) => ({ kind: "loan", title: "Loan repayment", date: l.sum.nextDue, amount: l.sum.nextAmount, link: `/portal/loans/${l.loan.record.id}` })),
+    ...chits.filter((v) => v.next).map((v) => ({ kind: "chit", title: `Chit · ${v.chit.group.name}`, date: v.next.date, amount: v.next.amount, link: `/portal/chits/${v.chit.group.id}` }))
   ].sort((a, b) => a.date.localeCompare(b.date));
   const recent = [
     ...rents.flatMap((r) => r.ag.payments.map((p) => ({ kind: "rent", id: p.id, title: r.place, date: p.payment_date, amount: p.amount, counts: paymentStatus(p) === "paid", status: paymentStatus(p) }))),
-    ...loans.flatMap((l) => l.loan.payments.filter((p) => p.kind === "payment").map((p) => ({ kind: "loan", id: p.id, title: "Loan repayment", date: p.paid_on, amount: p.amount, counts: true, status: "paid" })))
+    ...loans.flatMap((l) => l.loan.payments.filter((p) => p.kind === "payment").map((p) => ({ kind: "loan", id: p.id, title: "Loan repayment", date: p.paid_on, amount: p.amount, counts: true, status: "paid" }))),
+    ...chits.flatMap((v) => v.chit.payments.map((p) => ({ kind: "chit", id: p.id, title: v.chit.group.name, date: p.paid_on, amount: p.amount, counts: p.status === "active", status: p.status === "active" ? "paid" : "reversed" })))
   ].sort((a, b) => b.date.localeCompare(a.date));
   const first = (k) => upcoming.find((u) => u.kind === k) ?? null;
   return {
     tenant: customers.some((c) => c.roles.includes("tenant")),
     borrower: customers.some((c) => c.roles.includes("borrower")),
+    chitMember: customers.some((c) => c.roles.includes("chit")),
     rents,
     loans,
+    chits,
     monthlyRent: sum(current, (r) => r.rent),
     pendingRent: sum(rents, (r) => r.pending),
     overdueRent: sum(rents, (r) => r.overdue),
@@ -509,7 +548,7 @@ function remindersFor(c, s, today) {
   const add = (kind, ref, due, graceDays, partly, what, link) => {
     const days = dayDiff(today, due);
     const tail = `${partly ? "Part of it is paid; the rest is due" : "Due"} ${dayLabel(due)}. Open Nexora to see the amount.`;
-    const name = kind === "rent" ? "Rent" : "Loan repayment";
+    const name = kind === "rent" ? "Rent" : kind === "chit" ? "Chit instalment" : "Loan repayment";
     if (days > 0) {
       const stage = [...s.days_before].sort((a, b) => a - b).find((n) => n >= days);
       if (stage) out.push({ kind: `${kind}_upcoming`, key: `${c.id}:${ref}:before:${stage}`, title: `${name} due ${days === 1 ? "tomorrow" : `in ${days} days`}`, body: `${what}. ${tail}`, link });
@@ -537,6 +576,18 @@ function remindersFor(c, s, today) {
     const last = lastLoanDue(loan.record, today);
     if (last && (sm.overdueAmount > 0 || sm.nextDue === last)) add("loan", `loan:${loan.record.id}:${last}`, last, 0, false, "Your loan", link);
     if (sm.nextDue && sm.nextDue > today) add("loan", `loan:${loan.record.id}:${sm.nextDue}`, sm.nextDue, 0, false, "Your loan", link);
+  }
+  for (const chit of c.chits ?? []) {
+    if (chit.group.status !== "active" && chit.group.status !== "completed") continue;
+    const v = chitView(chit, today);
+    const link = `/portal/chits/${chit.group.id}`;
+    const unpaid = v.months.filter((m) => m.left > 0);
+    const late = unpaid.filter((m) => m.state === "overdue").at(-1);
+    for (const m of unpaid) if (m.state !== "overdue" || m === late) add("chit", `chit:${chit.member.id}:${m.c.id}`, m.c.due_date, chit.group.rules.grace_days, m.c.paid > 0, chit.group.name, `${link}?tab=payments`);
+    const l = v.nextLifting;
+    const days = l ? dayDiff(today, l.auction_date) : 0;
+    const stage = l && [0, ...s.days_before].sort((a, b) => a - b).find((n) => n >= days);
+    if (l && stage !== void 0) out.push({ kind: "chit_lifting", key: `${c.id}:chitlift:${l.id}:${stage}`, title: `Lifting date ${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}`, body: `${chit.group.name}, ${dayLabel(l.auction_date)}. Open Nexora for the schedule.`, link: `${link}?tab=upcoming` });
   }
   return out;
 }

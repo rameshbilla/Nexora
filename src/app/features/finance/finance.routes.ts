@@ -16,8 +16,10 @@ export const FINANCE_ROUTES: Routes = [
   { path: 'report', loadComponent: () => import('./report.page').then((m) => m.ReportPage) },
   { path: 'net-worth', loadComponent: () => import('./net-worth.page').then((m) => m.NetWorthPage) },
   { path: 'budgets', loadComponent: () => import('./budgets.page').then((m) => m.BudgetsPage) },
-  { path: 'bills', loadComponent: () => import('../bills/bills.page').then((m) => m.BillsPage) },
-  { path: 'bills/new', loadComponent: () => import('../bills/bill-form.page').then((m) => m.BillFormPage) },
+  // Household bills live in Bills Manager; these links are in older notifications. Card statements stay here.
+  { path: 'bills', pathMatch: 'full', redirectTo: '/bills' },
+  { path: 'bills/new', redirectTo: '/bills/new' },
+  { path: 'bills/card', loadComponent: () => import('../bills/bill-form.page').then((m) => m.BillFormPage) },
   { path: 'bills/:id', loadComponent: () => import('../bills/bill-detail.page').then((m) => m.BillDetailPage) },
   { path: 'policies', loadComponent: () => import('../policies/policies.page').then((m) => m.PoliciesPage) },
   { path: 'policies/new', loadComponent: () => import('../policies/policy-form.page').then((m) => m.PolicyFormPage) },

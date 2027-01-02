@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, OnInit, output, signal } from '@angular/core';
 import { IonIcon } from '@ionic/angular';
+import { monthName } from '../../shared/domain/chit-group';
 import { ReceiptKind } from '../../shared/domain/portal';
 import { ErrorStateComponent, SkeletonListComponent } from '../../shared/ui/empty-state.component';
 import { InrPipe, ShortDatePipe } from '../../shared/ui/pipes';
@@ -22,7 +23,7 @@ import { PortalService } from './portal.service';
         <dl class="nx-kv wide">
           <dt>Receipt no.</dt><dd>{{ r.receipt_no }}</dd>
           <dt>Issued</dt><dd>{{ r.issued_at.slice(0, 10) | shortDate }}</dd>
-          <dt>{{ r.kind === 'rent' ? 'Tenant' : 'Borrower' }}</dt><dd>{{ r.snapshot.party?.name || '—' }}</dd>
+          <dt>{{ r.kind === 'rent' ? 'Tenant' : r.kind === 'chit' ? 'Member' : 'Borrower' }}</dt><dd>{{ r.snapshot.party?.name || '—' }}</dd>
           <dt>Paid on</dt><dd>{{ r.snapshot.payment.date | shortDate }}</dd>
           <dt>Amount paid</dt><dd>{{ r.snapshot.payment.amount | inr }}</dd>
           @if (r.snapshot.payment.reference) { <dt>Reference</dt><dd>{{ r.snapshot.payment.reference }}</dd> }
@@ -30,13 +31,19 @@ import { PortalService } from './portal.service';
             <dt>Property</dt><dd>{{ r.snapshot.property.name }}, {{ r.snapshot.property.unit }}</dd>
             <dt>Pending before</dt><dd>{{ r.snapshot.previous_pending | inr }}</dd>
             <dt>Still pending</dt><dd [class.nx-due]="r.snapshot.remaining > 0">{{ r.snapshot.remaining | inr }}</dd>
+          } @else if (r.kind === 'chit') {
+            <dt>Chit group</dt><dd>{{ r.snapshot.group.name }} ({{ r.snapshot.group.code }})</dd>
+            <dt>Member no.</dt><dd>{{ r.snapshot.group.member_no }}</dd>
+            <dt>Month</dt><dd>{{ month(r.snapshot.group.month) }} ({{ r.snapshot.group.month_no }} of {{ r.snapshot.group.months }})</dd>
+            <dt>Instalment due</dt><dd>{{ r.snapshot.due | inr }}@if (r.snapshot.dividend) { <small> after {{ r.snapshot.dividend | inr }} dividend</small> }</dd>
+            <dt>Still pending</dt><dd [class.nx-due]="r.snapshot.remaining > 0">{{ r.snapshot.remaining | inr }}</dd>
           } @else {
             <dt>To principal</dt><dd>{{ r.snapshot.payment.principal | inr }}</dd>
             <dt>To interest</dt><dd>{{ r.snapshot.payment.interest | inr }}</dd>
             @if (r.snapshot.principal_after !== null) { <dt>Principal left</dt><dd>{{ r.snapshot.principal_after | inr }}</dd> }
           }
         </dl>
-        @if (r.kind === 'rent' && r.snapshot.remaining > 0) { <p class="rn-note"><ion-icon name="information-circle-outline"></ion-icon><span>This is a receipt for a part payment. It shows the amount still pending.</span></p> }
+        @if (r.kind !== 'loan' && r.snapshot.remaining > 0) { <p class="rn-note"><ion-icon name="information-circle-outline"></ion-icon><span>This is a receipt for a part payment. It shows the amount still pending.</span></p> }
         <div class="rn-chips" role="radiogroup" aria-label="Receipt language">
           <button type="button" role="radio" [class.on]="files.lang() === 'en'" [attr.aria-checked]="files.lang() === 'en'" (click)="files.setLang('en')">English</button>
           <button type="button" role="radio" lang="te" [class.on]="files.lang() === 'te'" [attr.aria-checked]="files.lang() === 'te'" (click)="files.setLang('te')">తెలుగు</button>
@@ -57,6 +64,7 @@ export class ReceiptSheetComponent implements OnInit {
   readonly kind = input.required<ReceiptKind>();
   readonly paymentId = input.required<string>();
   readonly closed = output<void>();
+  readonly month = monthName;
   readonly receipt = signal<IssuedReceipt | null>(null);
   readonly error = signal<string | null>(null);
 

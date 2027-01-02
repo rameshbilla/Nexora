@@ -58,7 +58,7 @@ export class ReminderSchedulerService {
 function linkFor(d: ReminderDraft): string {
   switch (d.entity_type) {
     case 'bill':
-      return `/finance/bills/${d.entity_id}`;
+      return `/finance/bills/${d.entity_id}`; // opens the bill in Bills Manager (or the card bill)
     case 'emi':
       return `/finance/loans/${d.entity_id}`;
     case 'policy':

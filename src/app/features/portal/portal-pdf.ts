@@ -1,6 +1,7 @@
 import type { jsPDF } from 'jspdf';
 import { METHOD_LABEL, PAY_MODE_LABEL } from '../../shared/domain/lending';
 import { DUE_STATE_LABEL } from '../../shared/domain/rentals';
+import { CHIT_PAY_LABEL, ChitPayMode, ChitView, DUE_LABEL, monthName } from '../../shared/domain/chit-group';
 import { LoanStatement, PortalAgreement, PortalCustomer, PortalLoan, ReceiptKind, ReceiptStatus, RentStatement } from '../../shared/domain/portal';
 import { InterestFrequency, InterestMethod, IsoDate, Paise, PayMode, RentPaymentMode } from '../../shared/models/domain';
 import { pdfInr } from '../money/shared/finance-export';
@@ -31,10 +32,23 @@ export interface LoanSnapshot {
   interest_after: Paise | null;
 }
 
+export interface ChitSnapshot {
+  owner: Contact;
+  party: Party;
+  group: { name: string; code: string; member_no: number; month_no: number; months: number; month: IsoDate; due_date: IsoDate };
+  payment: { amount: Paise; date: IsoDate; mode: ChitPayMode; reference: string; remarks: string };
+  installment: Paise;
+  dividend: Paise;
+  due: Paise;
+  paid_before: Paise;
+  remaining: Paise;
+}
+
 /** A receipt as the server issued it: a frozen copy of the facts, with its own number. */
 export type IssuedReceipt = { id: string; payment_id: string; receipt_no: string; status: ReceiptStatus; issued_at: string } & (
   | { kind: 'rent'; snapshot: RentSnapshot }
   | { kind: 'loan'; snapshot: LoanSnapshot }
+  | { kind: 'chit'; snapshot: ChitSnapshot }
 );
 
 export type { PdfLang } from './portal-text';
@@ -52,6 +66,8 @@ const TE: Record<string, string> = {
   'Principal outstanding': 'మిగిలిన అసలు', 'Interest pending': 'మిగిలిన వడ్డీ', 'Total remaining': 'మొత్తం బాకీ', Signature: 'సంతకం',
   Cash: 'నగదు', Bank: 'బ్యాంక్', 'Bank transfer': 'బ్యాంక్ బదిలీ', Cheque: 'చెక్', Card: 'కార్డ్', Other: 'ఇతర',
   [NOTE]: 'ఈ చెల్లింపు జరిగిన వెంటనే ఉన్న బాకీ వివరాలు ఇవి. తర్వాత ఈ చెల్లింపును సరిచేసినా లేదా రద్దు చేసినా, ఈ రసీదు Nexora లో రద్దవుతుంది, కొత్త సంఖ్య ఇవ్వబడుతుంది.',
+  'CHIT INSTALMENT RECEIPT': 'చిట్ వాయిదా రసీదు', Foreman: 'ఫోర్‌మన్', Member: 'సభ్యుడు', 'Member ID': 'సభ్యుని ఐడి', 'Chit group': 'చిట్ గ్రూప్', 'Group code': 'గ్రూప్ కోడ్', 'Member number': 'సభ్యుని సంఖ్య', 'Chit month': 'చిట్ నెల',
+  'Monthly instalment': 'నెలవారీ వాయిదా', 'Dividend adjusted': 'సర్దుబాటు చేసిన డివిడెండ్', 'Instalment due': 'చెల్లించవలసిన వాయిదా', 'Paid earlier': 'ఇంతకు ముందు చెల్లించినది',
   [ADVANCE_NOTE]: 'రాబోయే నెలలకు అడ్వాన్స్‌గా ఉంచబడింది.',
 };
 
@@ -288,7 +304,7 @@ export async function receiptPdf(r: IssuedReceipt, lang: PdfLang = 'en'): Promis
   const t = (s: string) => p.t(s);
   const day = (d: IsoDate) => fullDate(d, lang);
   p.doc.setProperties({ title: `${r.receipt_no} · Nexora` });
-  await p.header(t(r.kind === 'rent' ? 'RENT RECEIPT' : 'LOAN PAYMENT RECEIPT'), [[t('Receipt number'), r.receipt_no], [t('Receipt date'), day(istDay(r.issued_at))]]);
+  await p.header(t(r.kind === 'rent' ? 'RENT RECEIPT' : r.kind === 'chit' ? 'CHIT INSTALMENT RECEIPT' : 'LOAN PAYMENT RECEIPT'), [[t('Receipt number'), r.receipt_no], [t('Receipt date'), day(istDay(r.issued_at))]]);
   if (r.kind === 'rent') {
     const s = r.snapshot;
     p.blocks([
@@ -308,6 +324,24 @@ export async function receiptPdf(r: IssuedReceipt, lang: PdfLang = 'en'): Promis
       { k: t('Previous pending balance'), v: pdfInr(s.previous_pending) },
       { k: t('Amount paid'), v: pdfInr(s.payment.amount), strong: true },
       ...(s.advance > 0 ? [{ k: t('Kept as advance'), v: pdfInr(s.advance) }] : []),
+      { k: t('Remaining pending amount'), v: pdfInr(s.remaining) },
+    ]);
+  } else if (r.kind === 'chit') {
+    const s = r.snapshot;
+    p.blocks([
+      { title: t('Foreman'), rows: [[t('Name'), s.owner.name], [t('Mobile'), s.owner.phone], [t('Address'), s.owner.address]] },
+      { title: t('Member'), rows: [[t('Name'), s.party.name], [t('Member ID'), s.party.code], [t('Mobile'), s.party.mobile]] },
+    ]);
+    p.blocks([
+      { title: t('Chit group'), rows: [[t('Name'), s.group.name], [t('Group code'), s.group.code], [t('Member number'), String(s.group.member_no)], [t('Chit month'), `${monthName(s.group.month)} (${s.group.month_no}/${s.group.months})`]] },
+      { title: t('Payment'), rows: [[t('Payment date'), day(s.payment.date)], [t('Payment method'), t(CHIT_PAY_LABEL[s.payment.mode])], [t('Transaction reference'), s.payment.reference || '-'], [t('Payment status'), t(s.remaining > 0 ? 'Part payment' : 'Paid in full')]] },
+    ]);
+    p.totals([
+      { k: t('Monthly instalment'), v: pdfInr(s.installment) },
+      ...(s.dividend > 0 ? [{ k: t('Dividend adjusted'), v: pdfInr(s.dividend) }] : []),
+      { k: t('Instalment due'), v: pdfInr(s.due) },
+      ...(s.paid_before > 0 ? [{ k: t('Paid earlier'), v: pdfInr(s.paid_before) }] : []),
+      { k: t('Amount paid'), v: pdfInr(s.payment.amount), strong: true },
       { k: t('Remaining pending amount'), v: pdfInr(s.remaining) },
     ]);
   } else {
@@ -389,4 +423,32 @@ export async function loanStatementPdf(c: PortalCustomer, loan: PortalLoan, s: L
   ]);
   p.note(`Interest is worked out day by day up to ${fullDate(s.to)}.`);
   return p.finish('Loan statement');
+}
+
+/** A member's own account in one chit group: instalments and payments. */
+export async function chitStatementPdf(v: ChitView, owner: string): Promise<Blob> {
+  const p = await page('en');
+  const { group: g, member: m } = v.chit;
+  await p.header('CHIT STATEMENT', [['Group', g.code], ['Member ID', m.member_code]]);
+  p.blocks([
+    { title: 'Member', rows: [['Name', m.full_name], ['Number', String(m.member_no)], ['Joined', fullDate(m.joined_on)]] },
+    { title: 'Chit group', rows: [['Name', g.name], ['Chit value', pdfInr(g.chit_value)], ['Instalment', pdfInr(g.installment)], ['Period', `${fullDate(g.start_date)} - ${fullDate(g.end_date)}`], ['Foreman', g.foreman_name || owner]] },
+  ]);
+  p.heading('Instalments');
+  p.y += 22;
+  p.table([{ label: 'Month', w: 0.16 }, { label: 'Due date', w: 0.18 }, { label: 'Dividend', w: 0.15, right: true }, { label: 'Due', w: 0.17, right: true }, { label: 'Paid', w: 0.17, right: true }, { label: 'Status', w: 0.17, right: true }],
+    v.months.map((x) => [monthName(x.c.month), fullDate(x.c.due_date), pdfInr(x.c.dividend), pdfInr(x.c.due), pdfInr(x.c.paid), DUE_LABEL[x.state].label]));
+  p.ensure(60);
+  p.heading('Payments received');
+  p.y += 22;
+  p.table([{ label: 'Date', w: 0.2 }, { label: 'For month', w: 0.18 }, { label: 'Method', w: 0.18 }, { label: 'Reference', w: 0.24 }, { label: 'Amount', w: 0.2, right: true }],
+    v.chit.payments.filter((q) => q.status === 'active').map((q) => [fullDate(q.paid_on), monthName(v.chit.cycles.find((c) => c.id === q.cycle_id)!.month), CHIT_PAY_LABEL[q.method], q.reference || '-', pdfInr(q.amount)]));
+  p.totals([
+    { k: 'Total paid', v: pdfInr(v.totalPaid), strong: true },
+    { k: 'Pending now', v: pdfInr(v.pending) },
+    { k: 'of which overdue', v: pdfInr(v.overdue) },
+    { k: 'Left until the end', v: pdfInr(v.remaining) },
+  ]);
+  p.note('"Left until the end" is before dividends of months still to come.');
+  return p.finish('Chit statement');
 }

@@ -4,13 +4,14 @@
  * development sign-in, never from the call, as the database does with the session.
  */
 import { CustomerActivity, CustomerInput, CustomerRow, DEFAULT_PORTAL_SETTINGS, NewInvite, PortalSettings } from '../../../features/customers/customers.service';
-import type { IssuedReceipt, LoanSnapshot, RentSnapshot } from '../../../features/portal/portal-pdf';
+import type { ChitSnapshot, IssuedReceipt, LoanSnapshot, RentSnapshot } from '../../../features/portal/portal-pdf';
 import type { BlockedInfo } from '../../auth/account-blocked';
 import { addDays, toIsoDate } from '../../../shared/domain/dates';
 import { dueTotal, paymentCounts } from '../../../shared/domain/rentals';
 import { PortalCustomer, ReceiptKind, ReceiptStatus } from '../../../shared/domain/portal';
 import { Row, TableName } from '../../../shared/models/domain';
 import { DataError } from '../data-gateway';
+import { CHIT_RPCS, MockChits } from './mock-chits';
 
 type Db = { [K in TableName]: Row<K>[] };
 
@@ -26,14 +27,14 @@ export const devIdentity: { username: string; blocked: (username: string) => Blo
 
 export const DEV_INVITE_CODE = 'DEMZ2345ABCDEFGH';
 
-type Customer = CustomerRow & { notify: { rent: boolean; loan: boolean; payments: boolean } };
+type Customer = CustomerRow & { notify: { rent: boolean; loan: boolean; payments: boolean; chit: boolean } };
 type Receipt = IssuedReceipt & { status_reason: string };
 interface Invite { id: string; customer_id: string; code: string; kind: 'activate' | 'reset'; created_at: string; expires_at: string; used_at: string | null; revoked_at: string | null; shared_at: string | null; shared_via: 'whatsapp' | 'sms' | 'share' | 'copy' | null }
 
 const fail = (code: ConstructorParameters<typeof DataError>[1], message: string): never => { throw new DataError(message, code); };
 
 const RPCS = ['is_portal_owner', 'customers_overview', 'customer_save', 'customer_invite', 'customer_invite_shared', 'customer_activity', 'customer_view', 'portal_settings_save',
-  'portal_owner_set', 'portal_owner_ids', 'portal_data', 'portal_set_prefs', 'portal_receipt', 'customer_accept_invite'];
+  'portal_owner_set', 'portal_owner_ids', 'portal_data', 'portal_set_prefs', 'portal_receipt', 'customer_accept_invite', ...CHIT_RPCS];
 const T = { gf: 'rent-t-kiran', ff: 'rent-t-sita' };
 
 /** Sample rentals and loans, so the owner's and the customers' screens have something to show. */
@@ -77,6 +78,7 @@ export class MockPortal {
   private receipts: Receipt[] = [];
   private changes: { id: string; at: string; action: string; detail: string; by_customer: boolean }[] = [];
   private seq = 0;
+  private readonly chits: MockChits;
 
   constructor(private readonly db: Db) {
     devIdentity.blocked = (u) => this.blocked(u);
@@ -84,12 +86,13 @@ export class MockPortal {
     const at = new Date(Date.now() - 60 * 86_400_000).toISOString();
     const add = (n: number, name: string, mobile: string, username: string, tenant_id: string | null, loan_ids: string[], active: boolean) =>
       this.customers.push({ id: `cust-${n}`, customer_code: `NX-000${n}`, full_name: name, mobile, email: '', username, roles: [...(loan_ids.length ? ['borrower' as const] : []), ...(tenant_id ? ['tenant' as const] : [])], tenant_id, loan_ids,
-        created_account: active, has_login: active, status: active ? 'active' : 'invited', status_reason: '', status_at: at, activated_at: active ? at : null, last_seen_at: active ? new Date(Date.now() - n * 5_400_000).toISOString() : null, last_sign_in_at: active ? at : null, notes: '', created_at: at, invite: null, notify: { rent: true, loan: true, payments: true } });
+        created_account: active, has_login: active, status: active ? 'active' : 'invited', status_reason: '', status_at: at, activated_at: active ? at : null, last_seen_at: active ? new Date(Date.now() - n * 5_400_000).toISOString() : null, last_sign_in_at: active ? at : null, notes: '', created_at: at, invite: null, notify: { rent: true, loan: true, payments: true, chit: true } });
     add(1, 'Kiran Rao', '+919000000001', 'kiran.tenant', T.gf, [], true);
     add(2, 'Ravi Kumar', '+919876543210', 'ravi.kumar', null, [ravi], true);
     add(3, 'Sita Devi', '+919000000003', 'sita.devi', T.ff, ['rent-loan-sita'], true);
     add(4, 'Lakshmi Prasad', '+919000000004', 'lakshmi.prasad', 'rent-t-new', [], false);
     this.invites.push({ id: 'inv-4', customer_id: 'cust-4', code: DEV_INVITE_CODE, kind: 'activate', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), used_at: null, revoked_at: null, shared_at: null, shared_via: null });
+    this.chits = new MockChits(() => this.customers, (m, username) => this.save({ full_name: m.full_name, mobile: m.mobile, email: m.email, username, customer_code: '', roles: ['chit'], tenant_id: null, loan_ids: [], notes: '' }));
   }
 
   handlesRpc(fn: string): boolean {
@@ -109,12 +112,13 @@ export class MockPortal {
     const me = this.me();
     if (me?.status === 'suspended') fail('unauthorized', 'Your account is suspended.');
     this.checkReceipts();
+    if (CHIT_RPCS.includes(fn)) return this.chits.rpc(fn, a, me);
     switch (fn) {
       case 'is_portal_owner': return !me;
       case 'portal_data': return me ? [this.json(me)] : [];
       case 'portal_receipt': return this.receipt(a['p_kind'] as ReceiptKind, String(a['p_payment']), me);
       case 'portal_set_prefs':
-        if (me) me.notify = { rent: !!a['p_rent'], loan: !!a['p_loan'], payments: !!a['p_payments'] };
+        if (me) me.notify = { rent: !!a['p_rent'], loan: !!a['p_loan'], payments: !!a['p_payments'], chit: a['p_chit'] === undefined ? me.notify.chit : !!a['p_chit'] };
         return null;
       case 'customer_accept_invite': return fail('conflict', 'Joining with an existing account needs a server. In development, sign out and activate the code.');
     }
@@ -199,7 +203,8 @@ export class MockPortal {
     const others = this.customers.filter((c) => c !== old && c.status !== 'deactivated');
     if (!p.full_name.trim()) fail('validation', 'Enter the customer’s name.');
     if (!/^\+[1-9]\d{7,14}$/.test(p.mobile)) fail('validation', 'Enter a valid mobile number.');
-    if (!p.roles.length) fail('validation', 'Choose tenant, borrower or both.');
+    if (old && this.chits.linked(old.id) && !p.roles.includes('chit')) p = { ...p, roles: [...p.roles, 'chit'] };
+    if (!p.roles.length) fail('validation', 'Choose tenant, borrower or chit member.');
     const same = others.find((c) => c.mobile === p.mobile || (p.tenant_id && c.tenant_id === p.tenant_id));
     if (same) fail('conflict', `${same.full_name} already uses this mobile number or tenant record. Edit that customer and add the role there.`);
     if (!old?.has_login && others.some((c) => c.username === p.username)) fail('conflict', `The username "${p.username}" is already taken.`);
@@ -215,7 +220,7 @@ export class MockPortal {
       return old.id;
     }
     const id = `cust-${this.customers.length + 1}`;
-    this.customers.push({ ...fields, id, username: p.username, created_account: false, has_login: false, status: 'invited', status_reason: '', status_at: now, activated_at: null, last_seen_at: null, last_sign_in_at: null, created_at: now, invite: null, notify: { rent: true, loan: true, payments: true } });
+    this.customers.push({ ...fields, id, username: p.username, created_account: false, has_login: false, status: 'invited', status_reason: '', status_at: now, activated_at: null, last_seen_at: null, last_sign_in_at: null, created_at: now, invite: null, notify: { rent: true, loan: true, payments: true, chit: true } });
     this.log(id, 'created', fields.roles.join(' + '));
     return id;
   }
@@ -277,11 +282,13 @@ export class MockPortal {
         rates: db.lending_rate_changes.filter((g) => g.record_id === r.id && !g.deleted_at),
         payments: db.lending_payments.filter((y) => y.record_id === r.id && !y.deleted_at).map((y) => ({ ...y, notes: undefined, reference: y.reference ?? '', remarks: this.settings.show_payment_notes ? y.notes : '' })).sort((x, y) => y.paid_on.localeCompare(x.paid_on)),
       })) : [],
+      chits: this.chits.portal(c),
       receipts: this.receipts.filter((r) => this.mayRead(c, r.kind, r.payment_id)).map((r) => ({ id: r.id, kind: r.kind, payment_id: r.payment_id, receipt_no: r.receipt_no, status: r.status, status_reason: r.status_reason, issued_at: r.issued_at, amount: r.snapshot.payment.amount, date: r.snapshot.payment.date })).reverse(),
     }) as PortalCustomer;
   }
 
   private mayRead(c: Customer, kind: ReceiptKind, payment: string): boolean {
+    if (kind === 'chit') return this.chits.ownsPayment(c, payment);
     if (kind === 'rent') return this.db.rental_payments.some((p) => p.id === payment && this.ownsRent(c, p));
     return c.roles.includes('borrower') && this.db.lending_payments.some((p) => p.id === payment && c.loan_ids.includes(p.record_id));
   }
@@ -293,14 +300,15 @@ export class MockPortal {
     for (const r of this.receipts.filter((x) => x.status === 'valid')) {
       const rent = this.db.rental_payments.find((p) => p.id === r.payment_id && !p.deleted_at);
       const loan = this.db.lending_payments.find((p) => p.id === r.payment_id && !p.deleted_at);
-      if (r.kind === 'rent' ? !rent || !paymentCounts(rent) : !loan) Object.assign(r, { status: 'void' satisfies ReceiptStatus, status_reason: rent?.status === 'reversed' ? 'The payment was reversed' : 'The payment was removed' });
+      const chit = this.chits.payment(r.payment_id);
+      if (r.kind === 'rent' ? !rent || !paymentCounts(rent) : r.kind === 'chit' ? chit?.status !== 'active' : !loan) Object.assign(r, { status: 'void' satisfies ReceiptStatus, status_reason: rent?.status === 'reversed' || chit?.status === 'reversed' ? 'The payment was reversed' : 'The payment was removed' });
     }
   }
 
   private receipt(kind: ReceiptKind, payment: string, me: Customer | undefined): Receipt {
     if (me && !this.mayRead(me, kind, payment)) fail('not_found', 'That payment was not found.');
-    const snapshot = kind === 'rent' ? this.rentSnapshot(payment) : this.loanSnapshot(payment);
-    const facts = (s: RentSnapshot | LoanSnapshot) => JSON.stringify({ ...s, owner: 0, party: 0 });
+    const snapshot = kind === 'rent' ? this.rentSnapshot(payment) : kind === 'chit' ? this.chits.snapshot(payment, this.owner()) : this.loanSnapshot(payment);
+    const facts = (s: RentSnapshot | LoanSnapshot | ChitSnapshot) => JSON.stringify({ ...s, owner: 0, party: 0 });
     const old = this.receipts.find((r) => r.kind === kind && r.payment_id === payment && r.status === 'valid');
     if (old && facts(old.snapshot) === facts(snapshot)) return structuredClone(old);
     if (old) Object.assign(old, { status: 'replaced', status_reason: 'The balances on this receipt changed' });

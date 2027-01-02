@@ -23,6 +23,10 @@ export class DataStore {
   readonly transactions = new Collection(this.gw, 'transactions', { orderBy: 'txn_at' });
   readonly bills = new Collection(this.gw, 'bills', { orderBy: 'due_date', ascending: true });
   readonly billPayments = new Collection(this.gw, 'bill_payments', { orderBy: 'paid_at' });
+  // Bills Manager.
+  readonly billCategories = new Collection(this.gw, 'bill_categories', { orderBy: 'sort_order', ascending: true });
+  readonly billTemplates = new Collection(this.gw, 'recurring_bill_templates', { orderBy: 'created_at', ascending: true });
+  readonly billEntries = new Collection(this.gw, 'bill_daily_entries', { orderBy: 'entry_date' });
   readonly policies = new Collection(this.gw, 'insurance_policies', { orderBy: 'created_at' });
   readonly loans = new Collection(this.gw, 'loans', { orderBy: 'created_at' });
   readonly subscriptions = new Collection(this.gw, 'subscriptions', { orderBy: 'next_renewal', ascending: true });
@@ -95,6 +99,9 @@ export class DataStore {
     this.transactions,
     this.bills,
     this.billPayments,
+    this.billCategories,
+    this.billTemplates,
+    this.billEntries,
     this.policies,
     this.loans,
     this.emiPayments,

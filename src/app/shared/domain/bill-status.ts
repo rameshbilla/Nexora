@@ -23,6 +23,7 @@ export function computeBillStatus(bill: Bill, payments: readonly BillPayment[], 
   const daysToDue = daysBetween(today, fromIsoDate(bill.due_date));
 
   let status: BillStatus;
+  if (bill.cancelled_at) return { bill, status: 'cancelled', paidAmount, daysToDue };
   // A bill saved without an amount counts as paid once any payment is recorded.
   if (paidAmount > 0 && paidAmount >= bill.expected_amount) status = 'paid';
   else if (paidAmount > 0) status = 'partially_paid';
@@ -35,7 +36,7 @@ export function computeBillStatus(bill: Bill, payments: readonly BillPayment[], 
 }
 
 export function isOpen(status: BillStatus): boolean {
-  return status !== 'paid';
+  return status !== 'paid' && status !== 'cancelled';
 }
 
 /** Next due date for a recurring bill, or null when the bill does not repeat. */
@@ -52,4 +53,5 @@ export const BILL_STATUS_LABEL: Record<BillStatus, string> = {
   paid: 'Paid',
   partially_paid: 'Partially paid',
   unconfirmed: 'Needs confirmation',
+  cancelled: 'Cancelled',
 };

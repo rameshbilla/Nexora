@@ -8,7 +8,7 @@ import { PaymentRowComponent } from './payment-row.component';
 import { PortalService } from './portal.service';
 
 /**
- * A customer's rent and loans at a glance: tenant, borrower or both. Shown at the top of Home
+ * A customer's rent, loans and chits at a glance. Shown at the top of Home
  * and as the "My rent and loans" screen.
  */
 @Component({
@@ -67,9 +67,27 @@ import { PortalService } from './portal.service';
         } @empty { <nx-empty-state icon="cash-outline" title="No loan yet" text="Your loan appears here when your lender links it." /> }
       }
 
+      @if (o.chitMember) {
+        @for (v of o.chits; track v.chit.member.id) {
+          <a class="nx-hero pt-hero card" [routerLink]="['/portal/chits', v.chit.group.id]" [attr.aria-label]="'Chit group ' + v.chit.group.name">
+            <div class="row"><span class="k">{{ v.pending > 0 ? 'Chit to pay' : 'Chit' }} · {{ v.chit.group.name }}</span><span class="chip">{{ v.chit.group.status === 'completed' ? 'Completed' : v.chit.group.status === 'cancelled' ? 'Cancelled' : v.overdue > 0 ? 'Overdue' : v.pending > 0 ? 'Due' : 'All paid' }}</span></div>
+            <nx-amount class="v" [value]="v.pending" />
+            <div class="bar" role="img" [attr.aria-label]="v.paidCount + ' of ' + v.chit.group.months + ' instalments paid'"><i [style.width.%]="(v.paidCount / v.chit.group.months) * 100"></i></div>
+            <p class="s">{{ v.paidCount }} of {{ v.chit.group.months }} instalments paid</p>
+            <div class="split">
+              <div><small>Chit value</small><nx-amount [value]="v.chit.group.chit_value" /></div>
+              <div><small>Total paid</small><nx-amount [value]="v.totalPaid" /></div>
+              <div><small>Next due</small><b>{{ v.next ? (v.next.date | shortDate) : '—' }}</b></div>
+              <div><small>Next lifting</small><b>{{ v.nextLifting ? (v.nextLifting.auction_date | shortDate) : '—' }}</b></div>
+            </div>
+          </a>
+        } @empty { <nx-empty-state icon="people-outline" title="No chit group yet" text="Your chit group appears here when it starts." /> }
+        <a class="nx-btn outline" routerLink="/portal/chits"><ion-icon name="people-outline" aria-hidden="true"></ion-icon> My chit groups and requests</a>
+      }
+
       <nav class="pt-acts" aria-label="My account">
         <a routerLink="/portal/receipts"><ion-icon name="receipt-outline" aria-hidden="true"></ion-icon>Payments & receipts</a>
-        <a routerLink="/portal/statements"><ion-icon name="document-text-outline" aria-hidden="true"></ion-icon>Download statement</a>
+        @if (o.tenant || o.borrower) { <a routerLink="/portal/statements"><ion-icon name="document-text-outline" aria-hidden="true"></ion-icon>Download statement</a> }
         <a routerLink="/notifications"><ion-icon name="notifications-outline" aria-hidden="true"></ion-icon>Notifi&shy;cations</a>
         <a routerLink="/portal/settings"><ion-icon name="settings-outline" aria-hidden="true"></ion-icon>Reminders & contact</a>
       </nav>
@@ -107,12 +125,11 @@ import { PortalService } from './portal.service';
 export class PortalDashboardComponent {
   readonly svc = inject(PortalService);
   private readonly router = inject(Router);
-  /** With both roles, a few of each, so one kind does not hide the other. */
+  /** With several roles, a few of each, so one kind does not hide the others. */
   readonly recent = computed(() => {
     const all = this.svc.overview().recent;
-    const rent = all.filter((p) => p.kind === 'rent');
-    const loan = all.filter((p) => p.kind === 'loan');
-    return rent.length && loan.length ? [...rent.slice(0, 2), ...loan.slice(0, 2)].sort((a, b) => b.date.localeCompare(a.date)) : all.slice(0, 4);
+    const kinds = (['rent', 'loan', 'chit'] as const).map((k) => all.filter((p) => p.kind === k)).filter((l) => l.length);
+    return kinds.length > 1 ? kinds.flatMap((l) => l.slice(0, 2)).sort((a, b) => b.date.localeCompare(a.date)) : all.slice(0, 4);
   });
 
   open(p: { kind: string; id: string }): void {
