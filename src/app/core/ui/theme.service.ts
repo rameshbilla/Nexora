@@ -24,6 +24,44 @@ export const ACCENTS: readonly Accent[] = [
 
 const ACCENT_KEY = 'nx.accent';
 const MODE_KEY = 'nx.theme';
+const OVERRIDE_KEY = 'nx.theme.override';
+
+export type Shade = 'light' | 'dark';
+
+/** Automatic theme: light from 6 AM, dark from 6 PM, by the phone's clock. */
+export const LIGHT_FROM = 6;
+export const DARK_FROM = 18;
+
+export function shadeAt(now: Date): Shade {
+  const h = now.getHours();
+  return h >= LIGHT_FROM && h < DARK_FROM ? 'light' : 'dark';
+}
+
+/** The next 6 AM or 6 PM after `now`. */
+export function nextSwitch(now: Date): Date {
+  const h = now.getHours();
+  const t = new Date(now);
+  t.setHours(h < LIGHT_FROM ? LIGHT_FROM : h < DARK_FROM ? DARK_FROM : LIGHT_FROM + 24, 0, 0, 0);
+  return t;
+}
+
+/** The bulb's choice: it holds until the next 6 o'clock. */
+interface Override { shade: Shade; until: number }
+
+function readOverride(now: Date): Override | null {
+  try {
+    const o = JSON.parse(read(OVERRIDE_KEY) ?? 'null') as Override | null;
+    // Never longer than to the next switch, even if the phone's clock was changed.
+    return o && (o.shade === 'light' || o.shade === 'dark') && o.until > now.getTime() && o.until <= nextSwitch(now).getTime() ? o : null;
+  } catch {
+    return null;
+  }
+}
+
+function savedMode(): ThemePreference {
+  const m = read(MODE_KEY);
+  return m === 'light' || m === 'dark' ? m : 'system';
+}
 
 type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
 
@@ -35,9 +73,10 @@ function read(key: string): string | null {
   }
 }
 
-function write(key: string, value: string): void {
+function write(key: string, value: string | null): void {
   try {
-    localStorage.setItem(key, value);
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
   } catch {
     /* private mode: the theme still applies for this visit */
   }
@@ -51,7 +90,8 @@ function setAccentAttr(id: AccentId): void {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bar ?? '#4A14D8');
 }
 
-export function setModeClasses(theme: ThemePreference): void {
+/** Always sets light or dark itself, so the phone's own dark mode does not change the app. */
+function setModeClasses(theme: Shade): void {
   const root = document.documentElement;
   root.classList.toggle('nx-dark', theme === 'dark');
   root.classList.toggle('nx-light', theme === 'light');
@@ -63,8 +103,9 @@ export function applySavedTheme(): void {
   if (typeof document === 'undefined') return;
   const accent = read(ACCENT_KEY) as AccentId | null;
   if (accent && ACCENTS.some((a) => a.id === accent)) setAccentAttr(accent);
-  const mode = read(MODE_KEY) as ThemePreference | null;
-  if (mode === 'light' || mode === 'dark' || mode === 'system') setModeClasses(mode);
+  const mode = savedMode();
+  const now = new Date();
+  setModeClasses(mode === 'system' ? (readOverride(now)?.shade ?? shadeAt(now)) : mode);
 }
 
 /**
@@ -74,16 +115,33 @@ export function applySavedTheme(): void {
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   readonly accent = signal<AccentId>((typeof document !== 'undefined' && (read(ACCENT_KEY) as AccentId)) || 'violet');
-  private readonly mode = signal<ThemePreference>((typeof document !== 'undefined' && (read(MODE_KEY) as ThemePreference)) || 'system');
-  private readonly systemDark = signal(false);
-  /** Is the screen dark right now ("system" follows the phone)? */
-  readonly dark = computed(() => (this.mode() === 'system' ? this.systemDark() : this.mode() === 'dark'));
+  private readonly mode = signal<ThemePreference>(savedMode());
+  private readonly byTime = signal<Shade>(shadeAt(new Date()));
+  private readonly override = signal<Override | null>(readOverride(new Date()));
+  /** Is the screen dark right now? The saved preference "system" means automatic, by time of day. */
+  readonly dark = computed(() => (this.mode() === 'system' ? (this.override()?.shade ?? this.byTime()) : this.mode()) === 'dark');
+  private timer?: ReturnType<typeof setTimeout>;
 
   constructor() {
-    const q = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-color-scheme: dark)') : undefined;
-    if (!q) return;
-    this.systemDark.set(q.matches);
-    q.addEventListener?.('change', (e) => this.systemDark.set(e.matches));
+    if (typeof document === 'undefined') return;
+    this.watchClock();
+    // Timers sleep while the app is in the background, so look again when it comes back.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.watchClock(); });
+  }
+
+  /** Applies the time of day now, and again at the next 6 o'clock. */
+  private watchClock(): void {
+    clearTimeout(this.timer);
+    const now = new Date();
+    const was = this.dark();
+    this.byTime.set(shadeAt(now));
+    this.override.set(readOverride(now));
+    if (this.dark() !== was) this.reveal(() => this.show());
+    this.timer = setTimeout(() => this.watchClock(), nextSwitch(now).getTime() - now.getTime() + 500);
+  }
+
+  private show(): void {
+    setModeClasses(this.dark() ? 'dark' : 'light');
   }
 
   setAccent(id: AccentId, from?: { x: number; y: number }): void {
@@ -93,13 +151,35 @@ export class ThemeService {
     this.reveal(() => setAccentAttr(id), from);
   }
 
-  /** Light / dark / system, remembered on the phone too so the next start has no flash. */
+  /** Always light, always dark, or automatic ("system"). Ends what the bulb chose. */
   setMode(theme: ThemePreference, from?: { x: number; y: number }): void {
-    this.rememberMode(theme);
-    this.reveal(() => setModeClasses(theme), from);
+    this.setOverride(null);
+    this.remember(theme);
+    this.reveal(() => this.show(), from);
   }
 
-  rememberMode(theme: ThemePreference): void {
+  /** The bulb: this shade until the next 6 o'clock, then automatic again. */
+  switchFor(shade: Shade, from?: { x: number; y: number }): void {
+    const now = new Date();
+    this.byTime.set(shadeAt(now));
+    this.setOverride(shade === shadeAt(now) ? null : { shade, until: nextSwitch(now).getTime() });
+    this.remember('system');
+    this.reveal(() => this.show(), from);
+  }
+
+  /** The preference saved in the account. What the bulb chose on this phone still holds. */
+  applyMode(theme: ThemePreference): void {
+    this.remember(theme);
+    this.show();
+  }
+
+  private setOverride(o: Override | null): void {
+    this.override.set(o);
+    write(OVERRIDE_KEY, o && JSON.stringify(o));
+  }
+
+  /** Kept on the phone too, so the next start has no flash. */
+  private remember(theme: ThemePreference): void {
     this.mode.set(theme);
     write(MODE_KEY, theme);
   }

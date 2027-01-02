@@ -34,8 +34,8 @@ describe('ThemeBulbComponent', () => {
     saved = [];
     TestBed.configureTestingModule({
       providers: [
-        { provide: ThemeService, useValue: { dark, setMode: (m: string) => { modes.push(m); dark.set(m === 'dark'); } } },
-        { provide: SettingsService, useValue: { update: async (p: unknown) => void saved.push(p) } },
+        { provide: ThemeService, useValue: { dark, switchFor: (m: string) => { modes.push(m); dark.set(m === 'dark'); } } },
+        { provide: SettingsService, useValue: { settings: () => ({ theme: saved.length ? 'system' : 'dark' }), update: async (p: unknown) => void saved.push(p) } },
         { provide: ToastService, useValue: { error: async () => undefined } },
       ],
     });
@@ -50,7 +50,7 @@ describe('ThemeBulbComponent', () => {
     expect(modes).toEqual(['dark']);
     pull(60);
     expect(modes).toEqual(['dark', 'light']);
-    expect(saved).toEqual([{ theme: 'dark' }, { theme: 'light' }]);
+    expect(saved).toEqual([{ theme: 'system' }]); // automatic from now on, saved once
   });
 
   it('a short pull springs back without switching', () => {

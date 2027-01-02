@@ -17,7 +17,7 @@ const sway = (deg: number, y = 0): Keyframe => ({ transform: `rotate(${deg}deg) 
 
 /**
  * A bulb hanging on a wire from the top of the screen. Pull it down and let go (or tap it) to switch
- * between light (bulb on) and dark (bulb off). Place it in the top row of a screen: the wire
+ * between light (bulb on) and dark (bulb off) until the next 6 o'clock. Place it in the top row of a screen: the wire
  * runs up from the bulb past the screen edge.
  */
 @Component({
@@ -152,9 +152,11 @@ export class ThemeBulbComponent {
   private async toggle(): Promise<void> {
     const next = this.lit() ? 'dark' : 'light';
     const r = this.cord().nativeElement.getBoundingClientRect();
-    this.theme.setMode(next, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    this.theme.switchFor(next, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    // The bulb follows the time of day; only App Settings keeps one theme for good.
+    if (this.settings.settings()?.theme === 'system') return;
     try {
-      await this.settings.update({ theme: next });
+      await this.settings.update({ theme: 'system' });
     } catch (e) {
       await this.toast.error(e);
     }

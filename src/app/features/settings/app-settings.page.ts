@@ -25,6 +25,7 @@ import { BackHeaderComponent } from '../../shared/ui/back-header.component';
               <button type="button" role="radio" [class.active]="theme() === t.id" [attr.aria-checked]="theme() === t.id" (click)="setTheme(t.id, $event)"><ion-icon [name]="t.icon" aria-hidden="true"></ion-icon> {{ t.label }}</button>
             }
           </div>
+          <p class="nx-muted sample">{{ theme() === 'system' ? 'Light from 6 AM, dark from 6 PM. The bulb on Home changes it until the next switch.' : 'Always ' + theme() + '. Choose Auto to follow the time of day.' }}</p>
           <h3>Theme colour</h3>
           <div class="accents" role="radiogroup" aria-label="Theme colour">
             @for (a of accents; track a.id) {
@@ -93,7 +94,7 @@ export class AppSettingsPage implements OnInit {
   readonly themeSvc = inject(ThemeService);
   readonly accents = ACCENTS;
   readonly themes: Array<{ id: ThemePreference; label: string; icon: string }> = [
-    { id: 'system', label: 'System', icon: 'phone-portrait-outline' },
+    { id: 'system', label: 'Auto', icon: 'time-outline' },
     { id: 'light', label: 'Light', icon: 'sunny-outline' },
     { id: 'dark', label: 'Dark', icon: 'moon-outline' },
   ];
@@ -135,8 +136,10 @@ export class AppSettingsPage implements OnInit {
   }
 
   async setTheme(t: ThemePreference, e?: MouseEvent): Promise<void> {
-    if (t === this.theme()) return;
+    const same = t === this.theme();
+    if (same && t !== 'system') return; // Auto again ends what the bulb chose
     this.themeSvc.setMode(t, e ? { x: e.clientX, y: e.clientY } : undefined);
+    if (same) return;
     try {
       await this.settings.update({ theme: t });
     } catch (e) {

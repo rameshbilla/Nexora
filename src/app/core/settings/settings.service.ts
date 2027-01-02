@@ -1,8 +1,7 @@
-import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
-import { NewRow, ThemePreference, UserSettings } from '../../shared/models/domain';
+import { NewRow, UserSettings } from '../../shared/models/domain';
 import { DataGateway } from '../data/data-gateway';
-import { setModeClasses, ThemeService } from '../ui/theme.service';
+import { ThemeService } from '../ui/theme.service';
 
 const DEFAULTS: NewRow<'user_settings'> = {
   theme: 'system',
@@ -18,7 +17,6 @@ const DEFAULTS: NewRow<'user_settings'> = {
 @Injectable({ providedIn: 'root' })
 export class SettingsService {
   private readonly data = inject(DataGateway);
-  private readonly doc = inject(DOCUMENT);
   private readonly theme = inject(ThemeService);
   private readonly _settings = signal<UserSettings | null>(null);
   readonly settings = this._settings.asReadonly();
@@ -27,7 +25,7 @@ export class SettingsService {
     const rows = await this.data.list('user_settings');
     const s = rows[0] ?? (await this.data.insert('user_settings', DEFAULTS));
     this._settings.set(s);
-    this.applyTheme(s.theme);
+    this.theme.applyMode(s.theme);
     return s;
   }
 
@@ -35,13 +33,7 @@ export class SettingsService {
     const cur = this._settings() ?? (await this.load());
     const next = await this.data.update('user_settings', cur.id, patch);
     this._settings.set(next);
-    if (patch.theme) this.theme.rememberMode(patch.theme);
-  }
-
-  applyTheme(theme: ThemePreference): void {
-    if (!this.doc.documentElement) return;
-    setModeClasses(theme);
-    this.theme.rememberMode(theme);
+    if (patch.theme) this.theme.applyMode(patch.theme);
   }
 
   reset(): void {

@@ -35,6 +35,7 @@ export interface Profile {
   timezone: string;
 }
 
+/** "system" = automatic: light by day, dark from 6 PM to 6 AM. */
 export type ThemePreference = 'system' | 'light' | 'dark';
 
 export interface UserSettings extends Owned {
