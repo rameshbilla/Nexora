@@ -31,6 +31,7 @@ import { MiniTrendComponent } from '../../shared/ui/mini-trend.component';
 import { AmountComponent } from '../../shared/ui/amount.component';
 import { AutoSlideDirective } from '../../shared/ui/auto-slide.directive';
 import { FitTextDirective } from '../../shared/ui/fit-text.directive';
+import { ThemeBulbComponent } from '../../shared/ui/theme-bulb.component';
 import { MoneyArtComponent } from '../../shared/ui/money-art.component';
 import { monthSeries } from '../../shared/domain/analytics';
 import { monthGrowth } from '../../shared/domain/summary';
@@ -69,7 +70,7 @@ function daysUntil(iso: string): number {
 
 @Component({
   selector: 'nx-home',
-  imports: [AutoSlideDirective, AmountComponent, FitTextDirective, CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent, EventBannerComponent, TodayPopupComponent, PortalDashboardComponent],
+  imports: [ThemeBulbComponent, AutoSlideDirective, AmountComponent, FitTextDirective, CountUpComponent, TxnIconComponent, IonContent, IonIcon, IonRefresher, IonRefresherContent, RouterLink, InrPipe, ShortDatePipe, AvatarComponent, SparklineComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, BankLogoComponent, MiniTrendComponent, MoneyArtComponent, TaskRowComponent, QuickAddComponent, EventBannerComponent, TodayPopupComponent, PortalDashboardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
@@ -90,6 +91,7 @@ function daysUntil(iso: string): number {
               <ion-icon name="notifications-outline"></ion-icon>
               @if (dash.unreadNotifications() > 0) { <span class="badge">{{ dash.unreadNotifications() > 99 ? '99+' : dash.unreadNotifications() }}</span> }
             </a>
+            <nx-theme-bulb />
           </div>
         </div>
         <div class="hello">
@@ -382,7 +384,7 @@ function daysUntil(iso: string): number {
     .brand .bt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
     .brand b { font: 800 19px var(--nx-font-display); letter-spacing: -.01em; background: linear-gradient(90deg, var(--nx-primary), var(--nx-primary-strong)); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .brand small { font-size: 11px; color: var(--nx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .actions { display: flex; gap: 6px; flex: none; }
+    .actions { display: flex; gap: 4px; flex: none; }
     .hb { position: relative; }
     .hb .badge { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d42a32; color: #fff; font: 700 10.5px/18px var(--nx-font-body); text-align: center; box-shadow: 0 0 0 2px var(--nx-bg); animation: nx-pop .4s cubic-bezier(.34,1.56,.64,1); }
     .hello { display: flex; align-items: center; gap: 12px; }

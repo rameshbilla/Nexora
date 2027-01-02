@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal } from '@angular/core';
 import { ThemePreference } from '../../shared/models/domain';
 
 export type AccentId = 'violet' | 'ocean' | 'emerald' | 'sunset' | 'rose' | 'graphite';
@@ -74,6 +74,17 @@ export function applySavedTheme(): void {
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   readonly accent = signal<AccentId>((typeof document !== 'undefined' && (read(ACCENT_KEY) as AccentId)) || 'violet');
+  private readonly mode = signal<ThemePreference>((typeof document !== 'undefined' && (read(MODE_KEY) as ThemePreference)) || 'system');
+  private readonly systemDark = signal(false);
+  /** Is the screen dark right now ("system" follows the phone)? */
+  readonly dark = computed(() => (this.mode() === 'system' ? this.systemDark() : this.mode() === 'dark'));
+
+  constructor() {
+    const q = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-color-scheme: dark)') : undefined;
+    if (!q) return;
+    this.systemDark.set(q.matches);
+    q.addEventListener?.('change', (e) => this.systemDark.set(e.matches));
+  }
 
   setAccent(id: AccentId, from?: { x: number; y: number }): void {
     if (id === this.accent()) return;
@@ -84,11 +95,12 @@ export class ThemeService {
 
   /** Light / dark / system, remembered on the phone too so the next start has no flash. */
   setMode(theme: ThemePreference, from?: { x: number; y: number }): void {
-    write(MODE_KEY, theme);
+    this.rememberMode(theme);
     this.reveal(() => setModeClasses(theme), from);
   }
 
   rememberMode(theme: ThemePreference): void {
+    this.mode.set(theme);
     write(MODE_KEY, theme);
   }
 
