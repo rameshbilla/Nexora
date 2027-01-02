@@ -32,7 +32,7 @@ export function visibleElement(selector: string): HTMLElement | null {
   template: `
     @if (tour.step(); as s) {
       @let te = tour.telugu();
-      @let words = te ? s.te! : s;
+      @let words = te ? s.te : s;
       <div class="catch" (click)="$event.stopPropagation()" aria-hidden="true"></div>
       @if (hole(); as h) {
         <div class="hole" [style.top.px]="h.top" [style.left.px]="h.left" [style.width.px]="h.width" [style.height.px]="h.height"></div>
@@ -43,7 +43,7 @@ export function visibleElement(selector: string): HTMLElement | null {
         [class.center]="!hole()" [style.top.px]="cardTop()" [style.left.px]="cardLeft()" (keydown.escape)="tour.finish()">
         <div class="head">
           <span class="count">{{ tour.index() + 1 }} / {{ tour.total() }}</span>
-          @if (s.te) { <button type="button" class="lang" [attr.lang]="te ? 'en' : 'te'" (click)="setTelugu(!te)">{{ te ? 'English' : 'తెలుగు' }}</button> }
+          <button type="button" class="lang" [attr.lang]="te ? 'en' : 'te'" (click)="setTelugu(!te)">{{ te ? 'English' : 'తెలుగు' }}</button>
           <button type="button" class="skip" (click)="tour.finish()">{{ te ? 'దాటవేయి' : 'Skip' }}</button>
         </div>
         <h2>{{ words.title }}</h2>

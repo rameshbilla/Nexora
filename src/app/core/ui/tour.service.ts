@@ -17,8 +17,8 @@ export class TourService {
   readonly index = this._index.asReadonly();
   readonly step = computed(() => this._active()?.steps[this._index()] ?? null);
   private readonly _telugu = signal(this.read(LANG_KEY) === 'te');
-  /** Telugu is chosen and this step has it. */
-  readonly telugu = computed(() => this._telugu() && !!this.step()?.te);
+  /** Tours are shown in Telugu instead of English. */
+  readonly telugu = this._telugu.asReadonly();
   readonly total = computed(() => this._active()?.steps.length ?? 0);
   readonly isLast = computed(() => this._index() >= this.total() - 1);
 
@@ -76,7 +76,7 @@ export class TourService {
     return false;
   }
 
-  /** Remembered on this phone for every tour that has both languages. */
+  /** Remembered on this phone for every tour. */
   setTelugu(on: boolean): void {
     this._telugu.set(on);
     this.write(LANG_KEY, on ? 'te' : null);

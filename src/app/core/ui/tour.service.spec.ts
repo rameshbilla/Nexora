@@ -1,5 +1,5 @@
 import { TourService } from './tour.service';
-import { tourFor, toursFor } from '../../shared/domain/tours';
+import { tourFor, TOURS, toursFor } from '../../shared/domain/tours';
 
 describe('TourService', () => {
   beforeEach(() => {
@@ -94,9 +94,8 @@ describe('TourService', () => {
     expect(t.active()!.tour.key).toBe('chit-group-active');
   });
 
-  it('offers the chit tours in Telugu and remembers the choice', () => {
-    for (const p of ['/chits', '/chit-groups', '/chit-groups/new', '/chit-groups/g1', '/chit-groups/requests', '/portal/chits', '/portal/chits/g1/request'])
-      for (const tour of toursFor(p)) for (const s of tour.steps) expect(s.te?.text, s.title).toBeTruthy();
+  it('offers every tour in Telugu and remembers the choice', () => {
+    for (const tour of TOURS) for (const s of tour.steps) expect(s.te.text, `${tour.key}: ${s.title}`).toMatch(/[\u0C00-\u0C7F]/);
     const t = new TourService();
     t.maybeStart('/chits', all);
     expect(t.telugu()).toBe(false);
@@ -106,9 +105,8 @@ describe('TourService', () => {
     const later = new TourService();
     later.maybeStart('/chit-groups', all);
     expect(later.telugu()).toBe(true);
-    later.finish();
-    later.maybeStart('/tabs/home', all); // English only
-    expect(later.telugu()).toBe(false);
+    later.setTelugu(false);
+    expect(new TourService().telugu()).toBe(false);
   });
 
   it('matches the Smart Links and bank screens', () => {
